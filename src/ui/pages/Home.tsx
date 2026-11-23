@@ -1,12 +1,12 @@
 import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
-import { en } from '../strings/en';
+import { strings } from '../strings';
 
 export function Home() {
   return (
     <IonPage>
       <IonHeader>
         <IonToolbar>
-          <IonTitle>{en.appName}</IonTitle>
+          <IonTitle>{strings.app.name}</IonTitle>
         </IonToolbar>
       </IonHeader>
       <IonContent />

@@ -19,7 +19,7 @@ Never edit anything under `.planning/`. It is GSD's plan.
 
 The project scaffold exists (DIST-01): the Vite + Ionic React web app, the
 Capacitor Android project in `android/` with every native plugin from `STACK.md`,
-and the commands below.
+and the commands below. The English string catalog and its checks exist (SET-09).
 
 ## Stack
 
@@ -98,7 +98,19 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   and `data_extraction_rules.xml`. It covers the SQLite databases and
   `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase
   prefs or the background-runner KV to it.
-- Every UI string comes from the English string catalog. Dates use `Intl`.
+- Every UI string comes from the English string catalog:
+  - The catalog lives in `src/ui/strings/en.ts`. UI code imports `strings`,
+    `format` and `plural` from `src/ui/strings`, never `en.ts` itself.
+  - Placeholders are written `{name}` and filled with `format`; never build text
+    by joining strings. Counts use `plural`.
+  - `src/core` and services return error codes or kinds, never user-facing
+    English text. The UI maps them to catalog strings.
+  - When an Ionic component has built-in English text (for example `IonSelect`
+    `cancelText`/`okText`, `IonBackButton` `text`, `IonSearchbar` `placeholder`),
+    pass a catalog string explicitly.
+  - Biome's `noJsxLiterals` (text inside JSX) and the guard test
+    `tests/ui/strings-guard.test.ts` (literal text props) enforce this.
+  - Dates use `Intl`.
 - Use Ionic components in Material ("md") mode and theme through Ionic CSS
   variables; no hard-coded colours.
 - Dependencies: only packages from `STACK.md`, within its version ranges.
