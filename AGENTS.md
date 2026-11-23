@@ -20,6 +20,8 @@ Never edit anything under `.planning/`. It is GSD's plan.
 The project scaffold exists (DIST-01): the Vite + Ionic React web app, the
 Capacitor Android project in `android/` with every native plugin from `STACK.md`,
 and the commands below. The English string catalog and its checks exist (SET-09).
+Tolerant RSS 2.0 / RSS 1.0 (RDF) / Atom 1.0 parsing exists in `src/core/feed/`
+(FEED-03), with its regression fixture corpus in `fixtures/feeds/`.
 
 ## Stack
 
@@ -88,6 +90,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `src/platform/` imports Capacitor plugins.
 - Native HTTP goes through the `CapacitorHttp` direct API in `src/platform/http.ts`.
   Global fetch patching stays off.
+- Feed bodies are decoded from bytes through `src/core/feed/decode.ts`, never read
+  as response text. Every parser fix adds a fixture to `fixtures/feeds/`: `.xml` for
+  feeds that must parse, other extensions for negative cases.
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
 - Feed and page HTML is untrusted: sanitize it with DOMPurify before rendering.
