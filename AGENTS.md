@@ -21,6 +21,9 @@ The project scaffold exists (DIST-01): the Vite + Ionic React web app, the
 Capacitor Android project in `android/` with every native plugin from `STACK.md`,
 and the commands below.
 
+Native-feel basics are in place (DIST-02): system back gesture, themed status
+bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
+
 ## Stack
 
 Capacitor 8 (Android), Ionic React 9, React 19, Vite 8, TypeScript ~6.0,
@@ -107,6 +110,29 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   the AI provider the user chose.
 - New logic in `core` and `data` gets Vitest tests. Repositories are tested
   against `better-sqlite3` with the same Drizzle schema.
+
+## Theme and system UI
+
+- The brand colour `#C2410C` is defined twice: as the Ionic primary in
+  `src/ui/theme/theme.css` (with its dark-mode tone) and as `@color/brand` in
+  `android/app/src/main/res/values/colors.xml` (splash and icon background).
+  Keep the two in sync.
+- On Android 12+ the Material You accent replaces the Ionic primary at startup
+  (`src/ui/theme/dynamicColor.ts`, backed by the app-local `DynamicColorPlugin`).
+  Elsewhere the brand primary stays.
+- The app draws edge-to-edge. Pages rely on Ionic's `--ion-safe-area-*`
+  variables: the first toolbar in `IonHeader` clears the status bar, and
+  `theme.css` pads the end of `IonContent` on pages without a footer or tab bar.
+  Never hard-code status or navigation bar heights.
+- Back handling: `src/platform/backButton.ts` registers the Capacitor
+  `backButton` listener, and `src/ui/AppShell.tsx` minimizes the app at the root
+  screen (`ionBackButton`, priority -1). New overlays and pages get correct back
+  behaviour from Ionic automatically.
+- The splash stays up until `AppShell` has rendered and calls `hideSplash()`
+  from `src/platform/splash.ts`.
+- The launcher icon is a placeholder: one vector file,
+  `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, also used by
+  the splash.
 
 ## What only a human can check
 
