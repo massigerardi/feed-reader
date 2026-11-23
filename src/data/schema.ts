@@ -1,4 +1,5 @@
 // Drizzle schema. Change it, then run `npm run db:generate` for a new forward-only migration.
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -45,6 +46,12 @@ export const articles = sqliteTable(
   (table) => [
     unique().on(table.feedId, table.identityKey),
     index('idx_articles_published_at').on(table.publishedAt),
+    // The reading-list sort key and its tie-breaker; queries must repeat this exact expression.
+    // drizzle-kit mis-quotes expression indexes, so its migration (0002) is hand-written.
+    index('idx_articles_sort_key').on(
+      sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`,
+      table.id,
+    ),
   ],
 );
 

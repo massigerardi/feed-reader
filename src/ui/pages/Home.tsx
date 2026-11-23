@@ -1,23 +1,55 @@
 import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { type ReadingOrder, setReadingOrder } from '../../services/articles';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { NoFeeds } from '../components/NoFeeds';
+import { ReadingList } from '../components/ReadingList';
+import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
 import { useFeeds } from '../feedsQuery';
+import { READING_ORDER_QUERY_KEY, useReadingOrder } from '../readingListQuery';
 import { strings } from '../strings';
 
-// The List tab. The reading list itself comes with LIST-01; for now it only prompts for a feed.
+// The List tab: the reading list once a feed exists, otherwise a prompt to add one.
 export function Home() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
+  const { data: order } = useReadingOrder();
+  const queryClient = useQueryClient();
+  const contentRef = useRef<HTMLIonContentElement>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  const hasFeeds = feeds !== undefined && feeds.length > 0;
+
+  useEffect(() => {
+    void contentRef.current?.getScrollElement().then(setScrollElement);
+  }, []);
+
+  // Shows the list in the new order from the top, and remembers the choice.
+  const changeOrder = async (next: ReadingOrder) => {
+    if (next === order) {
+      return;
+    }
+    await contentRef.current?.scrollToTop(0);
+    queryClient.setQueryData(READING_ORDER_QUERY_KEY, next);
+    await setReadingOrder(next);
+  };
 
   return (
     <IonPage>
       <IonHeader>
         <IonToolbar>
           <IonTitle>{strings.app.name}</IonTitle>
+          {hasFeeds && order !== undefined && (
+            <ReadingOrderMenu order={order} onChange={changeOrder} />
+          )}
         </IonToolbar>
       </IonHeader>
-      <IonContent>{feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}</IonContent>
+      <IonContent ref={contentRef}>
+        {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
+        {hasFeeds && order !== undefined && (
+          <ReadingList order={order} scrollElement={scrollElement} />
+        )}
+      </IonContent>
       <AddFeedSheet isOpen={adding} onClose={() => setAdding(false)} />
     </IonPage>
   );

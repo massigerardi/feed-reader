@@ -1,0 +1,265 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createArticleRepo,
+  type ReadingCursor,
+  type ReadingListRow,
+  type ReadingOrder,
+} from '../../src/data/repos/articles';
+import { createFeedRepo, type NewArticle } from '../../src/data/repos/feeds';
+import { createMigratedDatabase, type LoggedQuery } from './testDatabase';
+
+type TestDatabase = Awaited<ReturnType<typeof createMigratedDatabase>>;
+
+function article(title: string, publishedAt: number | null): NewArticle {
+  return {
+    identityKey: `guid:${title}`,
+    guid: title,
+    link: null,
+    title,
+    author: null,
+    summary: null,
+    content: null,
+    publishedAt,
+  };
+}
+
+async function withFeed(items: NewArticle[], fetchedAt = 1000) {
+  const test = await createMigratedDatabase();
+  const feed = await createFeedRepo(test.db).insertWithArticles(
+    {
+      url: 'https://example.com/feed',
+      urlKey: 'example.com/feed',
+      title: 'Example',
+      siteUrl: null,
+      favicon: null,
+    },
+    items,
+    fetchedAt,
+  );
+  return { ...test, feed, repo: createArticleRepo(test.db) };
+}
+
+async function titles(
+  repo: ReturnType<typeof createArticleRepo>,
+  order: ReadingOrder = 'newest',
+): Promise<string[]> {
+  return (await repo.listVisible({ order, cursor: null, limit: 100 })).rows.map((row) => row.title);
+}
+
+// Reads every page, checking each holds at most `limit` rows.
+async function allPages(
+  repo: ReturnType<typeof createArticleRepo>,
+  order: ReadingOrder,
+  limit: number,
+): Promise<ReadingListRow[]> {
+  const rows: ReadingListRow[] = [];
+  let cursor: ReadingCursor | null = null;
+  do {
+    const page = await repo.listVisible({ order, cursor, limit });
+    expect(page.rows.length).toBeLessThanOrEqual(limit);
+    rows.push(...page.rows);
+    cursor = page.next;
+  } while (cursor !== null);
+  return rows;
+}
+
+function idOf(sqlite: TestDatabase['sqlite'], title: string): number {
+  return (sqlite.prepare('SELECT id FROM articles WHERE title = ?').get(title) as { id: number })
+    .id;
+}
+
+function setOverride(sqlite: TestDatabase['sqlite'], title: string, visibility: string) {
+  sqlite
+    .prepare(
+      'INSERT INTO article_override (article_id, visibility, category_key, created_at) VALUES (?, ?, NULL, 1)',
+    )
+    .run(idOf(sqlite, title), visibility);
+}
+
+function addCriterion(
+  sqlite: TestDatabase['sqlite'],
+  id: number,
+  { enabled = 1, deletedAt = null }: { enabled?: number; deletedAt?: number | null } = {},
+) {
+  sqlite
+    .prepare(
+      'INSERT INTO criteria (id, text, enabled, created_at, deleted_at) VALUES (?, ?, ?, 1, ?)',
+    )
+    .run(id, `criterion ${id}`, enabled, deletedAt);
+}
+
+function addVerdict(
+  sqlite: TestDatabase['sqlite'],
+  title: string,
+  criterionId: number,
+  matched: number,
+) {
+  sqlite
+    .prepare(
+      `INSERT INTO criterion_matches (article_id, criterion_id, matched, reason, provider_id, model_id, prompt_version, evaluated_at)
+        VALUES (?, ?, ?, NULL, 'fake', 'fake', 1, 1)`,
+    )
+    .run(idOf(sqlite, title), criterionId, matched);
+}
+
+describe('article repository', () => {
+  it('lists newest first or oldest first, with the feed title', async () => {
+    const { repo } = await withFeed([article('B', 200), article('A', 100), article('C', 300)]);
+    expect(await titles(repo, 'newest')).toEqual(['C', 'B', 'A']);
+    expect(await titles(repo, 'oldest')).toEqual(['A', 'B', 'C']);
+    const [first] = (await repo.listVisible({ order: 'newest', cursor: null, limit: 1 })).rows;
+    expect(first).toEqual({
+      id: expect.any(Number),
+      title: 'C',
+      publishedAt: 300,
+      feedTitle: 'Example',
+      sortKey: 300,
+    });
+  });
+
+  it('sorts an undated article by its fetch time and keeps its publish time null', async () => {
+    const { db, repo, feed } = await withFeed([article('Old', 100), article('New', 3000)], 1000);
+    await createFeedRepo(db).insertNewArticles(feed.id, [article('Undated', null)], 2000);
+    expect(await titles(repo, 'newest')).toEqual(['New', 'Undated', 'Old']);
+    expect(await titles(repo, 'oldest')).toEqual(['Old', 'Undated', 'New']);
+    const undated = (await repo.listVisible({ order: 'newest', cursor: null, limit: 2 })).rows[1];
+    expect(undated).toMatchObject({ title: 'Undated', publishedAt: null, sortKey: 2000 });
+  });
+
+  it('pages by keyset with no duplicates or gaps, including rows sharing a sort key', async () => {
+    // 25 articles over 8 distinct timestamps, so ties span page boundaries.
+    const items = Array.from({ length: 25 }, (_, i) => article(`T${i}`, Math.floor(i / 3) * 10));
+    const { repo, queries } = await withFeed(items);
+    const everything = (await repo.listVisible({ order: 'newest', cursor: null, limit: 100 })).rows;
+    expect(everything).toHaveLength(25);
+
+    for (const order of ['newest', 'oldest'] as const) {
+      const expected = (await repo.listVisible({ order, cursor: null, limit: 100 })).rows;
+      queries.length = 0;
+      const paged = await allPages(repo, order, 4);
+      expect(paged).toEqual(expected);
+      expect(new Set(paged.map((row) => row.id)).size).toBe(25);
+      // Seven pages: six full ones and a last one of one row.
+      expect(queries).toHaveLength(7);
+      for (const { query } of queries) {
+        expect(query).toMatch(/\blimit \?$/i);
+        expect(query).not.toMatch(/\boffset\b/i);
+      }
+    }
+    expect((await allPages(repo, 'oldest', 4)).map((row) => row.id)).toEqual(
+      everything.map((row) => row.id).reverse(),
+    );
+  });
+
+  it('returns no next cursor on a short last page', async () => {
+    const { repo } = await withFeed([article('A', 1), article('B', 2)]);
+    expect((await repo.listVisible({ order: 'newest', cursor: null, limit: 3 })).next).toBeNull();
+    const full = await repo.listVisible({ order: 'newest', cursor: null, limit: 2 });
+    expect(full.next).toEqual({ sortKey: 1, id: full.rows[1].id });
+    expect((await repo.listVisible({ order: 'newest', cursor: full.next, limit: 2 })).rows).toEqual(
+      [],
+    );
+  });
+
+  it('gives every selected column its own name, as the SQLite plugin keys rows by name', async () => {
+    const { repo, sqlite, queries } = await withFeed([article('A', 1)]);
+    await repo.listVisible({ order: 'newest', cursor: null, limit: 1 });
+    const names = sqlite
+      .prepare(queries[queries.length - 1].query)
+      .columns()
+      .map((column) => column.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  describe('visibility', () => {
+    it('shows pending articles, which have no classification row', async () => {
+      const { repo, sqlite } = await withFeed([article('Pending', 1)]);
+      expect(sqlite.prepare('SELECT count(*) AS n FROM article_classification').get()).toEqual({
+        n: 0,
+      });
+      expect(await titles(repo)).toEqual(['Pending']);
+    });
+
+    it('hides an article with a force_hide override', async () => {
+      const { repo, sqlite } = await withFeed([article('Hidden', 1), article('Shown', 2)]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      expect(await titles(repo)).toEqual(['Shown']);
+    });
+
+    it('hides an article matching an enabled criterion', async () => {
+      const { repo, sqlite } = await withFeed([article('Sport', 1), article('News', 2)]);
+      addCriterion(sqlite, 1);
+      addVerdict(sqlite, 'Sport', 1, 1);
+      addVerdict(sqlite, 'News', 1, 0);
+      expect(await titles(repo)).toEqual(['News']);
+    });
+
+    it('shows an article whose only match is a disabled or deleted criterion', async () => {
+      const { repo, sqlite } = await withFeed([article('Disabled', 1), article('Deleted', 2)]);
+      addCriterion(sqlite, 1, { enabled: 0 });
+      addCriterion(sqlite, 2, { deletedAt: 5 });
+      addVerdict(sqlite, 'Disabled', 1, 1);
+      addVerdict(sqlite, 'Deleted', 2, 1);
+      expect(await titles(repo)).toEqual(['Deleted', 'Disabled']);
+    });
+
+    it('shows an article whose verdicts are all matched = 0', async () => {
+      const { repo, sqlite } = await withFeed([article('Clean', 1)]);
+      addCriterion(sqlite, 1);
+      addCriterion(sqlite, 2);
+      addVerdict(sqlite, 'Clean', 1, 0);
+      addVerdict(sqlite, 'Clean', 2, 0);
+      expect(await titles(repo)).toEqual(['Clean']);
+    });
+
+    it('shows a force_show article even when it matches an enabled criterion', async () => {
+      const { repo, sqlite } = await withFeed([article('Kept', 1), article('Filtered', 2)]);
+      addCriterion(sqlite, 1);
+      addVerdict(sqlite, 'Kept', 1, 1);
+      addVerdict(sqlite, 'Filtered', 1, 1);
+      setOverride(sqlite, 'Kept', 'force_show');
+      expect(await titles(repo)).toEqual(['Kept']);
+    });
+
+    it('pages past hidden articles without gaps', async () => {
+      const items = Array.from({ length: 10 }, (_, i) => article(`A${i}`, i));
+      const { repo, sqlite } = await withFeed(items);
+      addCriterion(sqlite, 1);
+      for (const title of ['A2', 'A3', 'A7']) {
+        addVerdict(sqlite, title, 1, 1);
+      }
+      expect((await allPages(repo, 'oldest', 2)).map((row) => row.title)).toEqual([
+        'A0',
+        'A1',
+        'A4',
+        'A5',
+        'A6',
+        'A8',
+        'A9',
+      ]);
+    });
+  });
+
+  it.each(['newest', 'oldest'] as const)(
+    'reads the %s-first order from idx_articles_sort_key without a temporary sort',
+    async (order) => {
+      const items = Array.from({ length: 5 }, (_, i) => article(`P${i}`, i));
+      const { repo, sqlite, queries } = await withFeed(items);
+      const first = await repo.listVisible({ order, cursor: null, limit: 2 });
+      await repo.listVisible({ order, cursor: first.next, limit: 2 });
+      const plan = ({ query, params }: LoggedQuery) =>
+        (sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
+          .map((row) => row.detail)
+          .join('\n');
+      const [firstPage, nextPage] = queries.slice(-2).map(plan);
+      expect(firstPage).toMatch(/SCAN articles USING INDEX idx_articles_sort_key\b/);
+      // A later page seeks into the index at the cursor instead of scanning from the start.
+      expect(nextPage).toMatch(
+        /SEARCH articles USING INDEX idx_articles_sort_key \(<expr>[<>]\?\)/,
+      );
+      for (const text of [firstPage, nextPage]) {
+        expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+      }
+    },
+  );
+});

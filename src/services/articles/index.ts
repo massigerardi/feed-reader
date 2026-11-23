@@ -1,0 +1,35 @@
+// Article lists for the UI, read page by page from the shared app database.
+import {
+  type ArticleRepo,
+  createArticleRepo,
+  type ReadingCursor,
+  type ReadingListPage,
+  type ReadingOrder,
+} from '../../data/repos/articles';
+import { appDatabase } from '../database';
+
+export type {
+  ReadingCursor,
+  ReadingListPage,
+  ReadingListRow,
+  ReadingOrder,
+} from '../../data/repos/articles';
+export { getReadingOrder, setReadingOrder } from '../../platform/preferences';
+
+// Rows per reading-list page: a few screens of rows, so scrolling rarely waits for the next one.
+export const READING_LIST_PAGE_SIZE = 50;
+
+let repo: Promise<ArticleRepo> | null = null;
+
+function articleRepo(): Promise<ArticleRepo> {
+  repo ??= appDatabase().then(createArticleRepo);
+  return repo;
+}
+
+// One page of the non-filtered reading list, starting after the cursor (null for the first page).
+export async function listReadingList(
+  order: ReadingOrder,
+  cursor: ReadingCursor | null,
+): Promise<ReadingListPage> {
+  return (await articleRepo()).listVisible({ order, cursor, limit: READING_LIST_PAGE_SIZE });
+}

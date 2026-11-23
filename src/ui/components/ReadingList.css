@@ -1,0 +1,61 @@
+/* Absolutely positioned rows inside a list as tall as all loaded rows; see ReadingList.tsx. */
+.reading-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Fixed height (ROW_HEIGHT in ReadingList.tsx), with room on the right for LIST-02's thumbnail. */
+.reading-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 112px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ion-border-color, var(--ion-color-light-shade));
+}
+
+.reading-row-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 22px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.reading-row-meta {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+  white-space: nowrap;
+}
+
+.reading-row-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reading-row-time {
+  flex-shrink: 0;
+}
+
+/* A middle dot between the source and the time. */
+.reading-row-time::before {
+  content: "\00b7";
+  margin: 0 6px;
+}

@@ -30,7 +30,14 @@ tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
 trigger yet) adds only articles the feed does not have, through the repository's
 `insertNewArticles`. The schema holds the analysis-state tables
 (`article_classification`, `criteria`, `criterion_matches`, `analysis_state`,
-`article_override`), without repositories yet.
+`article_override`), without repositories that write them yet. The reading list
+exists (LIST-01): the article repository `src/data/repos/articles.ts` with the
+paged, keyset query of non-filtered articles (`listVisible`) and its index
+`idx_articles_sort_key` on `(COALESCE(published_at, fetched_at), id)`, the
+article service `src/services/articles/` (`listReadingList`) on the database
+opened once in `src/services/database.ts`, the Preferences adapter
+`src/platform/preferences.ts`, and the virtualized List tab with the newest/oldest
+sort order in its ⋮ menu, persisted through Preferences.
 
 ## Stack
 
@@ -94,6 +101,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 - The browser database is `jeep-sqlite`, persisted in IndexedDB, so it survives a
   reload; a fresh browser profile starts empty. `sql.js` is pinned to 1.11.0 in
   `package.json` `overrides`, because jeep-sqlite 2.8 only works with that wasm.
+- Settings stored through the Preferences adapter (`src/platform/preferences.ts`)
+  persist in `localStorage` in the browser, so they also survive a reload.
 - The AI backend in dev mode is a deterministic fake. Never put a real API key
   into the app or the repo.
 
@@ -116,6 +125,19 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
+- Article lists are virtualized with TanStack Virtual (bound to `IonContent`'s
+  `getScrollElement()`) and paged from SQLite with keyset queries (`LIMIT` plus a
+  `WHERE` on the sort key and id, never `OFFSET`) that an index answers without a
+  temporary sort. Never load all articles into memory or render them all.
+- The reading list hides only positively filtered articles (a `force_hide`
+  override, or a `matched = 1` verdict for an enabled, non-deleted criterion
+  without a `force_show` override). Pending and failed articles stay visible.
+- Give every selected column a unique name (alias with `.as()`): the SQLite plugin
+  returns rows keyed by column name, so duplicates such as two `title` columns
+  collapse on a device and in the browser, though not in the better-sqlite3 tests.
+- drizzle-kit writes broken SQL for expression indexes: for one, generate the
+  migration with `npx drizzle-kit generate --custom` and write the `CREATE INDEX`
+  by hand, keeping the snapshot in step with the schema (see `0002_*`).
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
 - Feed and page HTML is untrusted: sanitize it with DOMPurify before rendering.

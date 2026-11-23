@@ -15,6 +15,13 @@
       "when": 1795455878757,
       "tag": "0001_neat_nightcrawler",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795456859299,
+      "tag": "0002_reading_list_sort_key",
+      "breakpoints": true
     }
   ]
 }

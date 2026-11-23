@@ -16,6 +16,7 @@ import { type FormEvent, useState } from 'react';
 import { type AddFeedResult, addFeedByUrl } from '../../services/feeds';
 import { addFeedErrorMessage } from '../addFeedMessages';
 import { FEEDS_QUERY_KEY } from '../feedsQuery';
+import { READING_LIST_QUERY_KEY } from '../readingListQuery';
 import { strings } from '../strings';
 import { TAB_BAR_ID } from '../tabBar';
 import './AddFeedSheet.css';
@@ -55,7 +56,10 @@ export function AddFeedSheet({ isOpen, onClose }: Props) {
       return;
     }
     if (result.kind === 'added') {
-      await queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY }),
+      ]);
       showFeeds();
     } else if (result.kind === 'already-following') {
       await presentToast({
