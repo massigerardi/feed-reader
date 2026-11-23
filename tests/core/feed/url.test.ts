@@ -21,6 +21,7 @@ describe('normalizeFeedInput', () => {
     expect(normalizeFeedInput('')).toBeNull();
     expect(normalizeFeedInput('   ')).toBeNull();
     expect(normalizeFeedInput('not a url')).toBeNull();
+    expect(normalizeFeedInput('https://example.com/my feed.xml')).toBeNull();
     expect(normalizeFeedInput('ftp://example.com/feed')).toBeNull();
     expect(normalizeFeedInput('file:///etc/passwd')).toBeNull();
     expect(normalizeFeedInput('javascript:alert(1)')).toBeNull();

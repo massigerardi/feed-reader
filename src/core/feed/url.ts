@@ -5,12 +5,18 @@ const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 // Returns null unless the result is an http(s) URL with a host.
 export function normalizeFeedInput(raw: string): string | null {
   const trimmed = raw.trim();
-  if (!trimmed) {
+  // Chromium's URL parser percent-encodes spaces and other bad characters in a host instead of
+  // rejecting them, so check for them explicitly.
+  if (!trimmed || /\s/.test(trimmed)) {
     return null;
   }
   try {
     const url = new URL(HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`);
-    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) {
+    if (
+      (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+      !url.hostname ||
+      url.hostname.includes('%')
+    ) {
       return null;
     }
     return url.href;
