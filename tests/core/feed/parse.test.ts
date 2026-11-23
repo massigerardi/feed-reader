@@ -292,6 +292,16 @@ describe('non-feeds', () => {
     });
   });
 
+  it('reports an HTML page after comments containing dashes as html-page', () => {
+    const body = new TextEncoder().encode(
+      '<!-- a -- b -->\n<!-- c --><!doctype html><html></html>',
+    );
+    expect(parseFeedBody({ body, url: 'https://fixtures.local/x' })).toEqual({
+      ok: false,
+      error: 'html-page',
+    });
+  });
+
   it.each([
     ['an empty body', ''],
     ['whitespace', '  \n '],
@@ -305,5 +315,26 @@ describe('non-feeds', () => {
       ok: false,
       error: 'unparseable',
     });
+  });
+});
+
+describe('hostile prologs', () => {
+  it('parses a feed behind a long run of comments without backtracking', () => {
+    const started = performance.now();
+    const feed = feedOf('rss2-leading-comments.xml');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(feed.items.map((entry) => entry.title)).toEqual(['Still parses']);
+  });
+
+  it('checks thousands of back-to-back comments in linear time', () => {
+    const rss =
+      '<rss version="2.0"><channel><title>x</title><item><title>y</title></item></channel></rss>';
+    for (const comment of ['<!---->', '<!-- - -->']) {
+      const body = new TextEncoder().encode(comment.repeat(5000) + rss);
+      const started = performance.now();
+      const result = parseFeedBody({ body, url: 'https://fixtures.local/x' });
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(result.ok).toBe(true);
+    }
   });
 });

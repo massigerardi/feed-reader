@@ -19,7 +19,10 @@ export type ParseFeedResult =
   | { ok: true; feed: NormalizedFeed }
   | { ok: false; error: ParseFeedError };
 
-const HTML_START = /^(?:\s|<\?xml[^>]*>|<!--[\s\S]*?-->)*<(?:!doctype\s+html|html[\s>])/i;
+// Each comment ends at its first `-->`, so the repetition cannot backtrack exponentially.
+const HTML_START = /^(?:\s|<\?xml[^>]*>|<!--(?:[^-]|-(?!->))*-->)*<(?:!doctype\s+html|html[\s>])/i;
+// The HTML check only looks at the start of the body.
+const HTML_PREFIX_CHARS = 4096;
 const TAG = /<\/?[a-z][^<>]*>/gi;
 const HTTP_URL = /^https?:\/\//i;
 
@@ -160,7 +163,7 @@ function rdf(feed: RdfFeed.Feed<string>, url: string): NormalizedFeed {
 
 export function parseFeedBody({ body, url, contentType }: ParseFeedInput): ParseFeedResult {
   const text = decodeFeedBody(body, contentType);
-  if (HTML_START.test(text)) {
+  if (HTML_START.test(text.slice(0, HTML_PREFIX_CHARS))) {
     return { ok: false, error: 'html-page' };
   }
   try {
