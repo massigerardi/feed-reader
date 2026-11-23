@@ -19,7 +19,17 @@ describe('migration runner', () => {
   it('creates the schema on a fresh database', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);
-    expect(tables(sqlite)).toEqual(['article_content', 'articles', 'feeds', 'schema_migrations']);
+    expect(tables(sqlite)).toEqual([
+      'analysis_state',
+      'article_classification',
+      'article_content',
+      'article_override',
+      'articles',
+      'criteria',
+      'criterion_matches',
+      'feeds',
+      'schema_migrations',
+    ]);
   });
 
   it('is a no-op when run twice', async () => {
