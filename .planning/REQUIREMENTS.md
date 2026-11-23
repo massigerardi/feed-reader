@@ -86,7 +86,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **SET-06**: User can set a daily token cap; analysis pauses when reached and the app says so
 - [ ] **SET-07**: The app discloses that article titles and text are sent to the chosen provider, during setup and in Settings
 - [ ] **SET-08**: The app requires no account and contains no analytics or trackers; all data stays on the device
-- [ ] **SET-09**: The UI is in English with all strings externalized for future translation
+- [x] **SET-09**: The UI is in English with all strings externalized for future translation
 
 ### Export / Import
 
@@ -216,7 +216,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SET-06 | Phase 3 | Pending |
 | SET-07 | Phase 3 | Pending |
 | SET-08 | Phase 6 | Pending |
-| SET-09 | Phase 1 | Pending |
+| SET-09 | Phase 1 | Complete |
 | DATA-01 | Phase 2 | Pending |
 | DATA-02 | Phase 2 | Pending |
 | DATA-03 | Phase 4 | Pending |
