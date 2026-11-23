@@ -104,6 +104,10 @@ describe('plain-text titles', () => {
     expect(feedOf('atom-xml-base.xml').title).toBe('Example Blog');
     expect(feedOf('atom-xml-base.xml').items[0].title).toBe('Hello world & friends');
   });
+
+  it('keeps markup that only appears after decoding as literal text', () => {
+    expect(feedOf('rss2-markup-title.xml').title).toBe('<img src=x onerror=alert(1)> Markup Daily');
+  });
 });
 
 describe('URLs', () => {

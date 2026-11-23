@@ -1,9 +1,9 @@
-import { IonApp, IonRouterOutlet, setupIonicReact } from '@ionic/react';
+import { IonApp, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Route } from 'react-router-dom';
-import { Home } from './ui/pages/Home';
+import { MainTabs } from './ui/MainTabs';
 
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
@@ -18,6 +18,8 @@ import '@ionic/react/css/display.css';
 
 setupIonicReact({ mode: 'md' });
 
+const queryClient = new QueryClient();
+
 const root = document.getElementById('root');
 if (!root) {
   throw new Error('Missing #root element');
@@ -25,12 +27,12 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <IonApp>
-      <IonReactRouter>
-        <IonRouterOutlet>
-          <Route path="/" element={<Home />} />
-        </IonRouterOutlet>
-      </IonReactRouter>
-    </IonApp>
+    <QueryClientProvider client={queryClient}>
+      <IonApp>
+        <IonReactRouter>
+          <MainTabs />
+        </IonReactRouter>
+      </IonApp>
+    </QueryClientProvider>
   </StrictMode>,
 );

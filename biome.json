@@ -8,7 +8,8 @@
       "!dist-core",
       "!node_modules",
       "!test-results",
-      "!playwright-report"
+      "!playwright-report",
+      "!src/data/migrations"
     ]
   },
   "formatter": {
