@@ -81,6 +81,26 @@ phone.
 
    If `android/local.properties` exists, Gradle reads `sdk.dir` from it instead.
 
+3. **Make it permanent.** The `export` lines above only last for the current
+   terminal. Add them to `~/.zshrc` so every terminal, checkout and factory worktree
+   gets them:
+
+   ```bash
+   cat >> ~/.zshrc <<'EOF'
+
+   # Android builds (feed-reader): JDK 21 + Android SDK
+   export JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
+   export ANDROID_HOME="$HOME/Library/Android/sdk"
+   export PATH="$ANDROID_HOME/platform-tools:$PATH"
+   EOF
+   source ~/.zshrc
+   echo "$JAVA_HOME" "$ANDROID_HOME"   # both must print a path
+   ```
+
+   Without `ANDROID_HOME`, every fresh checkout or worktree fails with
+   `SDK location not found`. `android/local.properties` is gitignored, so it is
+   never copied into a new checkout.
+
 ## 2. Upload key (once)
 
 Skip the first step if you already have an upload keystore.
@@ -213,7 +233,7 @@ files themselves. Only a 16 KB-page device proves they load at runtime. Options:
 | `Keystore was tampered with, or password was incorrect` | Wrong `FEED_READER_UPLOAD_STORE_PASSWORD`. |
 | `Cannot recover key` | Wrong `FEED_READER_UPLOAD_KEY_PASSWORD`. For a PKCS12 keystore it equals the store password. |
 | `Unsupported class file major version`, or Gradle complains about the JVM | Not running on JDK 21. Check `echo $JAVA_HOME` and `./gradlew -version` (step 1). |
-| `SDK location not found` | Set `ANDROID_HOME`, or check `sdk.dir` in `android/local.properties`. |
+| `SDK location not found` | `ANDROID_HOME` isn't set in this terminal, and the checkout has no `android/local.properties` (it's gitignored, so new checkouts and factory worktrees never have one). Add the lines from [step 1.3](#1-toolchain-once-per-machine) to `~/.zshrc` and open a new terminal. For a one-off fix, run `echo "sdk.dir=$HOME/Library/Android/sdk" > android/local.properties`. |
 | `No connected devices!` | Run `adb devices`. Fix an `unauthorized` phone by unlocking it and accepting the prompt. If it's still unauthorized, revoke the USB debugging authorizations in Developer options and reconnect. |
 | `adb server version (…) doesn't match this client` | Two adb binaries are fighting: Homebrew's `/opt/homebrew/bin/adb` and the SDK's. Run `adb kill-server` and use only the SDK one (step 1 puts it first on `PATH`). |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The installed copy was signed with a different key (a debug build, or a Play install). Run `adb uninstall app.ambulando.feedreader`. This deletes the app's data on the phone. |

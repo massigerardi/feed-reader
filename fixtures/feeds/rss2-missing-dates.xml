@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Undated Bulletin</title>
+    <link>https://fixtures.local/undated/</link>
+    <description>Synthetic feed with missing and odd dates.</description>
+    <item>
+      <title>No date at all</title>
+      <link>https://fixtures.local/undated/1</link>
+    </item>
+    <item>
+      <title>Garbage date</title>
+      <link>https://fixtures.local/undated/2</link>
+      <pubDate>sometime yesterday</pubDate>
+    </item>
+    <item>
+      <title>Localized month</title>
+      <link>https://fixtures.local/undated/3</link>
+      <pubDate>mar., 6 janv. 2026 10:00:00 +0100</pubDate>
+    </item>
+    <item>
+      <title>Empty date</title>
+      <link>https://fixtures.local/undated/4</link>
+      <pubDate></pubDate>
+    </item>
+    <item>
+      <title>Valid date</title>
+      <link>https://fixtures.local/undated/5</link>
+      <pubDate>Tue, 06 Jan 2026 10:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

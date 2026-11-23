@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Guid and Link Cases</title>
+    <link>https://fixtures.local/guids/</link>
+    <description>Synthetic feed with missing guids and links.</description>
+    <item>
+      <title>No guid</title>
+      <link>https://fixtures.local/guids/no-guid</link>
+    </item>
+    <item>
+      <title>Permalink guid, no link</title>
+      <guid>https://fixtures.local/guids/permalink</guid>
+    </item>
+    <item>
+      <title>Explicit permalink guid, no link</title>
+      <guid isPermaLink="true">https://fixtures.local/guids/explicit</guid>
+    </item>
+    <item>
+      <title>Non-permalink guid, no link</title>
+      <guid isPermaLink="false">https://fixtures.local/guids/not-a-link</guid>
+    </item>
+    <item>
+      <title>Opaque guid, no link</title>
+      <guid>  urn:item:42  </guid>
+    </item>
+  </channel>
+</rss>

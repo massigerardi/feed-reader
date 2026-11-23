@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="Shift_JIS"?>
+<rss version="2.0">
+  <channel>
+    <title>今日のニュース</title>
+    <link>https://fixtures.local/ja/</link>
+    <description>今日のニュース</description>
+    <language>ja</language>
+    <item>
+      <title>東京で桜が開花</title>
+      <link>https://fixtures.local/ja/1</link>
+      <guid>https://fixtures.local/ja/1</guid>
+      <pubDate>Wed, 07 Jan 2026 01:00:00 GMT</pubDate>
+      <description>春が来ました。</description>
+    </item>
+    <item>
+      <title>新しい駅が開業</title>
+      <link>https://fixtures.local/ja/2</link>
+      <guid>https://fixtures.local/ja/2</guid>
+      <pubDate>Wed, 07 Jan 2026 02:00:00 GMT</pubDate>
+      <description>利用者は多い。</description>
+    </item>
+  </channel>
+</rss>

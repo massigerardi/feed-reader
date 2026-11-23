@@ -1,0 +1,16 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Ελληνικά νέα</title>
+    <link>https://fixtures.local/el/</link>
+    <description>Ελληνικά νέα</description>
+    <language>el</language>
+    <item>
+      <title>Καλημέρα κόσμε</title>
+      <link>https://fixtures.local/el/1</link>
+      <guid>https://fixtures.local/el/1</guid>
+      <pubDate>Wed, 07 Jan 2026 01:00:00 GMT</pubDate>
+      <description>Πρώτο άρθρο.</description>
+    </item>
+  </channel>
+</rss>

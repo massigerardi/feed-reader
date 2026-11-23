@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Relative Links</title>
+    <link>/</link>
+    <description>Synthetic feed with relative and odd links.</description>
+    <image>
+      <url>//cdn.fixtures.local/logo.png</url>
+      <title>Relative Links</title>
+      <link>/</link>
+    </image>
+    <item>
+      <title>Root-relative</title>
+      <link>/2026/a</link>
+      <guid isPermaLink="false">rel-1</guid>
+    </item>
+    <item>
+      <title>Document-relative</title>
+      <link>posts/b.html</link>
+      <guid isPermaLink="false">rel-2</guid>
+    </item>
+    <item>
+      <title>Protocol-relative</title>
+      <link>//cdn.example.com/c</link>
+      <guid isPermaLink="false">rel-3</guid>
+    </item>
+    <item>
+      <title>Unescaped ampersand</title>
+      <link>https://fixtures.local/search?q=news&page=2</link>
+      <guid isPermaLink="false">rel-4</guid>
+    </item>
+    <item>
+      <title>Script link</title>
+      <link>javascript:alert(1)</link>
+      <guid isPermaLink="false">rel-5</guid>
+    </item>
+  </channel>
+</rss>

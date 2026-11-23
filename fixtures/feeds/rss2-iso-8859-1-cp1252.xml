@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<rss version="2.0">
+  <channel>
+    <title>Café Économie</title>
+    <link>https://fixtures.local/fr/</link>
+    <description>Café Économie</description>
+    <language>fr</language>
+    <item>
+      <title>It’s 5 € now</title>
+      <link>https://fixtures.local/fr/1</link>
+      <guid>https://fixtures.local/fr/1</guid>
+      <pubDate>Wed, 07 Jan 2026 01:00:00 GMT</pubDate>
+      <description>Prices rose to 5 € — again.</description>
+    </item>
+    <item>
+      <title>Naïve “quotes” – déjà vu</title>
+      <link>https://fixtures.local/fr/2</link>
+      <guid>https://fixtures.local/fr/2</guid>
+      <pubDate>Wed, 07 Jan 2026 02:00:00 GMT</pubDate>
+      <description>Smart quotes from a Windows editor.</description>
+    </item>
+  </channel>
+</rss>

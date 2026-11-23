@@ -1,9 +1,37 @@
 /// <reference types="vitest/config" />
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+const FIXTURES_DIR = fileURLToPath(new URL('./fixtures/feeds/', import.meta.url));
+// A plain file name: no slashes and no leading dot, so nothing outside fixtures/feeds/.
+const FIXTURE_NAME = /^[\w-][\w.-]*$/;
+
+// Serves fixtures/feeds/<file> at /__fixtures/<file> for the browser HTTP stand-in
+// (src/platform/httpWeb.ts). Dev server only, so the fixtures never reach dist/.
+function fixtureFeeds(): Plugin {
+  return {
+    name: 'fixture-feeds',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__fixtures/', (req, res) => {
+        const name = decodeURIComponent((req.url ?? '').slice(1).split('?')[0]);
+        const path = `${FIXTURES_DIR}${name}`;
+        if (!FIXTURE_NAME.test(name) || !existsSync(path)) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.end(readFileSync(path));
+      });
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fixtureFeeds()],
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**'],

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.com/blog/" xml:lang="en-GB">
+  <title type="html">Example &lt;em&gt;Blog&lt;/em&gt;</title>
+  <id>urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7</id>
+  <updated>2026-01-08T12:00:00Z</updated>
+  <link rel="self" type="application/atom+xml" href="feed.atom"/>
+  <link rel="alternate" type="text/html" href="./"/>
+  <logo>images/logo.png</logo>
+  <icon>/favicon.ico</icon>
+  <entry xml:base="2026/">
+    <title type="html">Hello &lt;b&gt;world&lt;/b&gt; &amp;amp; friends</title>
+    <id>tag:example.com,2026:post-1</id>
+    <link rel="self" type="application/atom+xml" href="post.atom"/>
+    <link rel="enclosure" type="audio/mpeg" href="post.mp3" length="1024"/>
+    <link rel="alternate" type="text/html" href="post.html"/>
+    <published>2026-01-07T09:30:00+01:00</published>
+    <updated>2026-01-08T10:00:00Z</updated>
+    <author><name>Ada Writer</name><email>ada@example.com</email></author>
+    <author><name>Second Author</name></author>
+    <summary type="html">&lt;p&gt;A first post.&lt;/p&gt;</summary>
+    <content type="html">&lt;p&gt;Full &lt;a href="other.html"&gt;text&lt;/a&gt;.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <title>Updated only</title>
+    <id>tag:example.com,2026:post-2</id>
+    <link rel="alternate" type="application/pdf" href="/files/post-2.pdf"/>
+    <link type="text/html" href="/post-2"/>
+    <updated>2026-01-06T08:00:00Z</updated>
+    <author><name>Bo Editor</name></author>
+    <summary>Plain summary.</summary>
+  </entry>
+</feed>

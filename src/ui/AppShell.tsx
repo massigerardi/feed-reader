@@ -1,9 +1,8 @@
-import { type BackButtonEvent, IonRouterOutlet, useIonRouter } from '@ionic/react';
+import { type BackButtonEvent, useIonRouter } from '@ionic/react';
 import { useEffect } from 'react';
-import { Route } from 'react-router-dom';
 import { minimizeApp } from '../platform/backButton';
 import { hideSplash } from '../platform/splash';
-import { Home } from './pages/Home';
+import { MainTabs } from './MainTabs';
 
 export function AppShell() {
   const router = useIonRouter();
@@ -26,9 +25,5 @@ export function AppShell() {
     void hideSplash();
   }, []);
 
-  return (
-    <IonRouterOutlet>
-      <Route path="/" element={<Home />} />
-    </IonRouterOutlet>
-  );
+  return <MainTabs />;
 }

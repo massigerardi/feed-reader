@@ -41,11 +41,19 @@ test('the header reaches under the status bar and its title clears it', async ({
   expect(titleBox?.y).toBeGreaterThanOrEqual(24);
 });
 
-test('the end of the content clears the navigation bar', async ({ page }) => {
+test('the tab bar clears the navigation bar and the content ends on it, padded once', async ({
+  page,
+}) => {
   await page.goto('/');
   await page.evaluate(() =>
     document.documentElement.style.setProperty('--ion-safe-area-bottom', '48px'),
   );
+  const tabBar = page.locator('ion-tab-bar');
+  await expect(tabBar).toHaveCSS('padding-bottom', '48px');
+  const tabBarBox = await tabBar.boundingBox();
+  const tabBarTop = tabBarBox?.y ?? 0;
+  expect(tabBarTop + (tabBarBox?.height ?? 0)).toBe(915);
+
   const content = page.locator('ion-content');
   await content.evaluate(async (el) => {
     const tall = document.createElement('div');
@@ -58,9 +66,9 @@ test('the end of the content clears the navigation bar', async ({ page }) => {
   });
   const tallBox = await page.locator('#tall').boundingBox();
   const bottom = (tallBox?.y ?? 0) + (tallBox?.height ?? 0);
-  expect(bottom).toBeLessThanOrEqual(915 - 48);
-  // The element is scrolled to the end, so it sits right above the inset.
-  expect(bottom).toBeGreaterThan(915 - 48 - 1);
+  // Scrolled to the end, the content sits right on the tab bar: the inset is not added again.
+  expect(bottom).toBeLessThanOrEqual(tabBarTop);
+  expect(bottom).toBeGreaterThan(tabBarTop - 1);
 });
 
 test('light mode uses the brand primary and a light toolbar', async ({ page }) => {

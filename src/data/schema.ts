@@ -1,0 +1,135 @@
+// Drizzle schema. Change it, then run `npm run db:generate` for a new forward-only migration.
+import { sql } from 'drizzle-orm';
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  unique,
+} from 'drizzle-orm/sqlite-core';
+
+export const feeds = sqliteTable('feeds', {
+  id: integer('id').primaryKey(),
+  // The normalized URL the user entered; feeds are fetched from it.
+  url: text('url').notNull(),
+  // feedUrlKey(url): duplicate detection ignores scheme, host case and trailing slashes.
+  urlKey: text('url_key').notNull().unique(),
+  title: text('title').notNull(),
+  siteUrl: text('site_url'),
+  // A data: URI, or null when the site has no usable favicon.
+  favicon: text('favicon'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const articles = sqliteTable(
+  'articles',
+  {
+    id: integer('id').primaryKey(),
+    feedId: integer('feed_id')
+      .notNull()
+      .references(() => feeds.id, { onDelete: 'cascade' }),
+    // articleIdentityKey(item): guid, else link, else title and date.
+    identityKey: text('identity_key').notNull(),
+    // Raw feed text, never a URL.
+    guid: text('guid'),
+    link: text('link'),
+    title: text('title').notNull(),
+    author: text('author'),
+    // Untrusted raw HTML from the feed. Any render path (the reader view, READ-01) must
+    // sanitize it with DOMPurify first.
+    summary: text('summary'),
+    publishedAt: integer('published_at'),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (table) => [
+    unique().on(table.feedId, table.identityKey),
+    index('idx_articles_published_at').on(table.publishedAt),
+    // The reading-list sort key and its tie-breaker; queries must repeat this exact expression.
+    // drizzle-kit mis-quotes expression indexes, so its migration (0002) is hand-written.
+    index('idx_articles_sort_key').on(
+      sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`,
+      table.id,
+    ),
+  ],
+);
+
+// Large article bodies, kept out of the list rows.
+export const articleContent = sqliteTable('article_content', {
+  articleId: integer('article_id')
+    .primaryKey()
+    .references(() => articles.id, { onDelete: 'cascade' }),
+  source: text('source', { enum: ['feed'] }).notNull(),
+  // Untrusted raw HTML from the feed. Any render path (the reader view, READ-01) must
+  // sanitize it with DOMPurify first.
+  html: text('html'),
+});
+
+// The AI category result for an article, stamped with the provider, model and versions that made it.
+// No row means the article is pending analysis.
+export const articleClassification = sqliteTable('article_classification', {
+  articleId: integer('article_id')
+    .primaryKey()
+    .references(() => articles.id, { onDelete: 'cascade' }),
+  categoryKey: text('category_key'),
+  confidence: real('confidence'),
+  detectedLang: text('detected_lang'),
+  providerId: text('provider_id').notNull(),
+  modelId: text('model_id').notNull(),
+  promptVersion: integer('prompt_version').notNull(),
+  taxonomyVersion: integer('taxonomy_version').notNull(),
+  analyzedAt: integer('analyzed_at').notNull(),
+});
+
+// The user's free-text exclusion criteria; deleted ones keep their row with deleted_at set.
+export const criteria = sqliteTable('criteria', {
+  id: integer('id').primaryKey(),
+  text: text('text').notNull(),
+  enabled: integer('enabled').notNull().default(1),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+// One AI verdict per article and criterion: whether the article matches it, and why.
+export const criterionMatches = sqliteTable(
+  'criterion_matches',
+  {
+    articleId: integer('article_id')
+      .notNull()
+      .references(() => articles.id, { onDelete: 'cascade' }),
+    criterionId: integer('criterion_id')
+      .notNull()
+      .references(() => criteria.id),
+    matched: integer('matched').notNull(),
+    reason: text('reason'),
+    providerId: text('provider_id').notNull(),
+    modelId: text('model_id').notNull(),
+    promptVersion: integer('prompt_version').notNull(),
+    evaluatedAt: integer('evaluated_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.articleId, table.criterionId] })],
+);
+
+// Retry and backoff tracking for analysis; not a queue, pending work is derived.
+export const analysisState = sqliteTable('analysis_state', {
+  articleId: integer('article_id')
+    .primaryKey()
+    .references(() => articles.id, { onDelete: 'cascade' }),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: integer('next_attempt_at'),
+  lastError: text('last_error'),
+  skippedReason: text('skipped_reason'),
+});
+
+// The user's manual show/hide or category choice for an article, which wins over the AI's.
+export const articleOverride = sqliteTable('article_override', {
+  articleId: integer('article_id')
+    .primaryKey()
+    .references(() => articles.id, { onDelete: 'cascade' }),
+  visibility: text('visibility'),
+  categoryKey: text('category_key'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export type Feed = typeof feeds.$inferSelect;

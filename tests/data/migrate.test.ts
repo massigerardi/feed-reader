@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { migrate, migrations } from '../../src/data/migrate';
+import { createTestDatabase } from './testDatabase';
+
+function tables(sqlite: ReturnType<typeof createTestDatabase>['sqlite']): string[] {
+  return (
+    sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as {
+      name: string;
+    }[]
+  ).map((row) => row.name);
+}
+
+describe('migration runner', () => {
+  it('loads the drizzle-kit migrations in journal order', () => {
+    expect(migrations.map((migration) => migration.version)).toEqual(migrations.map((_, i) => i));
+    expect(migrations[0].statements.length).toBeGreaterThan(0);
+  });
+
+  it('creates the schema on a fresh database', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    expect(tables(sqlite)).toEqual([
+      'analysis_state',
+      'article_classification',
+      'article_content',
+      'article_override',
+      'articles',
+      'criteria',
+      'criterion_matches',
+      'feeds',
+      'schema_migrations',
+    ]);
+  });
+
+  it('is a no-op when run twice', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    await migrate(db);
+    expect(sqlite.prepare('SELECT version, tag FROM schema_migrations').all()).toEqual(
+      migrations.map(({ version, tag }) => ({ version, tag })),
+    );
+  });
+});

@@ -9,17 +9,17 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 ### Feed Management
 
-- [ ] **FEED-01**: User can add a feed by direct RSS/Atom URL; the app validates it by fetching and parsing before saving and shows the feed title and favicon
+- [x] **FEED-01**: User can add a feed by direct RSS/Atom URL; the app validates it by fetching and parsing before saving and shows the feed title and favicon
 - [ ] **FEED-02**: User can enter a website URL and the app autodiscovers its feed(s) (`<link rel="alternate">` then common paths), with a picker when several are found
-- [ ] **FEED-03**: App parses RSS 2.0, RSS 1.0/RDF and Atom 1.0 feeds tolerantly (non-UTF-8 encodings, CDATA, relative URLs, missing dates, HTML entities in titles)
+- [x] **FEED-03**: App parses RSS 2.0, RSS 1.0/RDF and Atom 1.0 feeds tolerantly (non-UTF-8 encodings, CDATA, relative URLs, missing dates, HTML entities in titles)
 - [ ] **FEED-04**: User can rename a feed, change its URL, or remove it
 - [ ] **FEED-05**: User sees a feed list with title, favicon and unread count per feed
 - [ ] **FEED-06**: User sees per-feed health: last fetch time, last error, and a "not updated in N days" indicator
-- [ ] **FEED-07**: Re-fetching a feed never creates duplicate articles and never re-triggers AI analysis for already-known articles (identity by guid → link → title+date)
+- [x] **FEED-07**: Re-fetching a feed never creates duplicate articles and never re-triggers AI analysis for already-known articles (identity by guid → link → title+date)
 
 ### Reading List
 
-- [ ] **LIST-01**: User sees a reading list of non-filtered articles, newest first (oldest-first option), that scrolls smoothly with thousands of articles
+- [x] **LIST-01**: User sees a reading list of non-filtered articles, newest first (oldest-first option), that scrolls smoothly with thousands of articles
 - [ ] **LIST-02**: Each article row shows title, source name and favicon, relative time, category chip, and thumbnail when available
 - [ ] **LIST-03**: Opening an article marks it read; user can toggle read/unread manually; read rows are visually dimmed
 - [ ] **LIST-04**: User can mark all articles in the current view (all / category / feed) as read, with an undo
@@ -157,14 +157,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FEED-01 | Phase 1 | Pending |
+| FEED-01 | Phase 1 | Complete |
 | FEED-02 | Phase 2 | Pending |
-| FEED-03 | Phase 1 | Pending |
+| FEED-03 | Phase 1 | Complete |
 | FEED-04 | Phase 2 | Pending |
 | FEED-05 | Phase 2 | Pending |
 | FEED-06 | Phase 2 | Pending |
-| FEED-07 | Phase 1 | Pending |
-| LIST-01 | Phase 1 | Pending |
+| FEED-07 | Phase 1 | Complete |
+| LIST-01 | Phase 1 | Complete |
 | LIST-02 | Phase 2 | Pending |
 | LIST-03 | Phase 2 | Pending |
 | LIST-04 | Phase 2 | Pending |

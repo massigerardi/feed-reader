@@ -1,0 +1,1 @@
+CREATE INDEX `idx_articles_sort_key` ON `articles` (COALESCE(`published_at`, `fetched_at`),`id`);

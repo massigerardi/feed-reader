@@ -1,5 +1,6 @@
 import { IonApp, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { enableHardwareBackButton } from './platform/backButton';
@@ -21,6 +22,8 @@ import './ui/theme/theme.css';
 
 setupIonicReact({ mode: 'md' });
 
+const queryClient = new QueryClient();
+
 const root = document.getElementById('root');
 if (!root) {
   throw new Error('Missing #root element');
@@ -33,10 +36,12 @@ await applyDynamicColor();
 
 createRoot(root).render(
   <StrictMode>
-    <IonApp>
-      <IonReactRouter>
-        <AppShell />
-      </IonReactRouter>
-    </IonApp>
+    <QueryClientProvider client={queryClient}>
+      <IonApp>
+        <IonReactRouter>
+          <AppShell />
+        </IonReactRouter>
+      </IonApp>
+    </QueryClientProvider>
   </StrictMode>,
 );
