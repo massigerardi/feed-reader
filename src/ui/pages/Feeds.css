@@ -1,0 +1,6 @@
+/* Same size and text keyline as the generic ion-icon in md mode, so titles line up. */
+.feed-favicon {
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 32px;
+}

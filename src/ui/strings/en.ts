@@ -4,6 +4,35 @@ export const en = {
   app: {
     name: 'feed-reader',
   },
+  tabs: {
+    list: 'List',
+    feeds: 'Feeds',
+  },
+  feeds: {
+    title: 'Feeds',
+    empty: 'No feeds yet',
+    addFirst: 'Add a feed',
+    addButton: 'Add feed',
+  },
+  addFeed: {
+    title: 'Add a feed',
+    urlLabel: 'Feed URL',
+    urlPlaceholder: 'https://example.com/feed.xml',
+    add: 'Add',
+    cancel: 'Cancel',
+    adding: 'Checking the feed…',
+    alreadyFollowing: 'You already follow this feed',
+    errors: {
+      invalidUrl: 'Enter a valid web address, like https://example.com/feed.xml.',
+      network: "Couldn't reach this address. Check the URL and your connection.",
+      notFound: 'No feed found at this address. Check the URL.',
+      httpError: 'The server returned an error ({status}). Try again later.',
+      htmlPage: "This looks like a web page, not a feed. Paste the site's RSS/Atom feed URL.",
+      unparseable: "This address doesn't contain a readable RSS or Atom feed.",
+      tooLarge: 'This feed is too large to add (over 5 MB).',
+      saveFailed: "Couldn't save the feed. Try again.",
+    },
+  },
 };
 
 // Plural forms picked by Intl.PluralRules; `other` is the fallback.
