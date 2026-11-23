@@ -9,7 +9,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 ### Feed Management
 
-- [ ] **FEED-01**: User can add a feed by direct RSS/Atom URL; the app validates it by fetching and parsing before saving and shows the feed title and favicon
+- [x] **FEED-01**: User can add a feed by direct RSS/Atom URL; the app validates it by fetching and parsing before saving and shows the feed title and favicon
 - [ ] **FEED-02**: User can enter a website URL and the app autodiscovers its feed(s) (`<link rel="alternate">` then common paths), with a picker when several are found
 - [x] **FEED-03**: App parses RSS 2.0, RSS 1.0/RDF and Atom 1.0 feeds tolerantly (non-UTF-8 encodings, CDATA, relative URLs, missing dates, HTML entities in titles)
 - [ ] **FEED-04**: User can rename a feed, change its URL, or remove it
@@ -157,7 +157,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FEED-01 | Phase 1 | Pending |
+| FEED-01 | Phase 1 | Complete |
 | FEED-02 | Phase 2 | Pending |
 | FEED-03 | Phase 1 | Complete |
 | FEED-04 | Phase 2 | Pending |
