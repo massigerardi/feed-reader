@@ -101,7 +101,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - `src/core/` is pure TypeScript: no DOM, no `window`, no `@capacitor/*`. Only
   `src/platform/` imports Capacitor plugins.
 - Native HTTP goes through the `CapacitorHttp` direct API in `src/platform/http.ts`.
-  Global fetch patching stays off.
+  Global fetch patching stays off. It follows redirects only to http/https targets
+  and refuses an https→http downgrade with a network error.
 - Feed bodies are decoded from bytes through `src/core/feed/decode.ts`, never read
   as response text. Every parser fix adds a fixture to `fixtures/feeds/`: `.xml` for
   feeds that must parse, other extensions for negative cases.
