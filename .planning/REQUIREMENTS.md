@@ -97,7 +97,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 ### Distribution
 
 - [x] **DIST-01**: The web codebase is packaged into a signed Android App Bundle targeting the current Play API level (36) and compliant with 16 KB page size
-- [ ] **DIST-02**: The app has native-feel basics: system back gesture, themed status bar, splash screen, edge-to-edge layout
+- [x] **DIST-02**: The app has native-feel basics: system back gesture, themed status bar, splash screen, edge-to-edge layout
 - [ ] **DIST-03**: A hosted privacy policy, an accurate Data Safety form, content rating and the News app declaration are in place
 - [ ] **DIST-04**: The app completes Play closed testing (12 testers, 14 days) and is published to production
 - [ ] **DIST-05**: With no AI backend configured, the app works as a plain feed reader (unanalyzed articles shown) and guides the user to AI setup
@@ -221,7 +221,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DATA-02 | Phase 2 | Pending |
 | DATA-03 | Phase 4 | Pending |
 | DIST-01 | Phase 1 | Complete |
-| DIST-02 | Phase 1 | Pending |
+| DIST-02 | Phase 1 | Complete |
 | DIST-03 | Phase 6 | Pending |
 | DIST-04 | Phase 6 | Pending |
 | DIST-05 | Phase 3 | Pending |
