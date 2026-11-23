@@ -146,6 +146,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   behaviour from Ionic automatically.
 - The splash stays up until `AppShell` has rendered and calls `hideSplash()`
   from `src/platform/splash.ts`.
+- `MainActivity` follows night mode on every configuration change and resume:
+  it re-resolves the bar icon style, brings the activity theme up to date and
+  hands the change to the WebView, whose `prefers-color-scheme` comes from that
+  theme.
 - The launcher icon is a placeholder: one vector file,
   `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, also used by
   the splash.
