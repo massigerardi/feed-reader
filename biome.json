@@ -1,0 +1,57 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "**",
+      "!android",
+      "!dist",
+      "!dist-core",
+      "!node_modules",
+      "!test-results",
+      "!playwright-report"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@capacitor/*"],
+                    "message": "src/core is pure TypeScript; only src/platform imports Capacitor."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "window": "src/core must run without a DOM (Background Runner).",
+                  "document": "src/core must run without a DOM (Background Runner).",
+                  "DOMParser": "src/core must run without a DOM (Background Runner).",
+                  "navigator": "src/core must run without a DOM (Background Runner).",
+                  "localStorage": "src/core must run without a DOM (Background Runner)."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

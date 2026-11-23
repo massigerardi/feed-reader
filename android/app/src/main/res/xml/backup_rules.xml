@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup allow-list (Android 11 and lower). Android backs up only what an include entry
+    names: the SQLite databases and CapacitorStorage.xml (non-secret Capacitor Preferences).
+    Never add secrets here: secure storage (WSSecureStorageSharedPreferences.xml), the SQLite
+    passphrase (sqlite_encrypted_shared_prefs.xml) or the background-runner KV store.
+    Keep data_extraction_rules.xml in step with this file.
+-->
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="CapacitorStorage.xml" />
+</full-backup-content>
