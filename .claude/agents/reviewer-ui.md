@@ -35,20 +35,27 @@ If the change shows up on a page, look at it. Start the dev server from
 AGENTS.md in the worktree, in the background, on your port.
 
 Then use the `agent-browser` CLI (run `agent-browser skills get core` first) to
-screenshot the page at desktop and phone widths. Pass `--session <job-id>-ui` on
+screenshot the page at phone size (412×915), in light and dark mode. Pass `--session <job-id>-ui` on
 every `agent-browser` call, so other jobs' reviewers never drive your browser.
-Don't sign in or submit forms. When you're done, run
+The dev server uses fixture feeds and a fake AI backend, so you can use forms;
+never enter a real API key. When you're done, run
 `agent-browser --session <job-id>-ui close` and stop the dev server.
 
 ## What to look for
 
 - It looks like it belongs in the app: the same colours, type scale, spacing,
   radii and backgrounds as the components around it.
-- It uses the existing styling system and classes. Flag new one-off CSS or
-  hard-coded colours where a theme value exists.
+- It uses Ionic components in Material ("md") mode and the theme's Ionic CSS
+  variables. Flag new one-off CSS, hard-coded colours, or custom widgets where
+  an Ionic component exists.
+- Icons come from `ionicons`.
+- Both light and dark mode look right, with readable contrast.
+- Edge-to-edge holds up: content clears the status bar and the gesture bar
+  (safe-area insets), and headers and toolbars sit where Ionic puts them.
 - Alignment, spacing rhythm and hierarchy hold up, and nothing overflows at
-  phone width.
-- Text contrast is readable.
+  phone width or with long titles and feed names.
+- Reader view typography is comfortable to read and follows the text-size
+  setting where one exists.
 
 If the branch has no visual change, write PASS and say so.
 

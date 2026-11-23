@@ -41,13 +41,23 @@ APPROVE only if all of these hold:
 
 ESCALATE if any of them fails, or if the change:
 
-- touches money, access or identity: payments, auth, permissions, or database
-  and storage security rules;
-- changes deploy, CI or hosting config, or the build scripts it runs;
-- migrates a database schema, sends email, writes production data, or adds a
-  dependency;
+- changes how API keys are stored, shown, backed up or exported;
+- changes Android or Capacitor config: permissions, the manifest, backup or
+  data-extraction rules, cleartext traffic, signing, Gradle, or
+  `capacitor.config.ts`;
+- changes CI, the build scripts, or the CSP;
+- adds a dependency that isn't in `.planning/research/STACK.md`, or a version
+  outside its range (dependencies from STACK.md within range are fine);
+- adds a migration that deletes or rewrites stored data (other migrations are
+  routine before the first release);
+- changes the category taxonomy, the AI accuracy threshold, or what is sent to
+  the AI provider;
+- changes the privacy disclosures, the privacy policy, Play Store listing or
+  Data Safety answers;
+- has acceptance criteria that only a device or account can confirm (build.md
+  lists them under "Needs device check"): list those checks for the human;
 - rests on a spec Assumption that is really a product or business decision, such
-  as pricing, public copy about the business, or what is free versus paid.
+  as public copy, or what will be free versus paid.
 
 ## Write decision.md
 

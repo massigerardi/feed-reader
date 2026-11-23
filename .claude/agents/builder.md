@@ -53,7 +53,9 @@ command you ran and its result, or what the page showed.
   across the repo, such as a lint `--fix` over everything.
 - For criteria you can see on a page, start the dev server from AGENTS.md in the
   worktree on your port, then look at the page with the `agent-browser` CLI (run
-  `agent-browser skills get core` first to learn it). Pass
+  `agent-browser skills get core` first to learn it) at phone size (412×915).
+  Use the fixture feeds and fake AI backend AGENTS.md describes; never a real
+  API key. Pass
   `--session <job-id>-builder` on every `agent-browser` call, so other jobs
   never drive your browser. Close it with
   `agent-browser --session <job-id>-builder close` and stop the dev server when
@@ -85,6 +87,10 @@ What the branch does now, in a few lines. List the files changed.
 
 ## Validation
 The commands you ran and whether each one passed.
+
+## Needs device check
+Criteria, or parts of them, that only a real device or account can confirm, and
+exactly how the human checks each one. Write "None." when there are none.
 
 ## Log
 ### Round <N>

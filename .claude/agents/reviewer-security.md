@@ -30,20 +30,34 @@ checkout; your one file goes there.
 
 ## What to look for
 
-- **Access control**: every new or changed endpoint, handler or query checks who
-  the caller is and that they own what they touch. Database or storage rules
-  that open data to the wrong readers.
-- **Input**: user input is validated, and never reaches SQL, shell commands,
-  file paths or templates unescaped.
-- **XSS**: raw HTML rendering, markdown rendering, and user-supplied strings put
-  into the DOM, URLs or meta tags.
-- **Data exposure**: responses, logs or public documents that leak ids, emails,
-  tokens or internal errors.
-- **Payments and identity**: anything that can grant access, skip a webhook
-  signature check, or change who a user is.
-- **Abuse**: public endpoints that can be spammed without a rate limit.
-- **Secrets**: keys, credentials or `.env` values in commits.
-- **Dependencies**: new packages, and whether they are needed and maintained.
+This is a local-only Android app in a WebView with a native bridge. There is no
+backend: the attack surface is untrusted feed and page content, the user's API
+key, and what the app sends over the network.
+
+- **XSS in the WebView**: feed HTML, extracted article HTML, titles, feed names
+  and favicons are untrusted. HTML must pass through DOMPurify before rendering;
+  list text is rendered as text, never through `innerHTML` or
+  `dangerouslySetInnerHTML`. Links and images only use `http(s)` URLs (no
+  `javascript:`, `data:` in links, or `file:`). The CSP stays strict. XSS here
+  can reach native plugins, so treat it as serious.
+- **Prompt injection**: article text sent to the AI is delimited as data and
+  cannot change the instructions. Model output is validated with a strict Zod
+  schema, mapped to known values, and never rendered as HTML or executed.
+- **API keys**: only in secure storage (Keystore). Never logged, never in
+  Preferences, SQLite, exports, error messages or Android backups; masked in
+  the UI.
+- **Android config**: new permissions, exported components, backup and
+  data-extraction rules, cleartext traffic settings, and
+  `webContentsDebuggingEnabled` outside debug builds.
+- **Parsing untrusted files**: feeds, OPML and settings JSON are validated, size
+  limited, and safe against XML entity expansion.
+- **SQL**: queries go through Drizzle with parameters, never string-built SQL.
+- **Privacy**: no analytics or trackers, no network calls other than feeds,
+  article pages and the AI provider the user chose. Tracking pixels are
+  stripped from article HTML.
+- **Secrets**: keystores, keys or credentials in commits.
+- **Dependencies**: new packages must be in `.planning/research/STACK.md`, within
+  its version ranges, and maintained.
 
 ## Write review-security.md
 

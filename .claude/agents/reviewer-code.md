@@ -43,6 +43,19 @@ mode that rewrites files, such as `--fix`.
   duplicating them.
 - **Conventions**: the repo's style as AGENTS.md and the neighbouring code show
   it, and comment density like the neighbouring code.
+- **Architecture**: the rules in AGENTS.md hold. `src/core/` has no DOM,
+  `window` or `@capacitor/*` imports; only `src/platform/` touches Capacitor;
+  native HTTP goes through `src/platform/http.ts` with no global fetch
+  patching; only the WebView writes to SQLite; AI providers sit behind the
+  provider interface; analysis never blocks the UI. Check the anti-patterns in
+  `.planning/research/ARCHITECTURE.md`.
+- **Data**: schema changes are generated Drizzle migrations; merged migrations
+  are never edited.
+- **Stack**: dependencies come from `.planning/research/STACK.md` within its
+  ranges (`react-router-dom` stays `~6.30`). UI strings come from the string
+  catalog, dates use `Intl`.
+- **Tests**: new logic in `core` and `data` has Vitest tests, including the
+  messy inputs the spec names.
 - **Docs**: AGENTS.md and any docs it lists are updated where the change
   requires it.
 - **Commits**: short one-line messages and nothing stray committed. Any change
