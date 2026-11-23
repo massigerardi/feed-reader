@@ -71,6 +71,61 @@ test('the tab bar clears the navigation bar and the content ends on it, padded o
   expect(bottom).toBeGreaterThan(tabBarTop - 1);
 });
 
+// Runs one Android back press the way Ionic's hardware back button does: every listener
+// registers a handler on `ionBackButton`, and the highest priority runs first.
+async function pressBack(page: Page) {
+  await page.evaluate(() => {
+    type Handler = { priority: number; id: number; run: (next: () => void) => unknown };
+    let handlers: Handler[] = [];
+    let id = 0;
+    document.dispatchEvent(
+      new CustomEvent('ionBackButton', {
+        detail: {
+          register(priority: number, run: Handler['run']) {
+            handlers.push({ priority, id: id++, run });
+          },
+        },
+      }),
+    );
+    const next = () => {
+      const selected = handlers.reduce<Handler | undefined>(
+        (best, h) => (best === undefined || h.priority >= best.priority ? h : best),
+        undefined,
+      );
+      if (selected) {
+        handlers = handlers.filter((h) => h.id !== selected.id);
+        void selected.run(next);
+      }
+    };
+    next();
+  });
+}
+
+test('back closes the add-feed sheet first and stays on the tab', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('ion-fab-button').click();
+  const sheet = page.locator('ion-modal.show-modal');
+  await expect(sheet.locator('input')).toBeVisible();
+  await pressBack(page);
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/feeds$/);
+});
+
+test('back on a tab root leaves the tab alone, so the app goes to the background', async ({
+  page,
+}) => {
+  await page.goto('/list');
+  for (const tab of ['feeds', 'list', 'feeds']) {
+    await page.locator(`ion-tab-button[tab="${tab}"]`).click();
+    await expect(page).toHaveURL(new RegExp(`/${tab}$`));
+  }
+  await pressBack(page);
+  // A pop or tab switch would happen within a frame or two; give it time to show.
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(page.locator('ion-tab-button[tab="feeds"]')).toHaveClass(/tab-selected/);
+});
+
 test('light mode uses the brand primary and a light toolbar', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   const { primary, toolbarBackground } = await themeColors(page);

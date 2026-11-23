@@ -191,9 +191,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `theme.css` pads the end of `IonContent` on pages without a footer or tab bar.
   Never hard-code status or navigation bar heights.
 - Back handling: `src/platform/backButton.ts` registers the Capacitor
-  `backButton` listener, and `src/ui/AppShell.tsx` minimizes the app at the root
-  screen (`ionBackButton`, priority -1). New overlays and pages get correct back
-  behaviour from Ionic automatically.
+  `backButton` listener, and `src/ui/AppShell.tsx` sends the app to the
+  background on a tab root (`ionBackButton`, priority 1, tab paths in
+  `src/ui/tabBar.ts`) and on any other page with nothing to pop (priority -1).
+  Open overlays close first, and pages pushed inside a tab pop first, through
+  Ionic's own handlers. A new tab adds its root path to `TAB_PATHS`.
 - The splash stays up until `AppShell` has rendered and calls `hideSplash()`
   from `src/platform/splash.ts`.
 - `MainActivity` follows night mode on every configuration change and resume:
