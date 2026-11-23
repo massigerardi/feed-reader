@@ -12,6 +12,8 @@ code and the same signing config (see
 
 **Time:** about 15 minutes the first time, then 2–3 minutes per run.
 
+No upload key yet? See [Quick look: debug install](#quick-look-debug-install-no-key-needed).
+
 ## 0. Where to run it
 
 | Situation | Run from |
@@ -20,6 +22,39 @@ code and the same signing config (see
 | After the Android project is merged | the repo root |
 
 Every command below runs from that folder. Run `npm ci` there once if you haven't.
+
+## Quick look: debug install (no key needed)
+
+To try the app on your phone without an upload key, install the **debug** build
+instead. Gradle signs it with the Android SDK's debug key
+(`~/.android/debug.keystore`), which it creates on first use.
+
+1. Do [1. Toolchain](#1-toolchain-once-per-machine) and
+   [3. Prepare the phone](#3-prepare-the-phone-once-per-phone). Skip step 2.
+2. Build and install:
+
+   ```bash
+   npm run build && npx cap sync android && (cd android && ./gradlew installDebug)
+   ```
+
+   The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+3. Check that it starts: run step 2 of [5. Verify](#5-verify) and look at the phone.
+   Skip the signing check in step 1: the debug key is expected here.
+4. To debug the web layer, open `chrome://inspect` in desktop Chrome while the app
+   runs. This works for debug builds only.
+
+What a debug install does **not** prove:
+- that release signing works with the upload key;
+- that the build Play will serve works: release builds aren't debuggable and run
+  Android's release-build checks.
+
+That's why DIST-01 still needs the release install below before `/factory approve`
+or the first Play upload.
+
+**Switching between debug and release:** the two are signed with different keys,
+so one can't install over the other (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Run
+`adb uninstall app.ambulando.feedreader` first. This deletes the app's data on the
+phone.
 
 ## 1. Toolchain (once per machine)
 
