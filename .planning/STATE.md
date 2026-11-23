@@ -72,7 +72,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 1]: Set up the Play Console account and recruit 12 closed testers as soon as the first signed AAB exists. The 14-day clock gates Phase 6.
+- [Phase 6]: One release only, at the end (D-05, revised 2026-11-23). Closed testing (12 testers, 14 continuous days) plus Google's production-access review run after the upload, so the launch takes at least two weeks. Line up the 12 testers before uploading.
 - [Phase 3/4]: Run AI-SPEC before planning. The taxonomy definitions (including what "Country" means) and the AI-08 accuracy threshold are not agreed yet.
 - [Phase 5]: Needs a physical Gemini Nano-capable device plus Samsung and Xiaomi phones. The background mechanism (Background Runner or WorkManager) stays open until the spike.
 

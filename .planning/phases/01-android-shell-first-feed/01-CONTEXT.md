@@ -41,7 +41,11 @@ Not in this phase:
 - **D-04:** The launcher icon is a simple generated adaptive placeholder (an RSS/filter-style mark). Final art comes before launch, so keep it easy to swap.
 
 ### Play account, devices and release
-- **D-05:** Publishing uses a personal Google Play developer account. The 12-tester, 14-day closed test therefore applies. The first signed AAB must be uploadable to a closed-testing track as soon as Phase 1 ends, so tester recruiting can start.
+- **D-05:** Publishing uses a personal Google Play developer account, so Google's closed test (12 testers opted in for 14 continuous days) applies before production. There is **one release only, at the end**: no intermediate release builds or Play uploads during development. *(Revised 2026-11-23; the original plan uploaded right after Phase 1 to start the 14-day clock early.)*
+  - Until launch, phone testing uses debug builds (`./gradlew installDebug`), which need no upload key.
+  - The upload key, the `installRelease` check on a real phone and the closed-testing upload all happen in Phase 6 (DIST-03/04). See `docs/runbooks/android-install-release.md`.
+  - Phase 1 still keeps the release build signable: the release signing config and the 16 KB check stay in place and were verified with a throwaway key.
+  - **Trade-off accepted:** the launch takes at least 14 days plus Google's production-access review after the closed-test upload.
 - **D-06:** `minSdk` is 26 (Android 8). It already meets the Gemini Nano plugin minimum for Phase 5, so it never needs raising. Target and compile SDK are 36. — **Reversibility:** costly. Raising `minSdk` later strands users already on Play with older phones; lowering it is easy but pointless.
 - **D-07:** Releases use Play App Signing. Google holds the app signing key; the developer keeps only an upload key. The upload keystore path and passwords live in `~/.gradle/gradle.properties` and never enter the repo, as AGENTS.md states. — **Reversibility:** one-way. Enrolling in Play App Signing can't be undone once enrolled.
 - **D-08:** Testing hardware is one modern physical phone. Each device check in this phase, such as install, back gesture, splash and status bar, is verified on that phone. Builders list them under "Needs device check".
@@ -139,7 +143,7 @@ Not in this phase:
   └─────────────────────────┘
   ```
   In Phase 1 it renders with the List and Feeds tabs only and no chips.
-- As soon as the first signed AAB exists, the user sets up the Play Console personal account and uploads to a closed-testing track, so recruiting the 12 testers starts the 14-day clock early.
+- The Play Console account setup, the closed-testing upload and recruiting the 12 testers happen once, at launch in Phase 6, not after Phase 1 (D-05, revised 2026-11-23).
 
 </specifics>
 

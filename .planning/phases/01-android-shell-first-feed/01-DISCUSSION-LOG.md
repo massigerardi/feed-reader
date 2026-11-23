@@ -139,3 +139,7 @@
 
 - Final app name, store listing and icon art (Phase 6)
 - Probing common feed paths (part of FEED-02 autodiscovery, Phase 2)
+
+## Revisions
+
+- **2026-11-23, D-05:** The user chose "final release only, no intermediate releases". The early closed-test upload after Phase 1 is dropped. Debug builds are used on the phone until launch, and the upload key, release install and closed test move to Phase 6. The user accepted the trade-off: launch takes at least 14 days plus Google's review after the upload.

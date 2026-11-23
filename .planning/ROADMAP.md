@@ -4,7 +4,7 @@
 
 feed-reader goes from an empty repo to a free Google Play app in six phases.
 
-- **Phase 1** lays down the foundations that cannot be retrofitted: a Capacitor 8 + Ionic React shell, a DOM-free `core` package, single-writer SQLite and native HTTP ingestion. It also produces a signed AAB, so the Play closed-test clock starts immediately.
+- **Phase 1** lays down the foundations that cannot be retrofitted: a Capacitor 8 + Ionic React shell, a DOM-free `core` package, single-writer SQLite and native HTTP ingestion. It also makes the release build signable and 16 KB-compliant. There are no intermediate Play uploads: closed testing runs once, at launch in Phase 6.
 - **Phase 2** turns the app into a complete RSS reader with no AI, so ingest bugs never get mixed up with classification bugs.
 - **Phases 3 and 4** deliver the product's reason to exist. Phase 3 adds categorization through the user's own cloud API key. Phase 4 adds free-text exclusion filtering that the user can audit and correct, and it must pass a multilingual accuracy gate.
 - **Phase 5** holds the two high-risk platform bonuses: background refresh and on-device Gemini Nano. They are isolated so that **Phase 6** (launch) depends only on Phase 4.
@@ -34,7 +34,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Depends on**: Nothing (first phase)
 **Requirements**: DIST-01, DIST-02, SET-09, FEED-01, FEED-03, FEED-07, LIST-01
 **Success Criteria** (what must be TRUE):
-  1. A signed release AAB (target API 36, compliant with 16 KB page size) installs and runs on a physical Android device and is accepted on a Play Console closed-testing track, so the 12-tester, 14-day clock can start now.
+  1. The release AAB (target API 36, compliant with 16 KB page size) builds signed with an upload key, and the app installs and runs on a physical Android device (a debug build is enough). The real upload key, the release install on a phone and the Play closed-testing upload belong to Phase 6 (D-05: one release only, at the end).
   2. The user pastes an RSS or Atom URL. The app fetches it over native HTTP, rejects invalid feeds with a clear message, and saves valid ones with their title and favicon. Every feed in a fixture corpus of messy real-world feeds parses: RSS 2.0, RSS 1.0/RDF and Atom 1.0, including non-UTF-8 encodings, CDATA, relative URLs, missing dates and HTML entities.
   3. Re-fetching a feed adds only new articles. No duplicates ever appear (identity is guid, then link, then title + date), and known articles keep their stored state, including analysis status.
   4. The user sees the feed's articles in a reading list, newest first with an oldest-first option, that scrolls smoothly with thousands of articles.
@@ -163,7 +163,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Notes**:
   - The launch builds on Phase 4 alone, so the risky Phase 5 work never holds the release.
   - If Phase 5 items merge before submission, the Data Safety declaration and the background-work declaration must cover them.
-  - The closed-test clock started in Phase 1.
+  - This is the only release (D-05). Create the upload key, check the release install on a phone, then upload to closed testing (see `docs/runbooks/android-install-release.md`). Plan for at least 14 days of closed testing plus Google's production-access review before the app can be published.
+  - Recruit the 12 testers before the upload, so the 14 days start as soon as the build is live.
 
 ## Progress
 
