@@ -13,7 +13,8 @@ export type HttpResult =
       contentType: string | null;
       body: Uint8Array;
     }
-  // `network`: DNS, connection, TLS or timeout failure.
+  // `network`: DNS, connection, TLS or timeout failure, a refused https→http redirect, or a body
+  // that could not be decoded.
   | { ok: false; error: 'network' | 'too-large' };
 
 export type HttpPort = {

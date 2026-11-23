@@ -96,6 +96,43 @@ describe('native HTTP adapter', () => {
     expect(result).toMatchObject({ ok: true, status: 200, url: 'https://example.com/feed' });
   });
 
+  it('refuses a redirect from https down to http as a network error', async () => {
+    request.mockResolvedValue(
+      response(301, '', { Location: 'http://example.com/feed' }, 'https://example.com/feed'),
+    );
+    expect(await http.get('https://example.com/feed', { maxBytes: MAX })).toEqual({
+      ok: false,
+      error: 'network',
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['file:///etc/hosts', 'content://com.example/feed', 'javascript:alert(1)'])(
+    'does not follow a redirect to %s',
+    async (location) => {
+      request.mockResolvedValue(
+        response(302, '', { Location: location }, 'https://example.com/feed'),
+      );
+      const result = await http.get('https://example.com/feed', { maxBytes: MAX });
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        ok: true,
+        status: 302,
+        url: 'https://example.com/feed',
+        contentType: null,
+        body: new Uint8Array(),
+      });
+    },
+  );
+
+  it('reports a body that is not valid base64 as a network error', async () => {
+    request.mockResolvedValue(response(200, 'not*base64!', {}, 'https://example.com/feed'));
+    expect(await http.get('https://example.com/feed', { maxBytes: MAX })).toEqual({
+      ok: false,
+      error: 'network',
+    });
+  });
+
   it('stops following redirects after five hops', async () => {
     request.mockResolvedValue(response(302, '', { location: '/loop' }, 'https://example.com/loop'));
     const result = await http.get('https://example.com/loop', { maxBytes: MAX });

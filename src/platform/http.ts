@@ -14,19 +14,27 @@ function header(headers: Record<string, string>, name: string): string | null {
   return key === undefined ? null : headers[key];
 }
 
-function resolveLocation(location: string | null, base: string): string | null {
+// Only http and https targets are followed; any other scheme leaves the redirect as the response.
+function resolveLocation(location: string | null, base: string): URL | null {
   if (location === null) {
     return null;
   }
   try {
-    return new URL(location, base).href;
+    const target = new URL(location, base);
+    return target.protocol === 'http:' || target.protocol === 'https:' ? target : null;
   } catch {
     return null;
   }
 }
 
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
+// Null when the body is not valid base64.
+function base64ToBytes(base64: string): Uint8Array | null {
+  let binary: string;
+  try {
+    binary = atob(base64);
+  } catch {
+    return null;
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
@@ -56,7 +64,11 @@ async function nativeGet(url: string, maxBytes: number): Promise<HttpResult> {
       ? resolveLocation(header(response.headers, 'location'), finalUrl)
       : null;
     if (next !== null && redirects < MAX_REDIRECTS) {
-      current = next;
+      // Never follow an https URL down to cleartext http.
+      if (new URL(finalUrl).protocol === 'https:' && next.protocol === 'http:') {
+        return { ok: false, error: 'network' };
+      }
+      current = next.href;
       continue;
     }
     const contentType = header(response.headers, 'content-type');
@@ -71,13 +83,11 @@ async function nativeGet(url: string, maxBytes: number): Promise<HttpResult> {
     if (bodyTooLarge(base64, maxBytes)) {
       return { ok: false, error: 'too-large' };
     }
-    return {
-      ok: true,
-      status: response.status,
-      url: finalUrl,
-      contentType,
-      body: base64ToBytes(base64),
-    };
+    const body = base64ToBytes(base64);
+    if (body === null) {
+      return { ok: false, error: 'network' };
+    }
+    return { ok: true, status: response.status, url: finalUrl, contentType, body };
   }
 }
 
