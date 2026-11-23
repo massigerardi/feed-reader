@@ -14,7 +14,8 @@
     "lint": "biome check",
     "check:core": "vite build --config vite.core.config.ts && node scripts/check-core.mjs",
     "check:16kb": "node scripts/check-16kb.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "^8.0.1",
