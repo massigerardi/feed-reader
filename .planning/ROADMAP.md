@@ -1,0 +1,180 @@
+# Roadmap: feed-reader
+
+## Overview
+
+feed-reader goes from an empty repo to a free Google Play app in six phases.
+
+- **Phase 1** lays down the foundations that cannot be retrofitted: a Capacitor 8 + Ionic React shell, a DOM-free `core` package, single-writer SQLite and native HTTP ingestion. It also produces a signed AAB, so the Play closed-test clock starts immediately.
+- **Phase 2** turns the app into a complete RSS reader with no AI, so ingest bugs never get mixed up with classification bugs.
+- **Phases 3 and 4** deliver the product's reason to exist. Phase 3 adds categorization through the user's own cloud API key. Phase 4 adds free-text exclusion filtering that the user can audit and correct, and it must pass a multilingual accuracy gate.
+- **Phase 5** holds the two high-risk platform bonuses: background refresh and on-device Gemini Nano. They are isolated so that **Phase 6** (launch) depends only on Phase 4.
+
+Dependency chain: 1 → 2 → 3 → 4 → 6 (launch). Phase 5 also depends on Phase 4 but is off the launch path.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Android Shell & First Feed** - Signed Android build where a user adds a feed and scrolls its articles, built on foundations that never need retrofitting
+- [ ] **Phase 2: Complete Feed Reader** - Full non-AI RSS reader: feed management, OPML, reading-list triage and a sanitized reader mode that works offline
+- [ ] **Phase 3: Cloud AI Categorization** - The user's own API key sorts every article into the preset taxonomy, in any language, safely and within budget
+- [ ] **Phase 4: Exclusion Filtering** - Free-text criteria reliably keep unwanted news out, with a Filtered section the user can review and correct (core value)
+- [ ] **Phase 5: Background Refresh & On-Device AI** - Optional bonuses: the list is ready on open through background refresh, and capable phones analyze for free on-device
+- [ ] **Phase 6: Play Store Launch** - Privacy compliance, closed testing and production release on Google Play
+
+## Phase Details
+
+### Phase 1: Android Shell & First Feed
+**Goal**: A user installs a signed build on a real Android phone, adds an RSS/Atom feed by URL and scrolls its articles newest first. Underneath sit the foundations every later phase builds on: the Capacitor 8 + Ionic React shell, a DOM-free `core` package with injected fetch, a single-writer SQLite schema and CapacitorHttp ingestion.
+**Mode:** mvp
+**Depends on**: Nothing (first phase)
+**Requirements**: DIST-01, DIST-02, SET-09, FEED-01, FEED-03, FEED-07, LIST-01
+**Success Criteria** (what must be TRUE):
+  1. A signed release AAB (target API 36, compliant with 16 KB page size) installs and runs on a physical Android device and is accepted on a Play Console closed-testing track, so the 12-tester, 14-day clock can start now.
+  2. The user pastes an RSS or Atom URL. The app fetches it over native HTTP, rejects invalid feeds with a clear message, and saves valid ones with their title and favicon. Every feed in a fixture corpus of messy real-world feeds parses: RSS 2.0, RSS 1.0/RDF and Atom 1.0, including non-UTF-8 encodings, CDATA, relative URLs, missing dates and HTML entities.
+  3. Re-fetching a feed adds only new articles. No duplicates ever appear (identity is guid, then link, then title + date), and known articles keep their stored state, including analysis status.
+  4. The user sees the feed's articles in a reading list, newest first with an oldest-first option, that scrolls smoothly with thousands of articles.
+  5. The app feels native (system back gesture, themed status bar, splash screen, edge-to-edge layout), and every UI string comes from an externalized English string catalog.
+**Plans**: TBD
+**UI hint**: yes
+**Research**: Light. Confirm the Capacitor 8 minSdk, the WebView minimums and the 16 KB status of each native plugin. Everything else is standard patterns.
+**Notes**: The verifier checks these foundations in this phase:
+  - Feed fetching, parsing, normalization and dedupe live in a DOM-free `core` package with injected fetch. A lint rule enforces this, plus a CI check that bundles `core` for the Background Runner.
+  - Only the WebView writes to SQLite. The Drizzle schema and its migrations already hold per-article analysis status, prompt, taxonomy and criteria version stamps, category results, per-criterion verdicts and user override tables.
+  - CapacitorHttp handles cleartext, gzip and redirects, with global fetch patching turned off. A strict CSP is in place, and article text is rendered as text, never through innerHTML.
+  - The Android backup rules exclude secrets from day one.
+  - Factory: DIST-01 carries the project scaffold, including every native plugin, because 16 KB compliance is checked per plugin. Queue the other requirements of this phase after DIST-01.
+
+### Phase 2: Complete Feed Reader
+**Goal**: With no AI configured, the user can rely on the app as an everyday RSS reader: managing and importing feeds, triaging a full-featured reading list, and reading clean full articles, even offline.
+**Mode:** mvp
+**Depends on**: Phase 1
+**Requirements**: FEED-02, FEED-04, FEED-05, FEED-06, LIST-02, LIST-03, LIST-04, LIST-05, LIST-07, LIST-08, LIST-09, LIST-10, LIST-11, READ-01, READ-02, READ-03, READ-04, READ-05, READ-07, READ-08, DATA-01, DATA-02, BG-03
+**Success Criteria** (what must be TRUE):
+  1. Feed management works end to end:
+     - Add feeds from a website URL through autodiscovery, with a picker when several feeds are found.
+     - Import feeds from an OPML file (nested outlines supported) and see a summary of imported, duplicate and invalid entries.
+     - Export feeds as OPML.
+     - Rename a feed, change its URL or remove it.
+     - See each feed's title, favicon, unread count, last fetch time, last error and a "not updated in N days" indicator.
+  2. The user can triage the reading list:
+     - Rows show title, source name, favicon, relative time and a thumbnail when one is available.
+     - Opening an article marks it read. Read state can also be toggled by hand, and read rows are dimmed.
+     - Mark-all-read works in the current view and has an undo.
+     - The unread-only toggle persists.
+     - Starred articles appear in a Saved view.
+     - Swipe actions mark read/unread or save without clashing with the system back gesture.
+     - Articles can be browsed by feed.
+     - First-run and "All caught up" empty states tell the user what to do next.
+  3. Pull-to-refresh fetches all feeds, and opening the app when the data is more than 15 minutes old refreshes it automatically.
+  4. Any article opens in a reader view that shows the full text, using this fallback chain: feed content, then a Readability extraction of the page, then the summary with an "extraction failed" notice. All HTML is sanitized (no scripts, event handlers or tracking pixels) and relative URLs are rewritten. A feed can be set to always fetch the full article.
+  5. In the reader, the user can switch between light, dark and system theme, change the text size, move to the next or previous article in the current list, share the link through the Android share sheet, and reopen previously fetched articles offline.
+**Plans**: TBD
+**UI hint**: yes
+**Research**: Standard patterns. Skip research.
+**Notes**:
+  - LIST-02 reserves a slot for the category chip, which fills once Phase 3 assigns categories.
+  - The "analyzes new articles" part of LIST-08 needs no extra work later. Phase 3 derives analysis work from article state, so everything pull-to-refresh fetches gets analyzed.
+  - BG-03 is a foreground check when the app opens. It is deliberately kept out of the high-risk background phase.
+
+### Phase 3: Cloud AI Categorization
+**Goal**: When the user connects their own LLM API key, every article is sorted into the preset taxonomy, in any language, safely and within a budget the user controls. Users without a key keep a fully working plain reader.
+**Mode:** mvp
+**Depends on**: Phase 2
+**Requirements**: AI-01, AI-02, AI-03, AI-05, AI-06, AI-07, SET-01, SET-02, SET-03, SET-04, SET-05, SET-06, SET-07, LIST-06, DIST-05
+**Success Criteria** (what must be TRUE):
+  1. API key setup works end to end:
+     - The user picks "Own API key" in a backend picker. The picker explains the privacy and cost implications of each option and discloses that article titles and text are sent to the chosen provider.
+     - The user connects an Anthropic, OpenAI, Google Gemini or OpenAI-compatible key and picks a model. A cheap model is pre-filled as the default.
+     - One tap confirms that the key and model work.
+     - The key is masked in the UI, encrypted with the Keystore, never logged and absent from Android backups.
+  2. Every newly fetched article, in any language, gets exactly one preset category: Politics, World, Country, Society, Economy, Tech, Science, Health, Sport, Culture/Cinema, Entertainment/Gossip or Other. Each article shows a pending, analyzed or failed status. Failures retry with backoff, and the UI stays responsive throughout.
+  3. The user can browse the list by category, with an unread count per category.
+  4. Analysis is cost-safe and robust:
+     - Articles that were already analyzed are never sent again, across re-fetches and restarts.
+     - New articles are sent in batches.
+     - Article text that tries to give the model instructions cannot change the result.
+     - Schema validation rejects invalid model output, and such articles get the category Other.
+  5. The user sees the number of articles analyzed and tokens used today and this month. A daily token cap pauses analysis with a clear message when it is reached. With no backend configured, the app works as a plain reader that shows unanalyzed articles and points the user to AI setup.
+**Plans**: TBD
+**UI hint**: yes
+**Research**: Needed. Run the AI-SPEC flow (`/gsd-ai-integration-phase`). It should cover:
+  - Taxonomy definitions, including what "Country" means.
+  - A single analysis call whose output schema already reserves per-criterion filter verdicts for Phase 4.
+  - Batching.
+  - AI SDK provider adapters that run over native fetch.
+  - The usage ledger.
+
+### Phase 4: Exclusion Filtering
+**Goal**: The user describes in plain words what they never want to see, and the reading list reliably excludes it. Every hidden article stays reviewable, explained and correctable, and filter accuracy is proven on a multilingual test set before release.
+**Mode:** mvp
+**Depends on**: Phase 3
+**Requirements**: FILT-01, FILT-02, FILT-03, FILT-04, FILT-05, FILT-06, FILT-07, FILT-08, FILT-09, FILT-10, FILT-11, FILT-12, AI-08, READ-06, DATA-03, BG-05
+**Success Criteria** (what must be TRUE):
+  1. The user can add, edit, delete and toggle free-text criteria such as "no sport" or "no celebrity gossip". Before saving a criterion, they can preview which of the last 50 articles it would hide. They can also add whole-word keyword rules, optionally scoped to one feed, that hide matches before any AI call.
+  2. Articles that match an enabled criterion leave the reading list and move to a Filtered section, whose badge shows how many were filtered today. Each filtered article shows the criterion it matched and a short reason. The reason also appears in the reader header, which shows the title, source, author, date and category. Filtered articles stay reviewable for 7 days and read, unsaved articles for 30 days. Saved articles are never removed.
+  3. The user can restore a filtered article ("not a match"), hide a visible article by hand, or change an article's category. These overrides survive re-analysis and a round trip through the JSON export/import. That export/import is versioned and covers settings, criteria, keyword rules and overrides; API keys are never exported.
+  4. Changing criteria re-evaluates recent articles. When the user's own API key is in use, the app first shows how many articles that affects and asks for confirmation. When a backend is configured, unanalyzed articles never slip into the reading list. They wait in a Pending state behind an "N awaiting analysis" banner, unless a setting shows them in the list instead.
+  5. A multilingual labeled test set that includes prompt-injection fixtures measures categorization and filter accuracy, and the agreed release threshold is met.
+**Plans**: TBD
+**UI hint**: yes
+**Research**: Needed. Run the AI-SPEC flow (`/gsd-ai-integration-phase`). It should cover:
+  - Criteria prompt design inside the single analysis call.
+  - Verdict storage per article and criterion, so that adding a criterion evaluates only that criterion.
+  - The eval methodology.
+  - Agreeing the AI-08 accuracy threshold.
+
+### Phase 5: Background Refresh & On-Device AI
+**Goal**: Where the platform allows, the list is ready when the user opens the app. Feeds refresh in the background, articles are also analyzed there for own-key users who opt in, and capable phones can analyze for free on-device.
+**Mode:** mvp
+**Depends on**: Phase 4
+**Requirements**: BG-01, BG-02, BG-04, AI-04
+**Success Criteria** (what must be TRUE):
+  1. With the app closed, feeds refresh at the chosen interval (15m, 30m, 1h by default, 3h, 6h or manual only) and respect the Wi-Fi and charging restrictions. New articles are in the list the next time the app opens. This is verified by leaving Samsung and Xiaomi devices idle overnight.
+  2. An own-key user who opts in after a clear disclosure finds newly fetched articles already categorized and filtered when they open the app, within their daily token cap.
+  3. On a supported device, the user can select on-device AI (Gemini Nano) and watch articles get categorized and filtered while the app is open, with visible progress.
+  4. On an unsupported device, the app explains why on-device AI is unavailable and offers the own-key or plain-reader path instead.
+**Plans**: TBD
+**UI hint**: yes
+**Research**: Needed, and spikes come first. The questions to settle:
+  - Background Runner 3.0.0 versus a native Kotlin WorkManager worker: engine globals, running feedsmith in the runner, KV inbox size limits and OEM throttling.
+  - ML Kit GenAI prompt plugin: maturity, supported devices, blocking of background use, the 256-token output cap and the embeddings fallback.
+  - Hardware: this phase needs a physical Gemini Nano device plus Samsung and Xiaomi phones.
+**Notes**:
+  - These are optional "where available" bonuses, isolated so they cannot block the launch. Phase 6 does not depend on this phase.
+  - A throwaway background spike can run any time after Phase 1 to settle the mechanism choice early.
+  - Anything not ready when closed testing ends moves to a post-launch update instead of holding the release.
+
+### Phase 6: Play Store Launch
+**Goal**: Anyone can install the app for free from Google Play, and its privacy claims are true and verified.
+**Mode:** mvp
+**Depends on**: Phase 4
+**Requirements**: SET-08, DIST-03, DIST-04
+**Success Criteria** (what must be TRUE):
+  1. The release build never asks for an account and contains no analytics or tracker SDKs. Its only network traffic goes to feed hosts and the AI provider the user chose. A dependency and network audit confirms this.
+  2. A hosted privacy policy, an accurate Data Safety declaration (including that article text goes to the user's own AI provider), a content rating and the News app declaration are submitted and accepted in Play Console.
+  3. Closed testing completes (12 testers opted in for 14 continuous days), and the app is published to production and can be installed from the Play Store.
+**Plans**: TBD
+**Research**: Needed. How Data Safety treats transfers to the user's own AI provider, the scope of the AI-Generated Content policy, and the background-work declaration if Phase 5 ships.
+**Notes**:
+  - The launch builds on Phase 4 alone, so the risky Phase 5 work never holds the release.
+  - If Phase 5 items merge before submission, the Data Safety declaration and the background-work declaration must cover them.
+  - The closed-test clock started in Phase 1.
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6 both build on Phase 4 alone, so they can run in parallel and the launch never waits on Phase 5.
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Android Shell & First Feed | 0/TBD | Not started | - |
+| 2. Complete Feed Reader | 0/TBD | Not started | - |
+| 3. Cloud AI Categorization | 0/TBD | Not started | - |
+| 4. Exclusion Filtering | 0/TBD | Not started | - |
+| 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |
+| 6. Play Store Launch | 0/TBD | Not started | - |

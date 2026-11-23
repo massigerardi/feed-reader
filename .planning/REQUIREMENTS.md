@@ -157,11 +157,79 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| FEED-01 | Phase 1 | Pending |
+| FEED-02 | Phase 2 | Pending |
+| FEED-03 | Phase 1 | Pending |
+| FEED-04 | Phase 2 | Pending |
+| FEED-05 | Phase 2 | Pending |
+| FEED-06 | Phase 2 | Pending |
+| FEED-07 | Phase 1 | Pending |
+| LIST-01 | Phase 1 | Pending |
+| LIST-02 | Phase 2 | Pending |
+| LIST-03 | Phase 2 | Pending |
+| LIST-04 | Phase 2 | Pending |
+| LIST-05 | Phase 2 | Pending |
+| LIST-06 | Phase 3 | Pending |
+| LIST-07 | Phase 2 | Pending |
+| LIST-08 | Phase 2 | Pending |
+| LIST-09 | Phase 2 | Pending |
+| LIST-10 | Phase 2 | Pending |
+| LIST-11 | Phase 2 | Pending |
+| READ-01 | Phase 2 | Pending |
+| READ-02 | Phase 2 | Pending |
+| READ-03 | Phase 2 | Pending |
+| READ-04 | Phase 2 | Pending |
+| READ-05 | Phase 2 | Pending |
+| READ-06 | Phase 4 | Pending |
+| READ-07 | Phase 2 | Pending |
+| READ-08 | Phase 2 | Pending |
+| AI-01 | Phase 3 | Pending |
+| AI-02 | Phase 3 | Pending |
+| AI-03 | Phase 3 | Pending |
+| AI-04 | Phase 5 | Pending |
+| AI-05 | Phase 3 | Pending |
+| AI-06 | Phase 3 | Pending |
+| AI-07 | Phase 3 | Pending |
+| AI-08 | Phase 4 | Pending |
+| FILT-01 | Phase 4 | Pending |
+| FILT-02 | Phase 4 | Pending |
+| FILT-03 | Phase 4 | Pending |
+| FILT-04 | Phase 4 | Pending |
+| FILT-05 | Phase 4 | Pending |
+| FILT-06 | Phase 4 | Pending |
+| FILT-07 | Phase 4 | Pending |
+| FILT-08 | Phase 4 | Pending |
+| FILT-09 | Phase 4 | Pending |
+| FILT-10 | Phase 4 | Pending |
+| FILT-11 | Phase 4 | Pending |
+| FILT-12 | Phase 4 | Pending |
+| BG-01 | Phase 5 | Pending |
+| BG-02 | Phase 5 | Pending |
+| BG-03 | Phase 2 | Pending |
+| BG-04 | Phase 5 | Pending |
+| BG-05 | Phase 4 | Pending |
+| SET-01 | Phase 3 | Pending |
+| SET-02 | Phase 3 | Pending |
+| SET-03 | Phase 3 | Pending |
+| SET-04 | Phase 3 | Pending |
+| SET-05 | Phase 3 | Pending |
+| SET-06 | Phase 3 | Pending |
+| SET-07 | Phase 3 | Pending |
+| SET-08 | Phase 6 | Pending |
+| SET-09 | Phase 1 | Pending |
+| DATA-01 | Phase 2 | Pending |
+| DATA-02 | Phase 2 | Pending |
+| DATA-03 | Phase 4 | Pending |
+| DIST-01 | Phase 1 | Pending |
+| DIST-02 | Phase 1 | Pending |
+| DIST-03 | Phase 6 | Pending |
+| DIST-04 | Phase 6 | Pending |
+| DIST-05 | Phase 3 | Pending |
 
 **Coverage:**
 - v1 requirements: 68 total
-- Mapped to phases: 0
-- Unmapped: 68 ⚠️
+- Mapped to phases: 68
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-11-23*
