@@ -1,0 +1,309 @@
+import { describe, expect, it } from 'vitest';
+import { parseFeedBody } from '../../../src/core';
+import { feedOf, parseFixture } from './fixtures';
+
+function titles(name: string): string[] {
+  return feedOf(name).items.map((item) => item.title);
+}
+
+function item(name: string, title: string) {
+  const found = feedOf(name).items.find((entry) => entry.title === title);
+  if (!found) {
+    throw new Error(`${name} has no item titled ${title}`);
+  }
+  return found;
+}
+
+describe('charsets', () => {
+  it('reads an ISO-8859-1 declaration as Windows-1252', () => {
+    const feed = feedOf('rss2-iso-8859-1-cp1252.xml');
+    expect(feed.title).toBe('Café Économie');
+    expect(titles('rss2-iso-8859-1-cp1252.xml')).toEqual([
+      'It’s 5 € now',
+      'Naïve “quotes” – déjà vu',
+    ]);
+  });
+
+  it('decodes windows-1251 Cyrillic', () => {
+    expect(feedOf('rss2-windows-1251.xml').title).toBe('Новости дня');
+    expect(titles('rss2-windows-1251.xml')).toEqual(['Привет, мир', 'Погода в Москве']);
+  });
+
+  it('decodes Shift_JIS Japanese', () => {
+    expect(feedOf('rss2-shift-jis.xml').title).toBe('今日のニュース');
+    expect(titles('rss2-shift-jis.xml')).toEqual(['東京で桜が開花', '新しい駅が開業']);
+  });
+
+  it('decodes UTF-8 with a BOM', () => {
+    expect(feedOf('rss2-utf8-bom.xml').title).toBe('Ελληνικά νέα');
+    expect(titles('rss2-utf8-bom.xml')).toEqual(['Καλημέρα κόσμε']);
+  });
+
+  it('decodes UTF-16LE with a BOM', () => {
+    const feed = feedOf('atom-utf16le-bom.xml');
+    expect(feed.title).toBe('Zürcher Überblick');
+    expect(feed.items[0]).toMatchObject({
+      title: 'Straßenbahn fährt wieder – 你好',
+      author: 'Jürg Müller',
+    });
+  });
+
+  it('lets a header charset override the XML declaration and a BOM override both', () => {
+    const xml = (title: number[]) =>
+      new Uint8Array([
+        ...new TextEncoder().encode(
+          '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>',
+        ),
+        ...title,
+        ...new TextEncoder().encode('</title><item><title>x</title></item></channel></rss>'),
+      ]);
+    const cp1251 = xml([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
+    const header = parseFeedBody({
+      body: cp1251,
+      url: 'https://fixtures.local/x.xml',
+      contentType: 'text/xml; charset=windows-1251',
+    });
+    expect(header.ok && header.feed.title).toBe('Привет');
+
+    const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...xml([...new TextEncoder().encode('Привет')])]);
+    const bomWins = parseFeedBody({
+      body: bom,
+      url: 'https://fixtures.local/x.xml',
+      contentType: 'text/xml; charset=windows-1251',
+    });
+    expect(bomWins.ok && bomWins.feed.title).toBe('Привет');
+  });
+});
+
+describe('plain-text titles', () => {
+  it('strips tags and decodes entities inside CDATA', () => {
+    expect(feedOf('rss2-cdata.xml').title).toBe('Café Chronicle');
+    expect(titles('rss2-cdata.xml')).toEqual(['Café bold', 'Fish & chips: a history']);
+  });
+
+  it('keeps CDATA descriptions as raw HTML', () => {
+    expect(item('rss2-cdata.xml', 'Café bold').summary).toBe(
+      '<p>Espresso &amp; <a href="/menu">more</a>&nbsp;today.</p>',
+    );
+  });
+
+  it('decodes double escaping, named and numeric references, and escaped tags', () => {
+    expect(feedOf('rss2-entities.xml').title).toBe('News & Views');
+    expect(titles('rss2-entities.xml')).toEqual([
+      'Tom & Jerry',
+      'Café au lait',
+      'Rock & roll',
+      'It’s decimal, it’s hex',
+      'Big news',
+      'Spaced out title',
+      'a < b and c > d',
+    ]);
+  });
+
+  it('turns type="html" Atom titles into plain text', () => {
+    expect(feedOf('atom-xml-base.xml').title).toBe('Example Blog');
+    expect(feedOf('atom-xml-base.xml').items[0].title).toBe('Hello world & friends');
+  });
+});
+
+describe('URLs', () => {
+  it('resolves relative item links against the fetch URL', () => {
+    expect(feedOf('rss2-relative-links.xml').items.map((entry) => entry.link)).toEqual([
+      'https://fixtures.local/2026/a',
+      'https://fixtures.local/posts/b.html',
+      'https://cdn.example.com/c',
+      'https://fixtures.local/search?q=news&page=2',
+      null,
+    ]);
+  });
+
+  it('resolves relative and protocol-relative feed URLs', () => {
+    expect(feedOf('rss2-relative-links.xml')).toMatchObject({
+      siteUrl: 'https://fixtures.local/',
+      imageUrl: 'https://cdn.fixtures.local/logo.png',
+    });
+    expect(feedOf('rss2-utf8-content.xml').imageUrl).toBe('https://fixtures.local/images/logo.png');
+  });
+
+  it('applies feed and entry xml:base and never picks the self link', () => {
+    const feed = feedOf('atom-xml-base.xml');
+    expect(feed.siteUrl).toBe('https://example.com/blog/');
+    expect(feed.imageUrl).toBe('https://example.com/blog/images/logo.png');
+    expect(feed.items[0].link).toBe('https://example.com/blog/2026/post.html');
+    expect(feed.items[1].link).toBe('https://example.com/post-2');
+  });
+
+  it('leaves relative URLs inside HTML alone', () => {
+    expect(feedOf('atom-xml-base.xml').items[0].content).toBe(
+      '<p>Full <a href="other.html">text</a>.</p>',
+    );
+  });
+
+  it('drops non-http(s) and unresolvable URLs', () => {
+    const parse = (link: string, url = 'https://fixtures.local/feed.xml') => {
+      const body = new TextEncoder().encode(
+        `<rss version="2.0"><channel><title>x</title><item><title>x</title><link>${link}</link></item></channel></rss>`,
+      );
+      const result = parseFeedBody({ body, url });
+      return result.ok ? result.feed.items[0].link : 'failed';
+    };
+    expect(parse('javascript:alert(1)')).toBeNull();
+    expect(parse('data:text/html,hi')).toBeNull();
+    expect(parse('mailto:a@example.com')).toBeNull();
+    expect(parse('http://[bad')).toBeNull();
+    expect(parse('HTTP://Example.com/A')).toBe('http://example.com/A');
+  });
+});
+
+describe('field mapping', () => {
+  it('maps RSS 2.0 content, creators and authors', () => {
+    const feed = feedOf('rss2-utf8-content.xml');
+    expect(feed).toMatchObject({
+      format: 'rss',
+      title: 'Example Daily',
+      siteUrl: 'https://fixtures.local/',
+      language: 'en-us',
+    });
+    expect(feed.items[0]).toEqual({
+      guid: 'https://fixtures.local/news/park',
+      link: 'https://fixtures.local/news/park',
+      title: 'City council approves new park',
+      author: 'Maria Rossi',
+      summary: 'The council voted for a park by the river.',
+      content:
+        '<p>The council voted <strong>7 to 2</strong> for a park by the river.</p><img src="/img/park.jpg">',
+      publishedAt: Date.UTC(2026, 0, 5, 8, 30),
+    });
+    expect(feed.items[1].author).toBe('Luca Bianchi');
+  });
+
+  it('maps RSS 1.0/RDF items outside the channel', () => {
+    const feed = feedOf('rdf-rss1.xml');
+    expect(feed).toMatchObject({
+      format: 'rdf',
+      title: 'RDF Science Notes',
+      siteUrl: 'https://fixtures.local/rdf/',
+      language: 'de',
+      imageUrl: 'https://fixtures.local/rdf/logo.png',
+    });
+    expect(feed.items).toEqual([
+      {
+        guid: 'https://fixtures.local/rdf/1',
+        link: 'https://fixtures.local/rdf/1?ref=rss',
+        title: 'Comet seen over the Alps',
+        author: 'Jonas Keller',
+        summary: 'Observers reported a bright comet.',
+        content: '<p>Observers reported a <em>bright</em> comet.</p>',
+        publishedAt: Date.UTC(2026, 0, 3, 17, 45),
+      },
+      {
+        guid: 'https://fixtures.local/rdf/2',
+        link: 'https://fixtures.local/rdf/2',
+        title: 'New telescope opens',
+        author: 'Lena Vogel',
+        summary: 'The observatory opened its doors.',
+        content: null,
+        publishedAt: Date.UTC(2026, 0, 4),
+      },
+    ]);
+  });
+
+  it('maps Atom entries: published before updated, first author', () => {
+    const feed = feedOf('atom-xml-base.xml');
+    expect(feed).toMatchObject({ format: 'atom', language: 'en-GB' });
+    expect(feed.items[0]).toMatchObject({
+      guid: 'tag:example.com,2026:post-1',
+      author: 'Ada Writer',
+      summary: '<p>A first post.</p>',
+      publishedAt: Date.UTC(2026, 0, 7, 8, 30),
+    });
+    expect(feed.items[1]).toMatchObject({
+      author: 'Bo Editor',
+      summary: 'Plain summary.',
+      content: null,
+      publishedAt: Date.UTC(2026, 0, 6, 8),
+    });
+  });
+
+  it('uses a permalink guid as the link and keeps items with no guid', () => {
+    expect(feedOf('rss2-guid-link.xml').items.map(({ guid, link }) => ({ guid, link }))).toEqual([
+      { guid: null, link: 'https://fixtures.local/guids/no-guid' },
+      {
+        guid: 'https://fixtures.local/guids/permalink',
+        link: 'https://fixtures.local/guids/permalink',
+      },
+      {
+        guid: 'https://fixtures.local/guids/explicit',
+        link: 'https://fixtures.local/guids/explicit',
+      },
+      { guid: 'https://fixtures.local/guids/not-a-link', link: null },
+      { guid: 'urn:item:42', link: null },
+    ]);
+  });
+});
+
+describe('dates', () => {
+  it('keeps items with missing or unparseable dates', () => {
+    expect(
+      feedOf('rss2-missing-dates.xml').items.map(({ title, publishedAt }) => ({
+        title,
+        publishedAt,
+      })),
+    ).toEqual([
+      { title: 'No date at all', publishedAt: null },
+      { title: 'Garbage date', publishedAt: null },
+      { title: 'Localized month', publishedAt: null },
+      { title: 'Empty date', publishedAt: null },
+      { title: 'Valid date', publishedAt: Date.UTC(2026, 0, 6, 10) },
+    ]);
+  });
+
+  it('parses every date form in the date-forms fixture', () => {
+    const dates = Object.fromEntries(
+      feedOf('rss2-date-forms.xml').items.map((entry) => [entry.title, entry.publishedAt]),
+    );
+    expect(dates).toEqual({
+      'rfc822-gmt': Date.UTC(2003, 5, 3, 9, 39, 21),
+      'rfc822-est-one-digit-day': Date.UTC(2003, 5, 3, 14, 39, 21),
+      'rfc822-no-weekday-no-seconds-offset': Date.UTC(2003, 5, 3, 7, 39),
+      'rfc822-two-digit-year': Date.UTC(2003, 5, 3, 14, 39, 21),
+      'rfc822-no-zone': Date.UTC(2003, 5, 4, 9, 39, 21),
+      'rfc822-pdt': Date.UTC(2003, 5, 4, 16, 39, 21),
+      'iso-z': Date.UTC(2026, 0, 2, 3, 4, 5),
+      'iso-offset': Date.UTC(2026, 0, 2, 1, 4, 5),
+      'iso-fraction': Date.UTC(2026, 0, 2, 3, 4, 5, 123),
+      'iso-no-offset': Date.UTC(2026, 0, 2, 3, 4, 5),
+      'iso-date-only': Date.UTC(2026, 0, 2),
+      'iso-in-pubdate': Date.UTC(2026, 0, 2, 8, 4, 5),
+    });
+  });
+});
+
+describe('non-feeds', () => {
+  it('reports an HTML page as html-page', () => {
+    expect(parseFixture('not-a-feed.html')).toEqual({ ok: false, error: 'html-page' });
+  });
+
+  it('reports an html root after an XML declaration as html-page', () => {
+    const body = new TextEncoder().encode('<?xml version="1.0"?>\n<HTML><body>x</body></HTML>');
+    expect(parseFeedBody({ body, url: 'https://fixtures.local/x' })).toEqual({
+      ok: false,
+      error: 'html-page',
+    });
+  });
+
+  it.each([
+    ['an empty body', ''],
+    ['whitespace', '  \n '],
+    ['plain text', 'Service temporarily unavailable'],
+    ['JSON Feed', '{"version":"https://jsonfeed.org/version/1.1","title":"x","items":[]}'],
+    ['an unrelated XML document', '<?xml version="1.0"?><note><to>x</to></note>'],
+    ['broken XML', '<rss version="2.0"><channel><title>a < b</title></channel></rss>'],
+  ])('reports %s as unparseable', (_, text) => {
+    const body = new TextEncoder().encode(text);
+    expect(parseFeedBody({ body, url: 'https://fixtures.local/x' })).toEqual({
+      ok: false,
+      error: 'unparseable',
+    });
+  });
+});
