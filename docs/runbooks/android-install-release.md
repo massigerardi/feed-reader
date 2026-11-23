@@ -149,8 +149,10 @@ npm run build && npx cap sync android && (cd android && ./gradlew installRelease
 
 - `npm run build` + `npx cap sync android` copy the current web app into the Android
   project. If you skip them, the phone gets old or missing web assets.
-- When the upload key is not configured, the build stops at `:app:checkUploadSigning`
-  before it packages anything.
+- When the upload key is not configured, `installRelease` doesn't exist: Gradle fails
+  with `Task 'installRelease' not found` (Android's Gradle plugin creates install
+  tasks only for signed builds). `bundleRelease` and `assembleRelease` instead stop at
+  `:app:checkUploadSigning` and name the missing properties.
 - If more than one device is connected, pick one: `ANDROID_SERIAL=<serial from adb
   devices> ./gradlew installRelease`.
 
@@ -205,6 +207,7 @@ files themselves. Only a 16 KB-page device proves they load at runtime. Options:
 
 | Symptom | Cause and fix |
 | --- | --- |
+| `Task 'installRelease' not found … Some candidates are: 'uninstallRelease'` | The upload key isn't configured, so the release build has no signing key and Gradle never creates the install task. Do step 2. To check which properties are missing, run `(cd android && ./gradlew assembleRelease)`: it names them. To try the app without a key, use the [debug install](#quick-look-debug-install-no-key-needed). |
 | `Release signing is not configured. Missing Gradle properties: …` | Gradle can't see one or more of the four properties. Fix the names in `~/.gradle/gradle.properties` (step 2). |
 | `Keystore file '…/~/…' not found` | `FEED_READER_UPLOAD_STORE_FILE` uses `~`. Use the absolute path. |
 | `Keystore was tampered with, or password was incorrect` | Wrong `FEED_READER_UPLOAD_STORE_PASSWORD`. |
