@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title><![CDATA[Caf&eacute; <em>Chronicle</em>]]></title>
+    <link>https://fixtures.local/cdata/</link>
+    <description>Synthetic feed with CDATA titles and descriptions.</description>
+    <item>
+      <title><![CDATA[Caf&eacute; <b>bold</b>]]></title>
+      <link>https://fixtures.local/cdata/1</link>
+      <guid>https://fixtures.local/cdata/1</guid>
+      <pubDate>Tue, 06 Jan 2026 09:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Espresso &amp; <a href="/menu">more</a>&nbsp;today.</p>]]></description>
+    </item>
+    <item>
+      <title><![CDATA[  Fish &amp; chips:<br/>
+        a   history  ]]></title>
+      <link>https://fixtures.local/cdata/2</link>
+      <guid>https://fixtures.local/cdata/2</guid>
+      <pubDate>Tue, 06 Jan 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<ul><li>Fish</li><li>Chips</li></ul>]]></description>
+    </item>
+  </channel>
+</rss>

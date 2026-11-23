@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Date Forms</title>
+    <link>https://fixtures.local/dates/</link>
+    <description>Synthetic feed exercising date formats.</description>
+    <item><title>rfc822-gmt</title><pubDate>Tue, 03 Jun 2003 09:39:21 GMT</pubDate></item>
+    <item><title>rfc822-est-one-digit-day</title><pubDate>Tue, 3 Jun 2003 09:39:21 EST</pubDate></item>
+    <item><title>rfc822-no-weekday-no-seconds-offset</title><pubDate>3 Jun 2003 09:39 +0200</pubDate></item>
+    <item><title>rfc822-two-digit-year</title><pubDate>Tue, 03 Jun 03 09:39:21 -0500</pubDate></item>
+    <item><title>rfc822-no-zone</title><pubDate>Wed, 04 Jun 2003 09:39:21</pubDate></item>
+    <item><title>rfc822-pdt</title><pubDate>Wed, 04 Jun 2003 09:39:21 PDT</pubDate></item>
+    <item><title>iso-z</title><dc:date>2026-01-02T03:04:05Z</dc:date></item>
+    <item><title>iso-offset</title><dc:date>2026-01-02T03:04:05+02:00</dc:date></item>
+    <item><title>iso-fraction</title><dc:date>2026-01-02T03:04:05.123Z</dc:date></item>
+    <item><title>iso-no-offset</title><dc:date>2026-01-02T03:04:05</dc:date></item>
+    <item><title>iso-date-only</title><dc:date>2026-01-02</dc:date></item>
+    <item><title>iso-in-pubdate</title><pubDate>2026-01-02T03:04:05-05:00</pubDate></item>
+  </channel>
+</rss>

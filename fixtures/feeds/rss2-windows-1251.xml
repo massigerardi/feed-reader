@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<rss version="2.0">
+  <channel>
+    <title>Новости дня</title>
+    <link>https://fixtures.local/ru/</link>
+    <description>Новости дня</description>
+    <language>ru</language>
+    <item>
+      <title>Привет, мир</title>
+      <link>https://fixtures.local/ru/1</link>
+      <guid>https://fixtures.local/ru/1</guid>
+      <pubDate>Wed, 07 Jan 2026 01:00:00 GMT</pubDate>
+      <description>Первая новость.</description>
+    </item>
+    <item>
+      <title>Погода в Москве</title>
+      <link>https://fixtures.local/ru/2</link>
+      <guid>https://fixtures.local/ru/2</guid>
+      <pubDate>Wed, 07 Jan 2026 02:00:00 GMT</pubDate>
+      <description>Ожидается снег.</description>
+    </item>
+  </channel>
+</rss>
