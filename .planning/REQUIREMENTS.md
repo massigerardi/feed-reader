@@ -15,7 +15,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **FEED-04**: User can rename a feed, change its URL, or remove it
 - [ ] **FEED-05**: User sees a feed list with title, favicon and unread count per feed
 - [ ] **FEED-06**: User sees per-feed health: last fetch time, last error, and a "not updated in N days" indicator
-- [ ] **FEED-07**: Re-fetching a feed never creates duplicate articles and never re-triggers AI analysis for already-known articles (identity by guid → link → title+date)
+- [x] **FEED-07**: Re-fetching a feed never creates duplicate articles and never re-triggers AI analysis for already-known articles (identity by guid → link → title+date)
 
 ### Reading List
 
@@ -163,7 +163,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FEED-04 | Phase 2 | Pending |
 | FEED-05 | Phase 2 | Pending |
 | FEED-06 | Phase 2 | Pending |
-| FEED-07 | Phase 1 | Pending |
+| FEED-07 | Phase 1 | Complete |
 | LIST-01 | Phase 1 | Pending |
 | LIST-02 | Phase 2 | Pending |
 | LIST-03 | Phase 2 | Pending |
