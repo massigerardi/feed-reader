@@ -45,10 +45,71 @@ function firstPerKey(items: NewArticle[]): NewArticle[] {
   return [...byKey.values()];
 }
 
+type Transaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
+
+// Inserts the items whose identity key the feed does not have yet, and content for those only.
+// Known articles are never updated, replaced or deleted, so their analysis rows survive.
+async function insertArticles(
+  tx: Transaction,
+  feedId: number,
+  items: NewArticle[],
+  now: number,
+): Promise<number> {
+  const known = new Set(
+    (
+      await tx
+        .select({ identityKey: articles.identityKey })
+        .from(articles)
+        .where(eq(articles.feedId, feedId))
+    ).map((row) => row.identityKey),
+  );
+  const fresh = firstPerKey(items).filter((item) => !known.has(item.identityKey));
+  for (const chunk of chunks(fresh)) {
+    await tx
+      .insert(articles)
+      .values(
+        chunk.map(({ content: _, ...item }) => ({
+          ...item,
+          feedId,
+          fetchedAt: now,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+
+  const withContent = fresh.filter((item) => item.content !== null);
+  if (withContent.length > 0) {
+    const ids = new Map(
+      (
+        await tx
+          .select({ id: articles.id, identityKey: articles.identityKey })
+          .from(articles)
+          .where(eq(articles.feedId, feedId))
+      ).map((row) => [row.identityKey, row.id]),
+    );
+    for (const chunk of chunks(withContent)) {
+      await tx.insert(articleContent).values(
+        chunk.map((item) => {
+          const articleId = ids.get(item.identityKey);
+          if (articleId === undefined) {
+            throw new Error('The inserted article was not found');
+          }
+          return { articleId, source: 'feed' as const, html: item.content };
+        }),
+      );
+    }
+  }
+  return fresh.length;
+}
+
 export function createFeedRepo(db: AppDatabase) {
   return {
     list(): Promise<Feed[]> {
       return db.select().from(feeds).orderBy(sql`${feeds.title} COLLATE NOCASE`, feeds.id);
+    },
+
+    findById(id: number): Promise<Feed | undefined> {
+      return db.select().from(feeds).where(eq(feeds.id, id)).get();
     },
 
     findByUrlKey(urlKey: string): Promise<Feed | undefined> {
@@ -64,41 +125,15 @@ export function createFeedRepo(db: AppDatabase) {
           throw new Error('The inserted feed was not found');
         }
 
-        const unique = firstPerKey(items);
-        for (const chunk of chunks(unique)) {
-          await tx.insert(articles).values(
-            chunk.map(({ content: _, ...item }) => ({
-              ...item,
-              feedId: saved.id,
-              fetchedAt: now,
-            })),
-          );
-        }
-
-        const withContent = unique.filter((item) => item.content !== null);
-        if (withContent.length > 0) {
-          const ids = new Map(
-            (
-              await tx
-                .select({ id: articles.id, identityKey: articles.identityKey })
-                .from(articles)
-                .where(eq(articles.feedId, saved.id))
-            ).map((row) => [row.identityKey, row.id]),
-          );
-          for (const chunk of chunks(withContent)) {
-            await tx.insert(articleContent).values(
-              chunk.map((item) => {
-                const articleId = ids.get(item.identityKey);
-                if (articleId === undefined) {
-                  throw new Error('The inserted article was not found');
-                }
-                return { articleId, source: 'feed' as const, html: item.content };
-              }),
-            );
-          }
-        }
+        await insertArticles(tx, saved.id, items, now);
         return saved;
       });
+    },
+
+    // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
+    // Returns how many were added.
+    insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number> {
+      return db.transaction((tx) => insertArticles(tx, feedId, items, now));
     },
   };
 }

@@ -6,8 +6,10 @@ import type { Feed } from '../../data/schema';
 import { openDatabase } from '../../platform/db';
 import { http } from '../../platform/http';
 import { type AddFeedResult, addFeed } from './addFeed';
+import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 
 export type { AddFeedError, AddFeedResult } from './addFeed';
+export type { RefreshFeedError, RefreshFeedResult } from './refreshFeed';
 export type { Feed };
 
 let repo: Promise<FeedRepo> | null = null;
@@ -26,4 +28,8 @@ export async function listFeeds(): Promise<Feed[]> {
 
 export async function addFeedByUrl(input: string): Promise<AddFeedResult> {
   return addFeed(input, { http, feeds: await feedRepo(), now: Date.now });
+}
+
+export async function refreshFeedById(feedId: number): Promise<RefreshFeedResult> {
+  return refreshFeed(feedId, { http, feeds: await feedRepo(), now: Date.now });
 }

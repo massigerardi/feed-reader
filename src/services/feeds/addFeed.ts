@@ -1,17 +1,12 @@
 // Adds a feed by URL: validate by fetching and parsing, then save it with its articles at once.
 // Returns result codes; the UI maps them to catalog strings.
-import {
-  articleIdentityKey,
-  feedUrlKey,
-  normalizeFeedInput,
-  parseFeedBody,
-  sniffFaviconType,
-} from '../../core';
+import { feedUrlKey, normalizeFeedInput, sniffFaviconType } from '../../core';
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
+import { FEED_MAX_BYTES, fetchFeed, isSuccess, toNewArticles } from './fetchFeed';
 
-export const FEED_MAX_BYTES = 5 * 1024 * 1024;
+export { FEED_MAX_BYTES };
 export const FAVICON_MAX_BYTES = 100 * 1024;
 
 export type AddFeedError =
@@ -34,10 +29,6 @@ export type AddFeedDeps = {
   feeds: FeedRepo;
   now: () => number;
 };
-
-function isSuccess(status: number): boolean {
-  return status >= 200 && status < 300;
-}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -70,27 +61,12 @@ export async function addFeed(input: string, deps: AddFeedDeps): Promise<AddFeed
     return { kind: 'already-following', feedId: existing.id };
   }
 
-  const response = await deps.http.get(url, { maxBytes: FEED_MAX_BYTES });
-  if (!response.ok) {
-    return { kind: response.error };
+  const fetched = await fetchFeed(deps.http, url);
+  if (fetched.kind !== 'fetched') {
+    return fetched;
   }
-  if (response.status === 404 || response.status === 410) {
-    return { kind: 'not-found' };
-  }
-  if (!isSuccess(response.status)) {
-    return { kind: 'http-error', status: response.status };
-  }
-
-  const parsed = parseFeedBody({
-    body: response.body,
-    url: response.url,
-    contentType: response.contentType,
-  });
-  if (!parsed.ok) {
-    return { kind: parsed.error };
-  }
-  const { feed } = parsed;
-  const favicon = await fetchFavicon(deps.http, feed.siteUrl ?? response.url);
+  const { feed } = fetched;
+  const favicon = await fetchFavicon(deps.http, feed.siteUrl ?? fetched.url);
 
   try {
     const saved = await deps.feeds.insertWithArticles(
@@ -101,16 +77,7 @@ export async function addFeed(input: string, deps: AddFeedDeps): Promise<AddFeed
         siteUrl: feed.siteUrl,
         favicon,
       },
-      feed.items.map((item) => ({
-        identityKey: articleIdentityKey(item),
-        guid: item.guid,
-        link: item.link,
-        title: item.title,
-        author: item.author,
-        summary: item.summary,
-        content: item.content,
-        publishedAt: item.publishedAt,
-      })),
+      toNewArticles(feed.items),
       deps.now(),
     );
     return { kind: 'added', feed: saved };

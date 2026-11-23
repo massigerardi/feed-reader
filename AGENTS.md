@@ -25,7 +25,12 @@ Tolerant RSS 2.0 / RSS 1.0 (RDF) / Atom 1.0 parsing exists in `src/core/feed/`
 by URL exists (FEED-01): the Drizzle schema, migrations, migration runner and feed
 repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 `src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
-tab shell in `src/ui/`.
+tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
+`src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`, with no UI
+trigger yet) adds only articles the feed does not have, through the repository's
+`insertNewArticles`. The schema holds the analysis-state tables
+(`article_classification`, `criteria`, `criterion_matches`, `analysis_state`,
+`article_override`), without repositories yet.
 
 ## Stack
 
@@ -106,6 +111,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - Feed bodies are decoded from bytes through `src/core/feed/decode.ts`, never read
   as response text. Every parser fix adds a fixture to `fixtures/feeds/`: `.xml` for
   feeds that must parse, other extensions for negative cases.
+- Re-fetches only insert new articles. A known article's row (same feed and identity
+  key) is never updated, replaced or deleted by ingest, so its analysis results and
+  overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
+  on `articles`. The identity key format (`articleIdentityKey`) must not change without
+  a migration that rewrites the stored keys.
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
 - Feed and page HTML is untrusted: sanitize it with DOMPurify before rendering.
