@@ -1,9 +1,10 @@
-import { IonApp, IonRouterOutlet, setupIonicReact } from '@ionic/react';
+import { IonApp, setupIonicReact } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Route } from 'react-router-dom';
-import { Home } from './ui/pages/Home';
+import { enableHardwareBackButton } from './platform/backButton';
+import { AppShell } from './ui/AppShell';
+import { applyDynamicColor } from './ui/theme/dynamicColor';
 
 import '@ionic/react/css/core.css';
 import '@ionic/react/css/normalize.css';
@@ -15,6 +16,8 @@ import '@ionic/react/css/text-alignment.css';
 import '@ionic/react/css/text-transformation.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
+import '@ionic/react/css/palettes/dark.system.css';
+import './ui/theme/theme.css';
 
 setupIonicReact({ mode: 'md' });
 
@@ -23,13 +26,16 @@ if (!root) {
   throw new Error('Missing #root element');
 }
 
+void enableHardwareBackButton();
+
+// The primary colour is in place before the first render, while the splash still covers the app.
+await applyDynamicColor();
+
 createRoot(root).render(
   <StrictMode>
     <IonApp>
       <IonReactRouter>
-        <IonRouterOutlet>
-          <Route path="/" element={<Home />} />
-        </IonRouterOutlet>
+        <AppShell />
       </IonReactRouter>
     </IonApp>
   </StrictMode>,
