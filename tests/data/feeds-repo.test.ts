@@ -29,6 +29,14 @@ describe('feed repository', () => {
     expect((await repo.list()).map((feed) => feed.title)).toEqual(['Alpha', 'beta', 'Gamma']);
   });
 
+  it('finds a feed by its id', async () => {
+    const { db } = await createMigratedDatabase();
+    const repo = createFeedRepo(db);
+    const saved = await repo.insertWithArticles(newFeed('One'), [], 1);
+    expect(await repo.findById(saved.id)).toEqual(saved);
+    expect(await repo.findById(saved.id + 1)).toBeUndefined();
+  });
+
   it('finds a feed by its URL key', async () => {
     const { db } = await createMigratedDatabase();
     const repo = createFeedRepo(db);
@@ -98,5 +106,175 @@ describe('feed repository', () => {
     ).rejects.toThrow();
     expect(count(sqlite, 'feeds')).toBe(1);
     expect(count(sqlite, 'articles')).toBe(0);
+  });
+
+  describe('insertNewArticles', () => {
+    type Sqlite = Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'];
+
+    function rows(sqlite: Sqlite, query: string, ...params: unknown[]) {
+      return sqlite.prepare(query).all(...params);
+    }
+
+    function articleId(sqlite: Sqlite, identityKey: string): number {
+      return (
+        sqlite.prepare('SELECT id FROM articles WHERE identity_key = ?').get(identityKey) as {
+          id: number;
+        }
+      ).id;
+    }
+
+    it('adds only new articles and leaves known ones and their analysis state untouched', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(
+        newFeed('One'),
+        [
+          {
+            ...article('guid:a', '<p>A</p>'),
+            summary: 'A summary',
+            link: 'https://a',
+            publishedAt: 5,
+          },
+          article('guid:b'),
+        ],
+        10,
+      );
+      const a = articleId(sqlite, 'guid:a');
+      const b = articleId(sqlite, 'guid:b');
+      sqlite.exec(`
+        INSERT INTO article_classification (article_id, category_key, confidence, detected_lang, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at)
+          VALUES (${a}, 'politics', 0.9, 'en', 'openai', 'gpt', 1, 1, 11),
+                 (${b}, 'society', 0.8, 'en', 'openai', 'gpt', 1, 1, 11);
+        INSERT INTO analysis_state (article_id, attempts, next_attempt_at, last_error, skipped_reason)
+          VALUES (${a}, 2, 99, 'busy', NULL);
+        INSERT INTO article_override (article_id, visibility, category_key, created_at)
+          VALUES (${a}, 'force_show', 'sport', 12);
+        INSERT INTO criteria (id, text, enabled, created_at) VALUES (1, 'no sport', 1, 13);
+        INSERT INTO criterion_matches (article_id, criterion_id, matched, reason, provider_id, model_id, prompt_version, evaluated_at)
+          VALUES (${a}, 1, 0, 'Not sport', 'openai', 'gpt', 1, 14);
+      `);
+      const snapshot = () => ({
+        articleA: rows(sqlite, 'SELECT * FROM articles WHERE id = ?', a),
+        contentA: rows(sqlite, 'SELECT * FROM article_content WHERE article_id = ?', a),
+        classification: rows(sqlite, 'SELECT * FROM article_classification'),
+        state: rows(sqlite, 'SELECT * FROM analysis_state'),
+        override: rows(sqlite, 'SELECT * FROM article_override'),
+        matches: rows(sqlite, 'SELECT * FROM criterion_matches'),
+      });
+      const before = snapshot();
+
+      const added = await repo.insertNewArticles(
+        feed.id,
+        [
+          {
+            ...article('guid:a', '<p>A changed</p>'),
+            title: 'A changed',
+            summary: 'A summary changed',
+          },
+          article('guid:b'),
+          article('guid:c'),
+        ],
+        20,
+      );
+
+      expect(added).toBe(1);
+      expect(snapshot()).toEqual(before);
+      expect(before.articleA).toHaveLength(1);
+      expect(before.contentA).toHaveLength(1);
+      expect(articleId(sqlite, 'guid:a')).toBe(a);
+      expect(articleId(sqlite, 'guid:b')).toBe(b);
+      expect(rows(sqlite, 'SELECT identity_key, fetched_at FROM articles ORDER BY id')).toEqual([
+        { identity_key: 'guid:a', fetched_at: 10 },
+        { identity_key: 'guid:b', fetched_at: 10 },
+        { identity_key: 'guid:c', fetched_at: 20 },
+      ]);
+      // Pending is a missing classification row: C is the only article later analysis would pick.
+      expect(
+        rows(
+          sqlite,
+          `SELECT a.identity_key FROM articles a
+            LEFT JOIN article_classification c ON c.article_id = a.id
+            WHERE c.article_id IS NULL`,
+        ),
+      ).toEqual([{ identity_key: 'guid:c' }]);
+      const c = articleId(sqlite, 'guid:c');
+      expect(rows(sqlite, 'SELECT * FROM article_classification WHERE article_id = ?', c)).toEqual(
+        [],
+      );
+      expect(rows(sqlite, 'SELECT * FROM analysis_state WHERE article_id = ?', c)).toEqual([]);
+    });
+
+    it('saves content only for new articles that have it', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(
+        newFeed('One'),
+        [article('guid:a', '<p>A</p>'), article('guid:b')],
+        1,
+      );
+      const added = await repo.insertNewArticles(
+        feed.id,
+        [
+          article('guid:a', '<p>A again</p>'),
+          article('guid:b', '<p>B now has content</p>'),
+          article('guid:c', '<p>C</p>'),
+          article('guid:d'),
+        ],
+        2,
+      );
+      expect(added).toBe(2);
+      expect(
+        rows(
+          sqlite,
+          'SELECT a.identity_key, c.html FROM article_content c JOIN articles a ON a.id = c.article_id ORDER BY a.id',
+        ),
+      ).toEqual([
+        { identity_key: 'guid:a', html: '<p>A</p>' },
+        { identity_key: 'guid:c', html: '<p>C</p>' },
+      ]);
+    });
+
+    it('adds nothing when every item is known, and keeps the first of duplicate new items', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 1);
+      expect(await repo.insertNewArticles(feed.id, [article('guid:a')], 2)).toBe(0);
+      expect(
+        await repo.insertNewArticles(
+          feed.id,
+          [
+            { ...article('guid:n'), title: 'First' },
+            { ...article('guid:n'), title: 'Second' },
+          ],
+          3,
+        ),
+      ).toBe(1);
+      expect(rows(sqlite, 'SELECT identity_key, title FROM articles ORDER BY id')).toEqual([
+        { identity_key: 'guid:a', title: 'guid:a' },
+        { identity_key: 'guid:n', title: 'First' },
+      ]);
+    });
+
+    it('scopes identity to the feed', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 1);
+      const two = await repo.insertWithArticles(newFeed('Two'), [], 1);
+      expect(await repo.insertNewArticles(two.id, [article('guid:a')], 2)).toBe(1);
+      expect(count(sqlite, 'articles')).toBe(2);
+    });
+
+    it('adds nothing when an insert fails', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 1);
+      sqlite.exec(
+        "CREATE TRIGGER fail_content BEFORE INSERT ON article_content BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      await expect(
+        repo.insertNewArticles(feed.id, [article('guid:b'), article('guid:c', '<p>C</p>')], 2),
+      ).rejects.toThrow();
+      expect(count(sqlite, 'articles')).toBe(1);
+    });
   });
 });
