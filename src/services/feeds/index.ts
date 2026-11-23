@@ -1,10 +1,8 @@
-// Feed actions for the UI, wired to the platform adapters. The database opens and migrates once,
-// before the first query.
-import { migrate } from '../../data/migrate';
+// Feed actions for the UI, wired to the platform adapters and the shared app database.
 import { createFeedRepo, type FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
-import { openDatabase } from '../../platform/db';
 import { http } from '../../platform/http';
+import { appDatabase } from '../database';
 import { type AddFeedResult, addFeed } from './addFeed';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 
@@ -15,10 +13,7 @@ export type { Feed };
 let repo: Promise<FeedRepo> | null = null;
 
 function feedRepo(): Promise<FeedRepo> {
-  repo ??= openDatabase().then(async (db) => {
-    await migrate(db);
-    return createFeedRepo(db);
-  });
+  repo ??= appDatabase().then(createFeedRepo);
   return repo;
 }
 
