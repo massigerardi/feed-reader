@@ -17,9 +17,9 @@ Never edit anything under `.planning/`. It is GSD's plan.
 
 ## Status
 
-The project scaffold is built by requirement DIST-01. Until that job has merged,
-the commands below don't exist yet; DIST-01 must create them exactly as written
-here, and update this file if anything has to differ.
+The project scaffold exists (DIST-01): the Vite + Ionic React web app, the
+Capacitor Android project in `android/` with every native plugin from `STACK.md`,
+and the commands below.
 
 ## Stack
 
@@ -29,6 +29,13 @@ Capacitor 8 (Android), Ionic React 9, React 19, Vite 8, TypeScript ~6.0,
 Zustand, TanStack Virtual, Vitest, Playwright, Biome. Node 22 or newer.
 
 ## Commands
+
+Prerequisites: Node 22+. JDK 21 is required for Android builds; older or newer
+JDKs fail with Capacitor 8's Gradle 8.14.3. Point Gradle at it with `JAVA_HOME` or
+with `org.gradle.java.home=<path to JDK 21>` in `~/.gradle/gradle.properties`. The
+Android SDK (platform 36, build-tools 36), found through `ANDROID_HOME` or
+`android/local.properties`. Run `npx playwright install chromium` once for
+`npm run e2e`.
 
 Run everything from the repo root.
 
@@ -41,12 +48,21 @@ Run everything from the repo root.
 | Lint changed files | `npm run lint -- <files>` (Biome, never `--write`) |
 | Web build | `npm run build` |
 | Core bundle check | `npm run check:core` (bundles `src/core` for the Background Runner) |
-| E2E (web layer) | `npm run e2e` |
+| E2E (web layer) | `E2E_PORT=<port> npm run e2e` (port optional, default 5173) |
 | Android debug build | `npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)` |
+| Android release bundle | `npm run build && npx cap sync android && (cd android && ./gradlew bundleRelease) && npm run check:16kb` |
+| 16 KB check | `npm run check:16kb -- <aab-or-apk>` |
 
 A change is done when `npm test`, `npm run typecheck`, `npm run build` and the
 lint of the changed files pass. Run the Android debug build too when the change
 touches `android/`, `capacitor.config.ts` or native plugins.
+
+Release signing: the release build is signed with the Play App Signing upload
+key. Set `FEED_READER_UPLOAD_STORE_FILE`, `FEED_READER_UPLOAD_STORE_PASSWORD`,
+`FEED_READER_UPLOAD_KEY_ALIAS` and `FEED_READER_UPLOAD_KEY_PASSWORD` in
+`~/.gradle/gradle.properties`; without them `bundleRelease` fails. The AAB lands at
+`android/app/build/outputs/bundle/release/app-release.aab`. Raise `versionCode` in
+`android/app/build.gradle` by hand before each Play upload.
 
 ## Browser dev mode
 
@@ -78,6 +94,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   Titles and list text are rendered as text, never through `innerHTML`.
 - API keys live only in secure storage (Keystore). They are never logged,
   exported, or included in Android backups.
+- Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
+  and `data_extraction_rules.xml`. It covers the SQLite databases and
+  `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase
+  prefs or the background-runner KV to it.
 - Every UI string comes from the English string catalog. Dates use `Intl`.
 - Use Ionic components in Material ("md") mode and theme through Ionic CSS
   variables; no hard-coded colours.
