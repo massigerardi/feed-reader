@@ -14,6 +14,11 @@ export const en = {
     addFirst: 'Add a feed',
     addButton: 'Add feed',
   },
+  readingList: {
+    moreOptions: 'More options',
+    newestFirst: 'Newest first',
+    oldestFirst: 'Oldest first',
+  },
   addFeed: {
     title: 'Add a feed',
     urlLabel: 'Feed URL',
