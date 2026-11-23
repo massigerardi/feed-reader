@@ -8,6 +8,16 @@ const config: CapacitorConfig = {
     CapacitorHttp: {
       enabled: false,
     },
+    // Insets reach the page as CSS safe-area variables; bar icons follow the system dark mode.
+    SystemBars: {
+      insetsHandling: 'css',
+      style: 'DEFAULT',
+      initialViewportFitValueHint: 'cover',
+    },
+    // src/platform/splash.ts hides the splash once the app shell has rendered.
+    SplashScreen: {
+      launchAutoHide: false,
+    },
   },
 };
 

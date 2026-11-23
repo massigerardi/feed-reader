@@ -1,0 +1,39 @@
+/*
+ * App theme. The brand colour is also defined as @color/brand in
+ * android/app/src/main/res/values/colors.xml; keep the two in sync.
+ * On Android 12+ the Material You accent replaces this primary at startup (dynamicColor.ts).
+ */
+
+:root {
+  --ion-color-primary: #c2410c;
+  --ion-color-primary-rgb: 194, 65, 12;
+  --ion-color-primary-contrast: #ffffff;
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: #ab390b;
+  --ion-color-primary-tint: #c85424;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ion-color-primary: #fb923c;
+    --ion-color-primary-rgb: 251, 146, 60;
+    --ion-color-primary-contrast: #000000;
+    --ion-color-primary-contrast-rgb: 0, 0, 0;
+    --ion-color-primary-shade: #dd8035;
+    --ion-color-primary-tint: #fb9d50;
+  }
+}
+
+/*
+ * The app draws edge-to-edge. Pages without a footer or tab bar keep the end of their scroll area
+ * clear of the navigation bar. ion-footer and ion-tab-bar pad themselves, so pages that have one,
+ * and pages inside ion-tabs, are left alone.
+ */
+.ion-page:not(ion-tabs .ion-page):not(:has(> ion-footer)) > ion-content::part(scroll) {
+  padding-bottom: calc(
+    var(--padding-bottom) +
+    var(--keyboard-offset) +
+    var(--offset-bottom) +
+    var(--ion-safe-area-bottom, 0px)
+  );
+}

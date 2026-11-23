@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Placeholder app mark (an RSS feed symbol), used by the launcher icon and the splash screen.
+    Swap the icon by editing this file. The mark stays inside the 72dp safe zone of the 108dp canvas.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M40,62a6,6 0,1 0,0 12a6,6 0,1 0,0 -12z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M34,49A25,25 0,0 1,59 74L52,74A18,18 0,0 0,34 56z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M34,35A39,39 0,0 1,73 74L66,74A32,32 0,0 0,34 42z" />
+</vector>
