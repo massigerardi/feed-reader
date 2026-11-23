@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">feed-reader</string>
+    <string name="title_activity_main">feed-reader</string>
+    <string name="package_name">app.ambulando.feedreader</string>
+    <string name="custom_url_scheme">app.ambulando.feedreader</string>
+</resources>

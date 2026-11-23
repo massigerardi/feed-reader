@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Backup and device-transfer allow-list (Android 12 and higher). Android copies only what an
+    include entry names: the SQLite databases and CapacitorStorage.xml (non-secret Capacitor
+    Preferences). Never add secrets here: secure storage (WSSecureStorageSharedPreferences.xml),
+    the SQLite passphrase (sqlite_encrypted_shared_prefs.xml) or the background-runner KV store.
+    Keep backup_rules.xml in step with this file.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="CapacitorStorage.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="CapacitorStorage.xml" />
+    </device-transfer>
+</data-extraction-rules>
