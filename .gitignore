@@ -1,1 +1,8 @@
 /factory/jobs/
+node_modules/
+dist/
+dist-core/
+test-results/
+playwright-report/
+*.jks
+*.keystore
