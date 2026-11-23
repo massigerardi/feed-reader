@@ -62,7 +62,9 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 - The AI backend in dev mode is a deterministic fake. Never put a real API key
   into the app or the repo.
 
-View pages at 412×915 (a common Android phone size), in light and dark mode.
+View pages at 412×915 (a common Android phone size), in light and dark mode:
+`agent-browser --session <name> set viewport 412 915` and
+`agent-browser --session <name> set media dark` (or `light`).
 
 ## Rules
 
