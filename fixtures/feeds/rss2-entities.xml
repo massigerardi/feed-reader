@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>News &amp;amp; Views</title>
+    <link>https://fixtures.local/entities/</link>
+    <description>Synthetic feed with entity-laden titles.</description>
+    <item>
+      <title>Tom &amp;amp; Jerry</title>
+      <link>https://fixtures.local/entities/1</link>
+    </item>
+    <item>
+      <title>Caf&eacute; au lait</title>
+      <link>https://fixtures.local/entities/2</link>
+    </item>
+    <item>
+      <title>Rock&nbsp;&amp;&nbsp;roll</title>
+      <link>https://fixtures.local/entities/3</link>
+    </item>
+    <item>
+      <title>It&#8217;s decimal, it&#x2019;s hex</title>
+      <link>https://fixtures.local/entities/4</link>
+    </item>
+    <item>
+      <title>&lt;b&gt;Big&lt;/b&gt; news</title>
+      <link>https://fixtures.local/entities/5</link>
+    </item>
+    <item>
+      <title>
+        Spaced
+        out   title
+      </title>
+      <link>https://fixtures.local/entities/6</link>
+    </item>
+    <item>
+      <title>a &lt; b and c &gt; d</title>
+      <link>https://fixtures.local/entities/7</link>
+    </item>
+  </channel>
+</rss>

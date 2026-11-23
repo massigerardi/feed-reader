@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Example Daily</title>
+    <link>https://fixtures.local/</link>
+    <description>Synthetic RSS 2.0 feed with full content.</description>
+    <language>en-us</language>
+    <image>
+      <url>/images/logo.png</url>
+      <title>Example Daily</title>
+      <link>https://fixtures.local/</link>
+    </image>
+    <item>
+      <title>City council approves new park</title>
+      <link>https://fixtures.local/news/park</link>
+      <guid isPermaLink="true">https://fixtures.local/news/park</guid>
+      <dc:creator>Maria Rossi</dc:creator>
+      <pubDate>Mon, 05 Jan 2026 08:30:00 +0000</pubDate>
+      <description>The council voted for a park by the river.</description>
+      <content:encoded><![CDATA[<p>The council voted <strong>7 to 2</strong> for a park by the river.</p><img src="/img/park.jpg">]]></content:encoded>
+    </item>
+    <item>
+      <title>Local team wins the cup</title>
+      <link>https://fixtures.local/news/cup</link>
+      <guid isPermaLink="true">https://fixtures.local/news/cup</guid>
+      <author>sports@fixtures.local (Luca Bianchi)</author>
+      <pubDate>Mon, 05 Jan 2026 10:00:00 +0000</pubDate>
+      <description>A late goal decided the final.</description>
+    </item>
+  </channel>
+</rss>

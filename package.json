@@ -36,6 +36,8 @@
     "@capawesome/capacitor-file-picker": "^8.1.1",
     "@ionic/react": "^9.0.13",
     "@ionic/react-router": "^9.0.13",
+    "entities": "^7.0.1",
+    "feedsmith": "^3.1.0",
     "ionicons": "^8.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
