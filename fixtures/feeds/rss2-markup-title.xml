@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title><![CDATA[&lt;img src=x onerror=alert(1)&gt; Markup Daily]]></title>
+    <link>https://fixtures.local/</link>
+    <description>Synthetic RSS 2.0 feed whose title decodes to literal markup.</description>
+    <item>
+      <title>An ordinary headline</title>
+      <link>https://fixtures.local/news/ordinary</link>
+      <guid isPermaLink="true">https://fixtures.local/news/ordinary</guid>
+      <pubDate>Tue, 06 Jan 2026 09:00:00 +0000</pubDate>
+      <description>Nothing to see here.</description>
+    </item>
+  </channel>
+</rss>
