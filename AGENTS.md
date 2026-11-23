@@ -131,7 +131,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   Keep the two in sync.
 - On Android 12+ the Material You accent replaces the Ionic primary at startup
   (`src/ui/theme/dynamicColor.ts`, backed by the app-local `DynamicColorPlugin`).
-  Elsewhere the brand primary stays.
+  Elsewhere the brand primary stays, and it also stays when the read fails, takes
+  longer than a second or returns a malformed colour, so the splash never sticks.
 - The app draws edge-to-edge. Pages rely on Ionic's `--ion-safe-area-*`
   variables: the first toolbar in `IonHeader` clears the status bar, and
   `theme.css` pads the end of `IonContent` on pages without a footer or tab bar.
