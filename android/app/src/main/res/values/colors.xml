@@ -2,4 +2,10 @@
 <resources>
     <!-- Brand colour. Keep it in sync with the light primary in src/ui/theme/theme.css. -->
     <color name="brand">#C2410C</color>
+    <!--
+        Splash background: the page background in light mode (Ionic md, values-night for dark). Android
+        also fills the window with it when it brings the app back after a dark-mode switch, so it must
+        match the page, not the brand.
+    -->
+    <color name="splash_background">#FFFFFF</color>
 </resources>

@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Legacy splash (Capacitor's fallback path): the same brand background and mark as the launch splash. -->
+<!-- Legacy splash (Capacitor's fallback path): the same background, brand circle and mark as the launch splash. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/brand" />
+    <item android:drawable="@color/splash_background" />
+    <item
+        android:width="160dp"
+        android:height="160dp"
+        android:gravity="center">
+        <shape android:shape="oval">
+            <solid android:color="@color/brand" />
+        </shape>
+    </item>
     <item
         android:width="240dp"
         android:height="240dp"

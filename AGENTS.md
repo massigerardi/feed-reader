@@ -127,8 +127,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 
 - The brand colour `#C2410C` is defined twice: as the Ionic primary in
   `src/ui/theme/theme.css` (with its dark-mode tone) and as `@color/brand` in
-  `android/app/src/main/res/values/colors.xml` (splash and icon background).
-  Keep the two in sync.
+  `android/app/src/main/res/values/colors.xml` (icon background and the circle
+  behind the splash mark). Keep the two in sync.
+- The splash background is `@color/splash_background`, the page background
+  (`values/` light, `values-night/` dark), not the brand colour: Android fills the
+  window with it alone when it brings the app back after a dark-mode switch.
 - On Android 12+ the Material You accent replaces the Ionic primary at startup
   (`src/ui/theme/dynamicColor.ts`, backed by the app-local `DynamicColorPlugin`).
   Elsewhere the brand primary stays, and it also stays when the read fails, takes
