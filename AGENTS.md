@@ -21,7 +21,11 @@ The project scaffold exists (DIST-01): the Vite + Ionic React web app, the
 Capacitor Android project in `android/` with every native plugin from `STACK.md`,
 and the commands below. The English string catalog and its checks exist (SET-09).
 Tolerant RSS 2.0 / RSS 1.0 (RDF) / Atom 1.0 parsing exists in `src/core/feed/`
-(FEED-03), with its regression fixture corpus in `fixtures/feeds/`.
+(FEED-03), with its regression fixture corpus in `fixtures/feeds/`. Adding a feed
+by URL exists (FEED-01): the Drizzle schema, migrations, migration runner and feed
+repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
+`src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
+tab shell in `src/ui/`.
 
 ## Stack
 
@@ -54,6 +58,7 @@ Run everything from the repo root.
 | Android debug build | `npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)` |
 | Android release bundle | `npm run build && npx cap sync android && (cd android && ./gradlew bundleRelease) && npm run check:16kb` |
 | 16 KB check | `npm run check:16kb -- <aab-or-apk>` |
+| New migration | `npm run db:generate` (after changing `src/data/schema.ts`) |
 
 A change is done when `npm test`, `npm run typecheck`, `npm run build` and the
 lint of the changed files pass. Run the Android debug build too when the change
@@ -71,12 +76,19 @@ key. Set `FEED_READER_UPLOAD_STORE_FILE`, `FEED_READER_UPLOAD_STORE_PASSWORD`,
 Reviewers and the builder look at the app in a desktop Chromium at phone size,
 not on a device, so `npm run dev` must give a working app in a plain browser:
 
-- `src/platform/` has web stand-ins for every native adapter: `jeep-sqlite` for
-  the database, plain storage for secrets (dev only), and no-ops for share,
-  haptics and the background runner.
+- `src/platform/` has web stand-ins for the native adapters: `jeep-sqlite` for
+  the database and fixtures for HTTP now; plain storage for secrets (dev only)
+  and no-ops for share, haptics and the background runner come with those
+  features.
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
-  URLs, so flows like "add a feed" can be exercised with those.
+  URLs (through the dev server only, so fixtures never reach `dist/`), so flows
+  like "add a feed" can be exercised with those. A missing fixture is a 404, and
+  `https://fixtures.local/favicon.ico` serves the favicon fixture. Every other URL
+  fails as a network error.
+- The browser database is `jeep-sqlite`, persisted in IndexedDB, so it survives a
+  reload; a fresh browser profile starts empty. `sql.js` is pinned to 1.11.0 in
+  `package.json` `overrides`, because jeep-sqlite 2.8 only works with that wasm.
 - The AI backend in dev mode is a deterministic fake. Never put a real API key
   into the app or the repo.
 
