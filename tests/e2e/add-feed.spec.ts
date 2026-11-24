@@ -75,19 +75,22 @@ async function addFromFeeds(page: Page, url: string) {
 test('the empty List tab links to the add-feed sheet, with only two tabs', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/list$/);
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
+  await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
 
   await expect(page.locator('ion-tab-button')).toHaveText([strings.tabs.list, strings.tabs.feeds]);
   await expect(page.locator('ion-header ion-buttons')).toHaveCount(0);
 
-  await page.getByRole('button', { name: strings.feeds.addFirst }).click();
+  await page
+    .locator('.empty-state')
+    .getByRole('button', { name: strings.emptyStates.firstRun.addFeed })
+    .click();
   await expect(sheet(page).locator('input')).toBeVisible();
   await expect(sheet(page).locator('ion-title')).toHaveText(strings.addFeed.title);
 });
 
 test('adds a valid feed after validating it, with its title and favicon', async ({ page }) => {
   await page.goto('/feeds');
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
+  await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
   await openSheetFromFeeds(page);
 
   const latency = await networkLatency(page);
@@ -130,7 +133,7 @@ test('rejects invalid feeds with their own messages and saves nothing', async ({
   await sheet(page).getByRole('button', { name: strings.addFeed.cancel }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(0);
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
+  await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
 });
 
 test('catches a duplicate that differs in scheme, host case and trailing slash', async ({

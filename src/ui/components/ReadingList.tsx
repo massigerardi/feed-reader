@@ -1,7 +1,7 @@
 import { useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReadingOrder } from '../../services/articles';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
@@ -24,13 +24,24 @@ type Props = {
   onOpenArticle: () => void;
   // IonContent's scroll element, which the virtualizer listens to.
   scrollElement: HTMLElement | null;
+  // What to show instead of the rows, given how many rows the list loaded, or null for the rows.
+  // Asked only once the query's own first page has loaded: never while the list loads, nor while
+  // the previous cutoff's rows stand in for it.
+  emptyState: (rowCount: number) => ReactElement | null;
 };
 
 // The non-filtered articles, paged from SQLite as the user scrolls. Only the rows near the
 // viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
 // place, without refetching the list, also with Unread only on. Rows inserted above a scrolled list keep the rows on screen
 // where they are (UI-SPEC I-7).
-export function ReadingList({ order, unreadOnly, since, onOpenArticle, scrollElement }: Props) {
+export function ReadingList({
+  order,
+  unreadOnly,
+  since,
+  onOpenArticle,
+  scrollElement,
+  emptyState,
+}: Props) {
   const router = useIonRouter();
   const queryClient = useQueryClient();
   const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } =
@@ -79,6 +90,11 @@ export function ReadingList({ order, unreadOnly, since, onOpenArticle, scrollEle
       void fetchNextPage();
     }
   }, [hasNextPage, isFetchingNextPage, isPlaceholderData, lastIndex, rows.length, fetchNextPage]);
+
+  const empty = data !== undefined && !isPlaceholderData ? emptyState(rows.length) : null;
+  if (empty !== null) {
+    return empty;
+  }
 
   const now = Date.now();
   return (

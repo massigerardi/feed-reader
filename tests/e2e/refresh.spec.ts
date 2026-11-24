@@ -238,7 +238,7 @@ test('a pull on the Feeds tab refreshes every feed too', async ({ page }) => {
 
 test('a pull with no feeds completes without a toast, on both tabs', async ({ page }) => {
   await page.goto('/list');
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
+  await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
   await pull(page, 'list');
   await expect(toast(page)).toHaveCount(0);
 

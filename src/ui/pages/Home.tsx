@@ -11,7 +11,8 @@ import {
   useIonViewWillEnter,
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { checkmarkDoneCircleOutline, documentTextOutline } from 'ionicons/icons';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
   type ArticleView,
   markAllReadInView,
@@ -21,9 +22,11 @@ import {
   undoMarkAllRead,
 } from '../../services/articles';
 import { AddFeedSheet } from '../components/AddFeedSheet';
-import { NoFeeds } from '../components/NoFeeds';
+import { EmptyState } from '../components/EmptyState';
+import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
 import { ReadingList } from '../components/ReadingList';
 import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
+import { pickListEmptyState } from '../emptyStateKind';
 import { useFeeds } from '../feedsQuery';
 import { patchArticlesInLists } from '../readingListCache';
 import {
@@ -42,8 +45,8 @@ import { useRefreshAll } from '../useRefreshAll';
 // The List tab shows every feed's articles.
 const VIEW: ArticleView = { kind: 'all' };
 
-// The List tab: the reading list once a feed exists, otherwise a prompt to add one. Pulling down
-// refreshes every feed, on either.
+// The List tab: the reading list once a feed exists, otherwise the first-run state; an empty list
+// shows All caught up or No articles yet. Pulling down refreshes every feed, on any of them.
 export function Home() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
@@ -147,6 +150,44 @@ export function Home() {
     event.detail.complete();
   };
 
+  // The empty state for these counts, or null when the list shows its rows.
+  const emptyState = (
+    feedCount: number,
+    rowCount: number,
+    unreadOnly: boolean,
+  ): ReactElement | null => {
+    const { allCaughtUp, noArticles } = strings.emptyStates;
+    switch (pickListEmptyState({ feedCount, rowCount, unreadOnly })) {
+      case 'firstRun':
+        return <FirstRunEmptyState onAddFeed={() => setAdding(true)} />;
+      case 'allCaughtUp':
+        return (
+          <EmptyState
+            icon={checkmarkDoneCircleOutline}
+            heading={allCaughtUp.heading}
+            body={allCaughtUp.body}
+            actions={[
+              {
+                label: allCaughtUp.showRead,
+                onClick: () => void changeUnreadOnly(false),
+                fill: 'outline',
+              },
+            ]}
+          />
+        );
+      case 'noArticles':
+        return (
+          <EmptyState
+            icon={documentTextOutline}
+            heading={noArticles.heading}
+            body={noArticles.body}
+          />
+        );
+      case null:
+        return null;
+    }
+  };
+
   return (
     <IonPage>
       <IonHeader>
@@ -173,7 +214,7 @@ export function Home() {
         <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>
           <IonRefresherContent />
         </IonRefresher>
-        {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
+        {feeds?.length === 0 && unreadOnly !== undefined && emptyState(0, 0, unreadOnly)}
         {hasFeeds && order !== undefined && unreadOnly !== undefined && (
           <ReadingList
             order={order}
@@ -183,6 +224,7 @@ export function Home() {
               keepOnEnter.current = true;
             }}
             scrollElement={scrollElement}
+            emptyState={(rowCount) => emptyState(feeds.length, rowCount, unreadOnly)}
           />
         )}
       </IonContent>

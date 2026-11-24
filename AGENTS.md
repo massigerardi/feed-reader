@@ -66,7 +66,7 @@ title in `--ion-text-color-step-400` and a visually hidden "Read" at the end of 
 row's name. The reader header's Mark as unread button marks the article unread and
 shows a toast.
 Pull-to-refresh exists (LIST-08): an `IonRefresher` on the List and Feeds tabs
-(also on their empty states) calls `useRefreshAll` (`src/ui/useRefreshAll.ts`),
+(also over their empty states, which sit in the same `IonContent`) calls `useRefreshAll` (`src/ui/useRefreshAll.ts`),
 which runs `refreshAllFeeds` from `src/services/feeds/`. It is single-flight (a
 pull during a run joins it), refreshes every feed through `refreshFeed` at most 4
 at a time (`refreshAll` in `src/services/feeds/refreshAll.ts`), and returns
@@ -124,6 +124,20 @@ not a reset: a row tap sets a flag that the next `useIonViewWillEnter` clears. W
 Unread only on, `since` is part of the list's query key, and the previous cutoff's rows
 stay on screen while the list loads again; with it off, the key is the order alone, as
 before.
+First-run and empty states exist (LIST-11): the shared `EmptyState` in
+`src/ui/components/EmptyState.tsx` (a centred column at most 320px wide, 64px below the
+content top: a 64px muted `aria-hidden` icon, a 20/500 heading, a 16/400 medium body and
+full-width stacked buttons) and `FirstRunEmptyState` beside it. `pickListEmptyState` in
+`src/ui/emptyStateKind.ts` picks the List tab's state from the feed count, row count and
+Unread only: `firstRun` with no feeds, else `allCaughtUp` with Unread only on and no rows,
+else `noArticles` with no rows, else none. First run ("Start with your news sources", with
+Add feed opening the page's add-feed sheet) shows on the List and Feeds tabs, under the
+Feeds tab's FAB and without the List tab's ⋮ menu. All caught up (Show read articles turns
+Unread only off through `changeUnreadOnly`) and No articles yet (no button) show only on the
+List tab, with the ⋮ menu. `ReadingList` asks `Home` for them through its `emptyState`
+prop only once the query's own first page has loaded: never while the list loads nor over the
+previous cutoff's placeholder rows, so rows read in place stay until the list loads again
+(D-13). Import OPML in the first-run state comes with DATA-01.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.

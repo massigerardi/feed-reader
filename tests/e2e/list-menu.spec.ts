@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import { checkmarkDoneOutline } from 'ionicons/icons';
 import { plural, strings } from '../../src/ui/strings';
@@ -5,6 +6,12 @@ import { plural, strings } from '../../src/ui/strings';
 test.use({ viewport: { width: 412, height: 915 } });
 
 const EXAMPLE_DAILY = 'https://fixtures.local/rss2-utf8-content.xml';
+const EXAMPLE_DAILY_ROUTE = '**/__fixtures/rss2-utf8-content.xml';
+// Example Daily with no items.
+const NO_ITEMS = readFileSync(
+  new URL('../../fixtures/feeds/rss2-utf8-content.xml', import.meta.url),
+  'utf8',
+).replace(/<item>[\s\S]*<\/item>/, '');
 const MANY_ITEMS = 'https://fixtures.local/rss2-many-items.xml';
 const PARK = 'City council approves new park';
 const CUP = 'Local team wins the cup';
@@ -36,6 +43,9 @@ const markAllItem = (page: Page) =>
 const toast = (page: Page) => page.locator('ion-toast');
 const unreadOnlySwitch = (page: Page) =>
   popover(page).getByRole('switch', { name: strings.readingList.unreadOnly });
+// The visible EmptyState, on the tab page on screen.
+const emptyState = (page: Page) => page.locator('.empty-state').filter({ visible: true });
+const { allCaughtUp, noArticles } = strings.emptyStates;
 const UNREAD_ONLY_KEY = 'CapacitorStorage.readingList.unreadOnly';
 const storedUnreadOnly = (page: Page) =>
   page.evaluate((key) => localStorage.getItem(key), UNREAD_ONLY_KEY);
@@ -406,6 +416,59 @@ test('an unrecognised stored Unread only reads as off, and turning it on stores 
 
 test('has no overflow menu without feeds', async ({ page }) => {
   await page.goto('/list');
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
+  await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
   await expect(menuButton(page)).toHaveCount(0);
+});
+
+test('with Unread only on and nothing unread, shows All caught up after the list loads again', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await setUnreadOnlyFromMenu(page, true);
+  await markAllRead(page);
+  // The rows read in place stay, dimmed, with no empty state over them (D-13).
+  for (const title of [CUP, PARK]) {
+    await expect(articleRow(page, title)).toHaveClass(READ);
+  }
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+
+  await openFeeds(page);
+  await openList(page);
+  await expect(rows(page)).toHaveCount(0);
+  await expect(emptyState(page).locator('h2')).toHaveText(allCaughtUp.heading);
+  await expect(emptyState(page).locator('p')).toHaveText(allCaughtUp.body);
+  await expect(emptyState(page).locator('ion-icon')).toHaveAttribute('aria-hidden', 'true');
+  await expect(emptyState(page).locator('ion-button')).toHaveAttribute('fill', 'outline');
+  await expect(menuButton(page)).toBeVisible();
+  const content = page.locator('ion-content').filter({ has: emptyState(page) });
+  await expect(content.locator(':scope > ion-refresher')).toHaveCount(1);
+
+  await emptyState(page).getByRole('button', { name: allCaughtUp.showRead }).click();
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+  await expect.poll(() => storedUnreadOnly(page)).toBe('false');
+  await menuButton(page).click();
+  await expect(unreadOnlySwitch(page)).not.toBeChecked();
+});
+
+test('with a feed without articles and Unread only off, shows No articles yet', async ({
+  page,
+}) => {
+  await page.route(EXAMPLE_DAILY_ROUTE, (route) =>
+    route.fulfill({ body: NO_ITEMS, contentType: 'application/xml' }),
+  );
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+
+  await expect(emptyState(page).locator('h2')).toHaveText(noArticles.heading);
+  await expect(emptyState(page).locator('p')).toHaveText(noArticles.body);
+  await expect(emptyState(page).locator('ion-icon')).toHaveAttribute('aria-hidden', 'true');
+  await expect(emptyState(page).locator('ion-button')).toHaveCount(0);
+  await expect(menuButton(page)).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+  const content = page.locator('ion-content').filter({ has: emptyState(page) });
+  await expect(content.locator(':scope > ion-refresher')).toHaveCount(1);
 });
