@@ -3,11 +3,13 @@
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   exists,
   gt,
   gte,
+  inArray,
   isNull,
   lt,
   lte,
@@ -25,8 +27,12 @@ import {
   criterionMatches,
   feeds,
 } from '../schema';
+import { serialized } from '../writeQueue';
 
 export type ReadingOrder = 'newest' | 'oldest';
+
+// The list an action applies to: the whole reading list, or one feed's articles.
+export type ArticleView = { kind: 'all' } | { kind: 'feed'; feedId: number };
 
 // The last row of a page; the next page starts after it.
 export type ReadingCursor = { sortKey: number; id: number };
@@ -94,6 +100,22 @@ function notFiltered(db: AppDatabase) {
     notExists(override('force_hide')),
     or(exists(override('force_show')), notExists(matchesActiveCriterion)),
   );
+}
+
+// The condition for an article to belong to the view. All adds none (undefined).
+function viewPredicate(view: ArticleView) {
+  return view.kind === 'feed' ? eq(articles.feedId, view.feedId) : undefined;
+}
+
+// Ids per UPDATE, so the bound parameters stay under SQLite's historical limit of 999.
+const IDS_PER_UPDATE = 500;
+
+function idChunks(ids: number[]): number[][] {
+  const result: number[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_UPDATE) {
+    result.push(ids.slice(i, i + IDS_PER_UPDATE));
+  }
+  return result;
 }
 
 export function createArticleRepo(db: AppDatabase) {
@@ -184,6 +206,56 @@ export function createArticleRepo(db: AppDatabase) {
         .update(articles)
         .set({ isRead: read, readAt: read ? now : null })
         .where(and(eq(articles.id, id), ne(articles.isRead, read)));
+    },
+
+    // How many articles the view shows that are still unread.
+    async countUnread(view: ArticleView): Promise<number> {
+      const row = await db
+        .select({ n: count() })
+        .from(articles)
+        .where(and(visible, viewPredicate(view), eq(articles.isRead, false)))
+        .get();
+      return row?.n ?? 0;
+    },
+
+    // Marks every unread article the view shows read, in one transaction, and returns their ids so
+    // exactly these can be marked unread again. The set comes from the database, not from the rows
+    // a list has loaded.
+    markAllRead(view: ArticleView, now: number): Promise<number[]> {
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          const ids = (
+            await tx
+              .select({ id: articles.id })
+              .from(articles)
+              .where(and(visible, viewPredicate(view), eq(articles.isRead, false)))
+          ).map((row) => row.id);
+          for (const chunk of idChunks(ids)) {
+            await tx
+              .update(articles)
+              .set({ isRead: true, readAt: now })
+              .where(inArray(articles.id, chunk));
+          }
+          return ids;
+        }),
+      );
+    },
+
+    // Marks exactly these articles unread, in one transaction: the undo of markAllRead.
+    async markUnreadMany(ids: number[]): Promise<void> {
+      if (ids.length === 0) {
+        return;
+      }
+      await serialized(db, () =>
+        db.transaction(async (tx) => {
+          for (const chunk of idChunks(ids)) {
+            await tx
+              .update(articles)
+              .set({ isRead: false, readAt: null })
+              .where(inArray(articles.id, chunk));
+          }
+        }),
+      );
     },
   };
 }
