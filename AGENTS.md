@@ -95,8 +95,8 @@ list is scrolled, it finds the first visible row by id in the new rows and moves
 `scrollTop` by the rows inserted above it (× 112px) before paint; at the top, new
 rows just appear there.
 Mark all as read exists (LIST-04): `ArticleView` in `src/data/repos/articles.ts` is
-`{ kind: 'all' }` or `{ kind: 'feed'; feedId }` (only All has a page yet). The
-article repository's `countUnread(view)` counts the view's visible unread articles;
+`{ kind: 'all' }` or `{ kind: 'feed'; feedId }` (and `{ kind: 'saved' }` since LIST-09; no
+feed page yet). The article repository's `countUnread(view)` counts the view's visible unread articles;
 `markAllRead(view, now)` marks them read in one transaction, chosen by a SQL
 predicate over the whole view (not the loaded rows), and returns their ids; and
 `markUnreadMany(ids)` marks exactly those ids unread again. Both bulk writers run on
@@ -138,6 +138,26 @@ List tab, with the ⋮ menu. `ReadingList` asks `Home` for them through its `emp
 prop only once the query's own first page has loaded: never while the list loads nor over the
 previous cutoff's placeholder rows, so rows read in place stay until the list loads again
 (D-13). Import OPML in the first-run state comes with DATA-01.
+Saved articles exist (LIST-09): `articles.is_starred` and `starred_at` (migration
+`0004_saved`) and the partial index `idx_articles_starred_sort_key` on
+`(COALESCE(published_at, fetched_at), id) WHERE is_starred = 1` (hand-written migration
+`0005_saved_sort_key`). Saved state is written only through the repository's `setStarred`
+(one UPDATE guarded by the current state; `starred_at` keeps the first save and is cleared on
+unsave; read state is untouched), which the article service wraps as `setArticleSaved`.
+`ArticleView` gains `{ kind: 'saved' }`, and `listVisible` takes the view: the saved view lists
+every saved article, filtered or read ones too (no `notFiltered`, no Unread only), with the
+same keyset paging, and writes `is_starred = 1` as a literal so SQLite uses the partial index.
+Rows and `ReaderArticle` carry `isStarred`; a saved row ends its meta line with a filled primary
+`bookmark` and a visually hidden "Saved" before "Read" in its name. The Saved tab
+(`src/ui/pages/Saved.tsx`, `/saved`, between List and Feeds) shows the saved view in the shared
+sort order with a sort-only ⋮ menu and the "Nothing saved yet" empty state; its query key is
+`['readingList', 'saved', order, since]`, and `since` is reset when the tab is entered from
+another tab, so the list loads again then but not on a return from its reader. `readerPath(tab,
+id)` pushes the reader inside its tab (`/list/article/:id` or `/saved/article/:id`), and the
+reader's Back goes to that tab when it was opened directly. The reader has a footer
+(`src/ui/reader/ReaderFooter.tsx`) with one Save / Remove from saved button (`aria-pressed`),
+which patches the article and every cached list in place, then writes, and reverts both
+silently when the write fails; there is no toast.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -239,6 +259,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `markAllRead` and `markUnreadMany` for many, and update the list with
   `patchArticleInLists` or `patchArticlesInLists`. They never invalidate or
   refetch the reading list to show a read change.
+- Saved-state writers (the reader's Save; later swipes) go through the repository's
+  `setStarred` (the service's `setArticleSaved`) and update the lists with
+  `patchArticleInLists`, like read state. They never invalidate or refetch a list to
+  show a saved change, so an unsaved row stays on Saved until that list loads again.
 - Article lists are virtualized with TanStack Virtual (bound to `IonContent`'s
   `getScrollElement()`) and paged from SQLite with keyset queries (`LIMIT` plus a
   `WHERE` on the sort key and id, never `OFFSET`) that an index answers without a
