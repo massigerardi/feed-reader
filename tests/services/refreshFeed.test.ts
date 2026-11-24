@@ -40,7 +40,12 @@ async function setup(body: Uint8Array) {
   const responses: Record<string, HttpResult> = { [FEED_URL]: ok(FEED_URL, body) };
   const { http, calls } = fakeHttp(responses);
   const feeds = createFeedRepo(db);
-  const added = await addFeed(FEED_URL, { http, feeds, now: () => ADDED_AT });
+  const added = await addFeed(FEED_URL, {
+    http,
+    feeds,
+    now: () => ADDED_AT,
+    discover: async () => [],
+  });
   if (added.kind !== 'added') {
     throw new Error(`The feed was not added: ${added.kind}`);
   }

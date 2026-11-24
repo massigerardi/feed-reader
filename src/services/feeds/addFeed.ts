@@ -1,10 +1,10 @@
 // Adds a feed by URL: validate by fetching and parsing, then save it with its articles at once.
 // Returns result codes; the UI maps them to catalog strings.
-import { feedUrlKey, normalizeFeedInput, sniffFaviconType } from '../../core';
+import { type FeedCandidate, feedUrlKey, normalizeFeedInput, sniffFaviconType } from '../../core';
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
-import { FEED_MAX_BYTES, fetchFeed, isSuccess, toNewArticles } from './fetchFeed';
+import { FEED_MAX_BYTES, type FetchedPage, fetchFeed, isSuccess, toNewArticles } from './fetchFeed';
 
 export { FEED_MAX_BYTES };
 export const FAVICON_MAX_BYTES = 100 * 1024;
@@ -14,13 +14,15 @@ export type AddFeedError =
   | 'network'
   | 'not-found'
   | 'too-large'
-  | 'html-page'
+  | 'no-feed-found'
   | 'unparseable'
   | 'save-failed';
 
 export type AddFeedResult =
   | { kind: 'added'; feed: Feed }
   | { kind: 'already-following'; feedId: number }
+  // Several feeds were found on a web page; nothing is saved until the user picks one.
+  | { kind: 'candidates'; site: string; feeds: FeedCandidate[] }
   | { kind: 'http-error'; status: number }
   | { kind: AddFeedError };
 
@@ -28,7 +30,11 @@ export type AddFeedDeps = {
   http: HttpPort;
   feeds: FeedRepo;
   now: () => number;
+  discover: (page: FetchedPage) => Promise<FeedCandidate[]>;
 };
+
+// `discover: false` adds the URL only as a feed, so a picked candidate never starts another round.
+export type AddFeedOptions = { discover: boolean };
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -50,7 +56,24 @@ async function fetchFavicon(http: HttpPort, pageUrl: string): Promise<string | n
   return type === null ? null : `data:${type};base64,${bytesToBase64(response.body)}`;
 }
 
-export async function addFeed(input: string, deps: AddFeedDeps): Promise<AddFeedResult> {
+// A web page instead of a feed: none found is an error, one is added as if typed, several are
+// returned for the user to choose from.
+async function addFromPage(page: FetchedPage, deps: AddFeedDeps): Promise<AddFeedResult> {
+  const feeds = await deps.discover(page);
+  if (feeds.length === 0) {
+    return { kind: 'no-feed-found' };
+  }
+  if (feeds.length === 1) {
+    return addFeed(feeds[0].url, deps, { discover: false });
+  }
+  return { kind: 'candidates', site: new URL(page.url).host, feeds };
+}
+
+export async function addFeed(
+  input: string,
+  deps: AddFeedDeps,
+  options: AddFeedOptions = { discover: true },
+): Promise<AddFeedResult> {
   const url = normalizeFeedInput(input);
   if (url === null) {
     return { kind: 'invalid-url' };
@@ -62,6 +85,9 @@ export async function addFeed(input: string, deps: AddFeedDeps): Promise<AddFeed
   }
 
   const fetched = await fetchFeed(deps.http, url);
+  if (fetched.kind === 'html-page') {
+    return options.discover ? addFromPage(fetched.page, deps) : { kind: 'no-feed-found' };
+  }
   if (fetched.kind !== 'fetched') {
     return fetched;
   }

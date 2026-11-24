@@ -4,7 +4,7 @@ import { format, strings } from './strings';
 
 export type AddFeedFailure = Exclude<
   AddFeedResult,
-  { kind: 'added' } | { kind: 'already-following' }
+  { kind: 'added' } | { kind: 'already-following' } | { kind: 'candidates' }
 >;
 
 export function addFeedErrorMessage(result: AddFeedFailure): string {
@@ -18,8 +18,8 @@ export function addFeedErrorMessage(result: AddFeedFailure): string {
       return errors.notFound;
     case 'http-error':
       return format(errors.httpError, { status: String(result.status) });
-    case 'html-page':
-      return errors.htmlPage;
+    case 'no-feed-found':
+      return errors.noFeedFound;
     case 'unparseable':
       return errors.unparseable;
     case 'too-large':

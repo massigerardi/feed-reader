@@ -28,6 +28,9 @@ export async function refreshFeed(
   }
 
   const fetched = await fetchFeed(deps.http, saved.url);
+  if (fetched.kind === 'html-page') {
+    return { kind: 'html-page' };
+  }
   if (fetched.kind !== 'fetched') {
     return fetched;
   }
