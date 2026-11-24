@@ -103,6 +103,15 @@ async function insertArticles(
 }
 
 export function createFeedRepo(db: AppDatabase) {
+  // The database is one connection, and Drizzle runs a transaction as plain begin/commit
+  // statements on it, so overlapping transactions would fail. Run them one after another.
+  let lastWrite: Promise<unknown> = Promise.resolve();
+  function serialized<T>(write: () => Promise<T>): Promise<T> {
+    const result = lastWrite.then(write, write);
+    lastWrite = result.catch(() => {});
+    return result;
+  }
+
   return {
     list(): Promise<Feed[]> {
       return db.select().from(feeds).orderBy(sql`${feeds.title} COLLATE NOCASE`, feeds.id);
@@ -118,22 +127,24 @@ export function createFeedRepo(db: AppDatabase) {
 
     // Saves the feed, its articles and their content in one transaction: all or nothing.
     insertWithArticles(feed: NewFeed, items: NewArticle[], now: number): Promise<Feed> {
-      return db.transaction(async (tx) => {
-        await tx.insert(feeds).values({ ...feed, createdAt: now });
-        const saved = await tx.select().from(feeds).where(eq(feeds.urlKey, feed.urlKey)).get();
-        if (saved === undefined) {
-          throw new Error('The inserted feed was not found');
-        }
+      return serialized(() =>
+        db.transaction(async (tx) => {
+          await tx.insert(feeds).values({ ...feed, createdAt: now });
+          const saved = await tx.select().from(feeds).where(eq(feeds.urlKey, feed.urlKey)).get();
+          if (saved === undefined) {
+            throw new Error('The inserted feed was not found');
+          }
 
-        await insertArticles(tx, saved.id, items, now);
-        return saved;
-      });
+          await insertArticles(tx, saved.id, items, now);
+          return saved;
+        }),
+      );
     },
 
     // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
     // Returns how many were added.
     insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number> {
-      return db.transaction((tx) => insertArticles(tx, feedId, items, now));
+      return serialized(() => db.transaction((tx) => insertArticles(tx, feedId, items, now)));
     },
   };
 }
