@@ -15,6 +15,18 @@ export async function setReadingOrder(order: ReadingOrder): Promise<void> {
   await Preferences.set({ key: READING_ORDER_KEY, value: order });
 }
 
+const UNREAD_ONLY_KEY = 'readingList.unreadOnly';
+
+// Off unless the stored value is exactly 'true'.
+export async function getUnreadOnly(): Promise<boolean> {
+  const { value } = await Preferences.get({ key: UNREAD_ONLY_KEY });
+  return value === 'true';
+}
+
+export async function setUnreadOnly(on: boolean): Promise<void> {
+  await Preferences.set({ key: UNREAD_ONLY_KEY, value: on ? 'true' : 'false' });
+}
+
 const LAST_REFRESH_KEY = 'refresh.lastSuccessAt';
 
 // When the last all-feeds refresh completed, in ms since the epoch; null when unset or malformed.

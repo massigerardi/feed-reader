@@ -121,15 +121,21 @@ function idChunks(ids: number[]): number[][] {
 export function createArticleRepo(db: AppDatabase) {
   const visible = notFiltered(db);
   return {
-    // One page of non-filtered articles, starting after the cursor.
+    // One page of non-filtered articles, starting after the cursor. With unreadOnly, only unread
+    // articles and those read at or after `since` (ms epoch, when the list was loaded), so an
+    // article read while the list is shown keeps its row (D-13).
     async listVisible({
       order,
       cursor,
       limit,
+      unreadOnly,
+      since,
     }: {
       order: ReadingOrder;
       cursor: ReadingCursor | null;
       limit: number;
+      unreadOnly: boolean;
+      since: number;
     }): Promise<ReadingListPage> {
       const direction = order === 'newest' ? desc : asc;
       // Rows after (sortKey, id) in the list order. Written as a range on the sort key plus a
@@ -146,6 +152,9 @@ export function createArticleRepo(db: AppDatabase) {
                 gte(sortKey, cursor.sortKey),
                 or(gt(sortKey, cursor.sortKey), gt(articles.id, cursor.id)),
               );
+      const unread = unreadOnly
+        ? or(eq(articles.isRead, false), gte(articles.readAt, since))
+        : undefined;
       const rows = await db
         .select({
           id: articles.id,
@@ -160,7 +169,7 @@ export function createArticleRepo(db: AppDatabase) {
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
-        .where(and(visible, after))
+        .where(and(visible, after, unread))
         .orderBy(direction(sortKey), direction(articles.id))
         .limit(limit);
       const last = rows.at(-1);

@@ -34,6 +34,11 @@ const popover = (page: Page) => page.locator('ion-popover:not(.overlay-hidden)')
 const markAllItem = (page: Page) =>
   popover(page).locator('ion-item').filter({ hasText: strings.readingList.markAllRead });
 const toast = (page: Page) => page.locator('ion-toast');
+const unreadOnlySwitch = (page: Page) =>
+  popover(page).getByRole('switch', { name: strings.readingList.unreadOnly });
+const UNREAD_ONLY_KEY = 'CapacitorStorage.readingList.unreadOnly';
+const storedUnreadOnly = (page: Page) =>
+  page.evaluate((key) => localStorage.getItem(key), UNREAD_ONLY_KEY);
 
 // Adds a feed from the Feeds tab, where the add-feed sheet lands.
 async function addFeed(page: Page, url: string) {
@@ -56,6 +61,65 @@ async function markAllRead(page: Page) {
   await expect(markAllItem(page)).not.toHaveAttribute('aria-disabled', 'true');
   await markAllItem(page).click();
   await expect(popover(page)).toHaveCount(0);
+}
+
+async function openFeeds(page: Page) {
+  await page.locator('ion-tab-button[tab="feeds"]').click();
+  await expect(page).toHaveURL(/\/feeds$/);
+}
+
+// Opens ⋮, flips Unread only to `on` and closes the menu, which the switch leaves open.
+async function setUnreadOnlyFromMenu(page: Page, on: boolean) {
+  await menuButton(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked({ checked: !on });
+  await unreadOnlySwitch(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked({ checked: on });
+  await expect(popover(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toHaveCount(0);
+}
+
+// Opens the article from its row, then goes back to the list.
+async function readAndReturn(page: Page, title: string) {
+  await articleRow(page, title).locator('button.reading-row-hit').click();
+  await expect(page.locator('.reader-title')).toHaveText(title);
+  await page.locator('ion-back-button').click();
+  await expect(page).toHaveURL(/\/list$/);
+  // The back transition has finished once the reader page is gone.
+  await expect(page.locator('.reader-title')).toHaveCount(0);
+}
+
+// Pulls the List tab's content down with the mouse, far enough to start a refresh, and waits for
+// the refresher to complete (as in refresh.spec.ts).
+async function pull(page: Page) {
+  // The List tab's content: the Feeds tab's holds the add FAB, and the reader's has no refresher.
+  const content = page.locator('ion-content:has(> ion-refresher):not(:has(> ion-fab))');
+  const refresher = content.locator('ion-refresher');
+  await expect(content.locator('xpath=..')).not.toHaveClass(/ion-page-(hidden|invisible)/);
+  await expect(refresher).toHaveClass(/refresher-native/);
+  await refresher.evaluate((element) => {
+    const events: string[] = [];
+    (window as unknown as { refresherEvents: string[] }).refresherEvents = events;
+    element.addEventListener('ionRefresh', () => events.push('refresh'), { once: true });
+    element.addEventListener(
+      'ionPullEnd',
+      (event) => events.push(`end:${(event as CustomEvent<{ reason: string }>).detail.reason}`),
+      { once: true },
+    );
+  });
+  const box = await content.boundingBox();
+  if (box === null) {
+    throw new Error('The content is not on screen');
+  }
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + 440, { steps: 20 });
+  await page.mouse.up();
+  const events = () =>
+    page.evaluate(() => (window as unknown as { refresherEvents: string[] }).refresherEvents);
+  await expect.poll(events, { timeout: 15_000 }).toEqual(['refresh', 'end:complete']);
+  await expect(refresher).not.toHaveClass(/refresher-refreshing/);
 }
 
 // Each row's title and vertical position, in DOM order.
@@ -154,7 +218,7 @@ test('marks the whole view read, including pages never loaded', async ({ page })
   }
 });
 
-test('shows the sort order, a divider, then Mark all as read', async ({ page }) => {
+test('shows the sort order, a divider, Unread only, then Mark all as read', async ({ page }) => {
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);
   await openList(page);
@@ -175,8 +239,12 @@ test('shows the sort order, a divider, then Mark all as read', async ({ page }) 
     strings.readingList.newestFirst,
     strings.readingList.oldestFirst,
     '<divider>',
+    strings.readingList.unreadOnly,
     strings.readingList.markAllRead,
   ]);
+  expect(await unreadOnlySwitch(page).count()).toBe(1);
+  // Label at the start, switch at the end.
+  await expect(unreadOnlySwitch(page)).toHaveClass(/\btoggle-justify-space-between\b/);
 
   const divider = popover(page).locator('hr.reading-menu-divider');
   await expect(divider).toHaveCSS('height', '1px');
@@ -196,6 +264,144 @@ test('shows the sort order, a divider, then Mark all as read', async ({ page }) 
   await popover(page).getByRole('radio', { name: strings.readingList.oldestFirst }).click();
   await expect(popover(page)).toHaveCount(0);
   await expect(titles(page)).toHaveText([PARK, CUP]);
+});
+
+test('Unread only hides read articles and persists across a reload', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+
+  await menuButton(page).click();
+  await expect(unreadOnlySwitch(page)).not.toBeChecked();
+  await unreadOnlySwitch(page).click();
+  // The switch leaves the menu open.
+  await expect(unreadOnlySwitch(page)).toBeChecked();
+  await page.waitForTimeout(500);
+  await expect(popover(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toHaveCount(0);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  expect(await storedUnreadOnly(page)).toBe('true');
+
+  await readAndReturn(page, PARK);
+  await openFeeds(page);
+  await openList(page);
+  await expect(titles(page)).toHaveText([CUP]);
+
+  await page.reload();
+  await expect(titles(page)).toHaveText([CUP]);
+  await menuButton(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked();
+  await expect(titles(page)).toHaveText([CUP]);
+
+  await unreadOnlySwitch(page).click();
+  await expect(unreadOnlySwitch(page)).not.toBeChecked();
+  await expect(popover(page)).toBeVisible();
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  await expect(articleRow(page, PARK)).toHaveClass(READ);
+  await expect(articleRow(page, CUP)).not.toHaveClass(READ);
+  expect(await storedUnreadOnly(page)).toBe('false');
+});
+
+test('a tap on the current sort choice closes the menu, the switch does not', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+
+  await menuButton(page).click();
+  await unreadOnlySwitch(page).click();
+  await unreadOnlySwitch(page).click();
+  await page.waitForTimeout(500);
+  await expect(popover(page)).toBeVisible();
+  await popover(page).getByRole('radio', { name: strings.readingList.newestFirst }).click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+});
+
+test('with Unread only on, a read row stays until the sort order changes', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await setUnreadOnlyFromMenu(page, true);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  const before = await rowPositions(page);
+
+  // Back from the reader is not a reload: the read row stays, dimmed, and nothing moves.
+  await readAndReturn(page, CUP);
+  await expect(articleRow(page, CUP)).toHaveClass(READ);
+  await expect(articleRow(page, PARK)).not.toHaveClass(READ);
+  expect(await rowPositions(page)).toEqual(before);
+  await page.waitForTimeout(500);
+  expect(await rowPositions(page)).toEqual(before);
+
+  await menuButton(page).click();
+  await popover(page).getByRole('radio', { name: strings.readingList.oldestFirst }).click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(titles(page)).toHaveText([PARK]);
+});
+
+test('with Unread only on, a completed pull removes the rows read in place', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await setUnreadOnlyFromMenu(page, true);
+  await readAndReturn(page, PARK);
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  await expect(articleRow(page, PARK)).toHaveClass(READ);
+
+  await pull(page);
+  await expect(titles(page)).toHaveText([CUP]);
+});
+
+test('with Unread only on, Mark all as read dims the rows in place until a tab return', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await setUnreadOnlyFromMenu(page, true);
+  // Started on the List tab, so its first view-enter is the page's own load.
+  await page.reload();
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  const before = await rowPositions(page);
+
+  await markAllRead(page);
+  await expect(toast(page)).toContainText('Marked 2 articles as read');
+  for (const title of [CUP, PARK]) {
+    await expect(articleRow(page, title)).toHaveClass(READ);
+  }
+  expect(await rowPositions(page)).toEqual(before);
+
+  await openFeeds(page);
+  await openList(page);
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test('an unrecognised stored Unread only reads as off, and turning it on stores true', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await readAndReturn(page, PARK);
+  await page.evaluate((key) => localStorage.setItem(key, 'yes'), UNREAD_ONLY_KEY);
+
+  await page.reload();
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  await expect(articleRow(page, PARK)).toHaveClass(READ);
+  await menuButton(page).click();
+  await expect(unreadOnlySwitch(page)).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toHaveCount(0);
+
+  await setUnreadOnlyFromMenu(page, true);
+  expect(await storedUnreadOnly(page)).toBe('true');
+  await setUnreadOnlyFromMenu(page, false);
+  await setUnreadOnlyFromMenu(page, true);
+  expect(await storedUnreadOnly(page)).toBe('true');
+  await expect(titles(page)).toHaveText([CUP]);
 });
 
 test('has no overflow menu without feeds', async ({ page }) => {

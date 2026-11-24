@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { refreshAllFeeds } from '../services/feeds';
 import { READING_LIST_QUERY_KEY } from './readingListQuery';
 import { type RefreshTrigger, refreshToast } from './refreshMessages';
-import { setAutoRefreshing } from './refreshStatus';
+import { markRefreshDone, setAutoRefreshing } from './refreshStatus';
 import { strings } from './strings';
 import { TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import { useAppToast } from './useAppToast';
@@ -24,6 +24,7 @@ export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
       const result = await refreshAllFeeds();
       if (result.kind === 'done') {
         await queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY });
+        markRefreshDone();
       }
       const message = refreshToast(result, trigger);
       if (message !== null) {

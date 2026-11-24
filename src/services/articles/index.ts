@@ -18,7 +18,12 @@ export type {
   ReadingListRow,
   ReadingOrder,
 } from '../../data/repos/articles';
-export { getReadingOrder, setReadingOrder } from '../../platform/preferences';
+export {
+  getReadingOrder,
+  getUnreadOnly,
+  setReadingOrder,
+  setUnreadOnly,
+} from '../../platform/preferences';
 
 // Rows per reading-list page: a few screens of rows, so scrolling rarely waits for the next one.
 export const READING_LIST_PAGE_SIZE = 50;
@@ -31,11 +36,19 @@ function articleRepo(): Promise<ArticleRepo> {
 }
 
 // One page of the non-filtered reading list, starting after the cursor (null for the first page).
+// With unreadOnly, read articles are left out unless they were read at or after `since`, the time
+// the list was loaded.
 export async function listReadingList(
-  order: ReadingOrder,
+  { order, unreadOnly, since }: { order: ReadingOrder; unreadOnly: boolean; since: number },
   cursor: ReadingCursor | null,
 ): Promise<ReadingListPage> {
-  return (await articleRepo()).listVisible({ order, cursor, limit: READING_LIST_PAGE_SIZE });
+  return (await articleRepo()).listVisible({
+    order,
+    cursor,
+    limit: READING_LIST_PAGE_SIZE,
+    unreadOnly,
+    since,
+  });
 }
 
 // One article for the reader, whether or not the reading list shows it; undefined when unknown.

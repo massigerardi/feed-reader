@@ -8,6 +8,7 @@ import {
   IonTitle,
   IonToolbar,
   type RefresherCustomEvent,
+  useIonViewWillEnter,
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import {
   markAllReadInView,
   type ReadingOrder,
   setReadingOrder,
+  setUnreadOnly,
   undoMarkAllRead,
 } from '../../services/articles';
 import { AddFeedSheet } from '../components/AddFeedSheet';
@@ -24,8 +26,14 @@ import { ReadingList } from '../components/ReadingList';
 import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
 import { useFeeds } from '../feedsQuery';
 import { patchArticlesInLists } from '../readingListCache';
-import { READING_ORDER_QUERY_KEY, useReadingOrder, useUnreadCount } from '../readingListQuery';
-import { useAutoRefreshing } from '../refreshStatus';
+import {
+  READING_ORDER_QUERY_KEY,
+  UNREAD_ONLY_QUERY_KEY,
+  useReadingOrder,
+  useUnreadCount,
+  useUnreadOnly,
+} from '../readingListQuery';
+import { useAutoRefreshing, useRefreshesDone } from '../refreshStatus';
 import { plural, strings } from '../strings';
 import { TAB_BAR_ID } from '../tabBar';
 import { useAppToast } from '../useAppToast';
@@ -40,6 +48,7 @@ export function Home() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
   const { data: order } = useReadingOrder();
+  const { data: unreadOnly } = useUnreadOnly();
   const queryClient = useQueryClient();
   const contentRef = useRef<HTMLIonContentElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
@@ -48,10 +57,34 @@ export function Home() {
   const autoRefreshing = useAutoRefreshing();
   const toast = useAppToast();
   const unreadCount = useUnreadCount(VIEW);
+  // When the list was loaded. With Unread only on, articles read since then keep their rows,
+  // dimmed, until the list loads again: after a toggle, a sort change, a completed refresh or a
+  // return from another tab (D-13).
+  const [since, setSince] = useState(Date.now);
+  // Set when a row opens the reader, so coming back from it keeps the list as it is. It starts set
+  // because the first view-enter is the page's first load.
+  const keepOnEnter = useRef(true);
+  const refreshesDone = useRefreshesDone();
+  const seenRefreshesDone = useRef(refreshesDone);
 
   useEffect(() => {
     void contentRef.current?.getScrollElement().then(setScrollElement);
   }, []);
+
+  useIonViewWillEnter(() => {
+    if (keepOnEnter.current) {
+      keepOnEnter.current = false;
+    } else {
+      setSince(Date.now());
+    }
+  });
+
+  useEffect(() => {
+    if (refreshesDone !== seenRefreshesDone.current) {
+      seenRefreshesDone.current = refreshesDone;
+      setSince(Date.now());
+    }
+  }, [refreshesDone]);
 
   // Shows the list in the new order from the top, and remembers the choice.
   const changeOrder = async (next: ReadingOrder) => {
@@ -59,8 +92,22 @@ export function Home() {
       return;
     }
     await contentRef.current?.scrollToTop(0);
+    setSince(Date.now());
     queryClient.setQueryData(READING_ORDER_QUERY_KEY, next);
     await setReadingOrder(next);
+  };
+
+  // Shows the list with or without read articles from the top, and remembers the choice. The
+  // choice applies at once; a failed write leaves it for this session only.
+  const changeUnreadOnly = async (next: boolean) => {
+    await contentRef.current?.scrollToTop(0);
+    setSince(Date.now());
+    queryClient.setQueryData(UNREAD_ONLY_QUERY_KEY, next);
+    try {
+      await setUnreadOnly(next);
+    } catch {
+      // Nothing to show.
+    }
   };
 
   // Marks every unread article in the view read and dims the rows in place. Undo marks exactly
@@ -105,12 +152,13 @@ export function Home() {
       <IonHeader>
         <IonToolbar>
           <IonTitle>{strings.app.name}</IonTitle>
-          {hasFeeds && order !== undefined && (
+          {hasFeeds && order !== undefined && unreadOnly !== undefined && (
             <ReadingOrderMenu
               order={order}
               onChange={changeOrder}
               // Re-read on every open: articles opened, refreshed or undone since change the count.
               onOpen={() => void unreadCount.refetch()}
+              unreadOnly={{ checked: unreadOnly, onChange: (on) => void changeUnreadOnly(on) }}
               markAllRead={{
                 // Unknown while it is being read, so a stale count is never acted on.
                 disabled: unreadCount.isFetching || (unreadCount.data ?? 0) === 0,
@@ -126,8 +174,16 @@ export function Home() {
           <IonRefresherContent />
         </IonRefresher>
         {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
-        {hasFeeds && order !== undefined && (
-          <ReadingList order={order} scrollElement={scrollElement} />
+        {hasFeeds && order !== undefined && unreadOnly !== undefined && (
+          <ReadingList
+            order={order}
+            unreadOnly={unreadOnly}
+            since={since}
+            onOpenArticle={() => {
+              keepOnEnter.current = true;
+            }}
+            scrollElement={scrollElement}
+          />
         )}
       </IonContent>
       <AddFeedSheet isOpen={adding} onClose={() => setAdding(false)} />
