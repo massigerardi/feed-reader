@@ -29,7 +29,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [x] **LIST-08**: User can pull to refresh, which fetches all feeds and analyzes new articles in the foreground
 - [ ] **LIST-09**: User can star/save an article and see all saved articles in a Saved view
 - [ ] **LIST-10**: User can swipe an article row to mark read/unread or save it, without conflicting with the system back gesture
-- [ ] **LIST-11**: First-run and empty states guide the user ("Add feed" / "Import OPML" when no feeds, "All caught up" when nothing unread)
+- [x] **LIST-11**: First-run and empty states guide the user ("Add feed" / "Import OPML" when no feeds, "All caught up" when nothing unread)
 
 ### Reader Mode
 
@@ -174,7 +174,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LIST-08 | Phase 2 | Complete |
 | LIST-09 | Phase 2 | Pending |
 | LIST-10 | Phase 2 | Pending |
-| LIST-11 | Phase 2 | Pending |
+| LIST-11 | Phase 2 | Complete |
 | READ-01 | Phase 2 | Complete |
 | READ-02 | Phase 2 | Pending |
 | READ-03 | Phase 2 | Pending |
