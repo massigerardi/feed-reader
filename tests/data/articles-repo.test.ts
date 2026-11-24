@@ -63,6 +63,8 @@ async function allPages(
   return rows;
 }
 
+const byNumber = (a: number, b: number) => a - b;
+
 function idOf(sqlite: TestDatabase['sqlite'], title: string): number {
   return (sqlite.prepare('SELECT id FROM articles WHERE title = ?').get(title) as { id: number })
     .id;
@@ -298,6 +300,175 @@ describe('article repository', () => {
       );
       expect(readState(sqlite, 'A')).toEqual({ is_read: 1, read_at: 5000 });
       expect(readState(sqlite, 'New')).toEqual({ is_read: 0, read_at: null });
+    });
+  });
+
+  describe('mark all as read', () => {
+    function readState(sqlite: TestDatabase['sqlite'], title: string) {
+      return sqlite.prepare('SELECT is_read, read_at FROM articles WHERE title = ?').get(title) as {
+        is_read: number;
+        read_at: number | null;
+      };
+    }
+
+    function newFeed(title: string) {
+      return {
+        url: `https://example.com/${title}`,
+        urlKey: `example.com/${title}`,
+        title,
+        siteUrl: null,
+        favicon: null,
+      };
+    }
+
+    // Feed A from withFeed, plus feed B with its own articles.
+    async function withTwoFeeds(a: NewArticle[], b: NewArticle[]) {
+      const test = await withFeed(a);
+      const feedB = await createFeedRepo(test.db).insertWithArticles(newFeed('B'), b, 1000);
+      return { ...test, feedA: test.feed, feedB };
+    }
+
+    it('marks exactly the unread articles of the All view and returns their ids', async () => {
+      const { repo, sqlite } = await withFeed([
+        article('A', 1),
+        article('B', 2),
+        article('C', 3),
+        article('Old', 4),
+      ]);
+      await repo.setRead(idOf(sqlite, 'Old'), true, 100);
+      const ids = await repo.markAllRead({ kind: 'all' }, 5000);
+      expect(ids.toSorted(byNumber)).toEqual(
+        ['A', 'B', 'C'].map((title) => idOf(sqlite, title)).toSorted(byNumber),
+      );
+      for (const title of ['A', 'B', 'C']) {
+        expect(readState(sqlite, title)).toEqual({ is_read: 1, read_at: 5000 });
+      }
+      expect(readState(sqlite, 'Old')).toEqual({ is_read: 1, read_at: 100 });
+    });
+
+    it('marks and counts only the given feed in a feed view', async () => {
+      const { repo, sqlite, feedA, feedB } = await withTwoFeeds(
+        [article('A1', 1), article('A2', 2)],
+        [article('B1', 3), article('B2', 4), article('B3', 5)],
+      );
+      expect(await repo.countUnread({ kind: 'feed', feedId: feedA.id })).toBe(2);
+      expect(await repo.countUnread({ kind: 'feed', feedId: feedB.id })).toBe(3);
+      expect(await repo.countUnread({ kind: 'all' })).toBe(5);
+
+      const ids = await repo.markAllRead({ kind: 'feed', feedId: feedA.id }, 5000);
+      expect(ids.toSorted(byNumber)).toEqual(
+        [idOf(sqlite, 'A1'), idOf(sqlite, 'A2')].toSorted(byNumber),
+      );
+      expect(await repo.countUnread({ kind: 'feed', feedId: feedA.id })).toBe(0);
+      for (const title of ['B1', 'B2', 'B3']) {
+        expect(readState(sqlite, title)).toEqual({ is_read: 0, read_at: null });
+      }
+      expect(await repo.countUnread({ kind: 'all' })).toBe(3);
+    });
+
+    it('neither counts nor marks filtered articles', async () => {
+      const { repo, sqlite } = await withFeed([
+        article('Hidden', 1),
+        article('Matched', 2),
+        article('Kept', 3),
+        article('Plain', 4),
+      ]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      addCriterion(sqlite, 1);
+      addVerdict(sqlite, 'Matched', 1, 1);
+      addVerdict(sqlite, 'Kept', 1, 1);
+      setOverride(sqlite, 'Kept', 'force_show');
+
+      expect(await repo.countUnread({ kind: 'all' })).toBe(2);
+      const ids = await repo.markAllRead({ kind: 'all' }, 5000);
+      expect(ids.toSorted(byNumber)).toEqual(
+        [idOf(sqlite, 'Kept'), idOf(sqlite, 'Plain')].toSorted(byNumber),
+      );
+      expect(readState(sqlite, 'Hidden')).toEqual({ is_read: 0, read_at: null });
+      expect(readState(sqlite, 'Matched')).toEqual({ is_read: 0, read_at: null });
+    });
+
+    it('undoes exactly the articles it marked', async () => {
+      const { db, repo, sqlite, feed } = await withFeed([
+        article('A', 1),
+        article('B', 2),
+        article('C', 3),
+        article('Unrelated', 4),
+      ]);
+      // Filtered, so mark-all leaves it out and it stays unread until read on its own.
+      setOverride(sqlite, 'Unrelated', 'force_hide');
+      const before = await repo.countUnread({ kind: 'all' });
+      const ids = await repo.markAllRead({ kind: 'all' }, 5000);
+      expect(ids).toHaveLength(before);
+      expect(before).toBe(3);
+      expect(await repo.countUnread({ kind: 'all' })).toBe(0);
+
+      // After the action: a returned article is read again on its own, an unrelated one is read,
+      // and a new article arrives.
+      await repo.setRead(idOf(sqlite, 'A'), true, 6000);
+      await repo.setRead(idOf(sqlite, 'Unrelated'), true, 6500);
+      await createFeedRepo(db).insertNewArticles(feed.id, [article('Later', 5)], 7000);
+
+      await repo.markUnreadMany(ids);
+      for (const title of ['A', 'B', 'C']) {
+        expect(readState(sqlite, title)).toEqual({ is_read: 0, read_at: null });
+      }
+      expect(readState(sqlite, 'Unrelated')).toEqual({ is_read: 1, read_at: 6500 });
+      expect(readState(sqlite, 'Later')).toEqual({ is_read: 0, read_at: null });
+    });
+
+    it('marks and undoes thousands of articles in chunks of at most 500 ids', async () => {
+      const items = Array.from({ length: 1201 }, (_, i) => article(`M${i}`, i));
+      const { repo, sqlite, queries } = await withFeed(items);
+      queries.length = 0;
+      const ids = await repo.markAllRead({ kind: 'all' }, 5000);
+      expect(ids).toHaveLength(1201);
+      expect(await repo.countUnread({ kind: 'all' })).toBe(0);
+      const updates = queries.filter(({ query }) => /^update/i.test(query));
+      expect(updates).toHaveLength(3);
+      for (const { params } of updates) {
+        expect(params.length).toBeLessThanOrEqual(502);
+      }
+      expect(queries.map(({ query }) => query.toLowerCase())).toEqual(
+        expect.arrayContaining(['begin', 'commit']),
+      );
+
+      queries.length = 0;
+      await repo.markUnreadMany(ids);
+      expect(queries.filter(({ query }) => /^update/i.test(query))).toHaveLength(3);
+      expect(queries[0].query.toLowerCase()).toBe('begin');
+      expect(queries.at(-1)?.query.toLowerCase()).toBe('commit');
+      expect(sqlite.prepare('SELECT count(*) AS n FROM articles WHERE is_read = 1').get()).toEqual({
+        n: 0,
+      });
+    });
+
+    it('does nothing for an empty undo', async () => {
+      const { repo, queries } = await withFeed([article('A', 1)]);
+      queries.length = 0;
+      await repo.markUnreadMany([]);
+      expect(queries).toEqual([]);
+    });
+
+    it('does not overlap its transaction with a refresh insert', async () => {
+      const { db, repo, sqlite, feed } = await withFeed([article('A', 1), article('B', 2)]);
+      const results = await Promise.allSettled([
+        createFeedRepo(db).insertNewArticles(feed.id, [article('C', 3), article('D', 4)], 2000),
+        repo.markAllRead({ kind: 'all' }, 5000),
+        createFeedRepo(db).insertNewArticles(feed.id, [article('E', 5)], 3000),
+        repo.markUnreadMany([idOf(sqlite, 'A')]),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'fulfilled',
+        'fulfilled',
+        'fulfilled',
+      ]);
+      // Queued in call order: the first insert lands before mark-all, the second after it.
+      expect((results[1] as PromiseFulfilledResult<number[]>).value).toHaveLength(4);
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 0, read_at: null });
+      expect(readState(sqlite, 'D')).toEqual({ is_read: 1, read_at: 5000 });
+      expect(readState(sqlite, 'E')).toEqual({ is_read: 0, read_at: null });
     });
   });
 

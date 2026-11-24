@@ -2,6 +2,7 @@
 import { eq, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../database';
 import { articleContent, articles, type Feed, feeds } from '../schema';
+import { serialized } from '../writeQueue';
 
 export type NewFeed = {
   url: string;
@@ -103,15 +104,6 @@ async function insertArticles(
 }
 
 export function createFeedRepo(db: AppDatabase) {
-  // The database is one connection, and Drizzle runs a transaction as plain begin/commit
-  // statements on it, so overlapping transactions would fail. Run them one after another.
-  let lastWrite: Promise<unknown> = Promise.resolve();
-  function serialized<T>(write: () => Promise<T>): Promise<T> {
-    const result = lastWrite.then(write, write);
-    lastWrite = result.catch(() => {});
-    return result;
-  }
-
   return {
     list(): Promise<Feed[]> {
       return db.select().from(feeds).orderBy(sql`${feeds.title} COLLATE NOCASE`, feeds.id);
@@ -127,7 +119,7 @@ export function createFeedRepo(db: AppDatabase) {
 
     // Saves the feed, its articles and their content in one transaction: all or nothing.
     insertWithArticles(feed: NewFeed, items: NewArticle[], now: number): Promise<Feed> {
-      return serialized(() =>
+      return serialized(db, () =>
         db.transaction(async (tx) => {
           await tx.insert(feeds).values({ ...feed, createdAt: now });
           const saved = await tx.select().from(feeds).where(eq(feeds.urlKey, feed.urlKey)).get();
@@ -144,7 +136,7 @@ export function createFeedRepo(db: AppDatabase) {
     // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
     // Returns how many were added.
     insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number> {
-      return serialized(() => db.transaction((tx) => insertArticles(tx, feedId, items, now)));
+      return serialized(db, () => db.transaction((tx) => insertArticles(tx, feedId, items, now)));
     },
   };
 }
