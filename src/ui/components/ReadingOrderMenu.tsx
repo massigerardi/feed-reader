@@ -9,6 +9,7 @@ import {
   IonPopover,
   IonRadio,
   IonRadioGroup,
+  IonToggle,
 } from '@ionic/react';
 import { checkmarkDoneOutline, ellipsisVertical } from 'ionicons/icons';
 import { useState } from 'react';
@@ -21,13 +22,16 @@ type Props = {
   onChange: (order: ReadingOrder) => void;
   // Called each time the menu opens.
   onOpen?: () => void;
+  // The Unread only switch; left out where the list has no such filter.
+  unreadOnly?: { checked: boolean; onChange: (on: boolean) => void };
   // Mark all as read for the list's view; left out where the list has no such action.
   markAllRead?: { disabled: boolean; onClick: () => void };
 };
 
 // The top-bar ⋮ overflow menu of the reading list, with the sort order as a radio choice and,
-// below a divider, Mark all as read. Any choice closes the menu.
-export function ReadingOrderMenu({ order, onChange, onOpen, markAllRead }: Props) {
+// below a divider, the Unread only switch and Mark all as read. A sort choice and Mark all as read
+// close the menu; the switch leaves it open.
+export function ReadingOrderMenu({ order, onChange, onOpen, unreadOnly, markAllRead }: Props) {
   // The click that opened the menu, which anchors the popover; null while it is closed.
   const [opener, setOpener] = useState<MouseEvent | null>(null);
 
@@ -42,17 +46,14 @@ export function ReadingOrderMenu({ order, onChange, onOpen, markAllRead }: Props
       >
         <IonIcon slot="icon-only" icon={ellipsisVertical} aria-hidden="true" />
       </IonButton>
-      <IonPopover
-        isOpen={opener !== null}
-        event={opener}
-        dismissOnSelect
-        onDidDismiss={() => setOpener(null)}
-      >
+      <IonPopover isOpen={opener !== null} event={opener} onDidDismiss={() => setOpener(null)}>
         <IonContent>
           <IonList lines="none">
             <IonRadioGroup
               value={order}
               onIonChange={(event) => onChange(event.detail.value as ReadingOrder)}
+              // Any tap on a sort choice closes the menu, the current one too.
+              onClick={() => setOpener(null)}
             >
               <IonItem>
                 <IonRadio value="newest" justify="space-between">
@@ -65,14 +66,32 @@ export function ReadingOrderMenu({ order, onChange, onOpen, markAllRead }: Props
                 </IonRadio>
               </IonItem>
             </IonRadioGroup>
+            {(unreadOnly !== undefined || markAllRead !== undefined) && (
+              <hr className="reading-menu-divider" />
+            )}
+            {unreadOnly !== undefined && (
+              <IonItem>
+                <IonToggle
+                  checked={unreadOnly.checked}
+                  justify="space-between"
+                  onIonChange={(event) => unreadOnly.onChange(event.detail.checked)}
+                >
+                  {strings.readingList.unreadOnly}
+                </IonToggle>
+              </IonItem>
+            )}
             {markAllRead !== undefined && (
-              <>
-                <hr className="reading-menu-divider" />
-                <IonItem button disabled={markAllRead.disabled} onClick={markAllRead.onClick}>
-                  <IonIcon slot="start" icon={checkmarkDoneOutline} aria-hidden="true" />
-                  <IonLabel>{strings.readingList.markAllRead}</IonLabel>
-                </IonItem>
-              </>
+              <IonItem
+                button
+                disabled={markAllRead.disabled}
+                onClick={() => {
+                  setOpener(null);
+                  markAllRead.onClick();
+                }}
+              >
+                <IonIcon slot="start" icon={checkmarkDoneOutline} aria-hidden="true" />
+                <IonLabel>{strings.readingList.markAllRead}</IonLabel>
+              </IonItem>
             )}
           </IonList>
         </IonContent>

@@ -17,18 +17,24 @@ const PREFETCH_ROWS = 20;
 
 type Props = {
   order: ReadingOrder;
+  // Only unread articles and those read since `since`, when the list was loaded.
+  unreadOnly: boolean;
+  since: number;
+  // Called as a row opens its article in the reader.
+  onOpenArticle: () => void;
   // IonContent's scroll element, which the virtualizer listens to.
   scrollElement: HTMLElement | null;
 };
 
 // The non-filtered articles, paged from SQLite as the user scrolls. Only the rows near the
 // viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
-// place, without refetching the list. Rows inserted above a scrolled list keep the rows on screen
+// place, without refetching the list, also with Unread only on. Rows inserted above a scrolled list keep the rows on screen
 // where they are (UI-SPEC I-7).
-export function ReadingList({ order, scrollElement }: Props) {
+export function ReadingList({ order, unreadOnly, since, onOpenArticle, scrollElement }: Props) {
   const router = useIonRouter();
   const queryClient = useQueryClient();
-  const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = useReadingList(order);
+  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } =
+    useReadingList(order, unreadOnly, since);
   const rows = useMemo(() => data?.pages.flatMap((page) => page.rows) ?? [], [data]);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -61,11 +67,18 @@ export function ReadingList({ order, scrollElement }: Props) {
     }
   }, [rows, scrollElement]);
 
+  // Not from the previous cutoff's rows shown while the list loads again: their pages are not the
+  // query's own.
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && lastIndex >= rows.length - PREFETCH_ROWS) {
+    if (
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isPlaceholderData &&
+      lastIndex >= rows.length - PREFETCH_ROWS
+    ) {
       void fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, lastIndex, rows.length, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, lastIndex, rows.length, fetchNextPage]);
 
   const now = Date.now();
   return (
@@ -83,6 +96,7 @@ export function ReadingList({ order, scrollElement }: Props) {
               className="reading-row-hit"
               onClick={() => {
                 patchArticleInLists(queryClient, row.id, { isRead: true });
+                onOpenArticle();
                 router.push(readerPath(row.id));
               }}
             >

@@ -23,6 +23,7 @@ export const en = {
     moreOptions: 'More options',
     newestFirst: 'Newest first',
     oldestFirst: 'Oldest first',
+    unreadOnly: 'Unread only',
     markAllRead: 'Mark all as read',
     markedAllRead: {
       one: 'Marked 1 article as read',
