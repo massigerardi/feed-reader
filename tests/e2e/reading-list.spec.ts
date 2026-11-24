@@ -157,10 +157,56 @@ test('shows a newly added feed on the List tab and renders titles as text', asyn
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
 });
 
-test('shows the empty state without the overflow menu when no feed exists', async ({ page }) => {
+// The visible EmptyState, on the tab page on screen.
+const emptyState = (page: Page) => page.locator('.empty-state').filter({ visible: true });
+const firstRunAddFeed = (page: Page) =>
+  emptyState(page).getByRole('button', { name: strings.emptyStates.firstRun.addFeed });
+const { firstRun } = strings.emptyStates;
+
+// The first-run state's icon, copy and filled Add feed button, inside the content with the refresher.
+async function expectFirstRun(page: Page) {
+  await expect(emptyState(page).locator('h2')).toHaveText(firstRun.heading);
+  await expect(emptyState(page).locator('p')).toHaveText(firstRun.body);
+  await expect(emptyState(page).locator('ion-icon')).toHaveAttribute('aria-hidden', 'true');
+  await expect(emptyState(page).locator('ion-button')).toHaveCount(1);
+  await expect(emptyState(page).locator('ion-button')).toHaveAttribute('fill', 'solid');
+  await expect(firstRunAddFeed(page)).toBeVisible();
+  const content = page.locator('ion-content').filter({ has: emptyState(page) });
+  await expect(content.locator(':scope > ion-refresher')).toHaveCount(1);
+}
+
+test('shows the first-run state without the overflow menu when no feed exists', async ({
+  page,
+}) => {
   await page.goto('/list');
-  await expect(page.getByText(strings.feeds.empty)).toBeVisible();
-  await expect(page.getByRole('button', { name: strings.feeds.addFirst })).toBeVisible();
+  await expectFirstRun(page);
   await expect(menuButton(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(0);
+});
+
+test('adds the first feed from the List tab, which then shows its rows', async ({ page }) => {
+  await page.goto('/list');
+  await expectFirstRun(page);
+  await expect(menuButton(page)).toHaveCount(0);
+
+  await firstRunAddFeed(page).click();
+  await expect(sheet(page).locator('ion-title')).toHaveText(strings.addFeed.title);
+  await sheet(page).locator('input').fill(EXAMPLE_DAILY);
+  await sheet(page).locator('ion-button[type="submit"]').click();
+  await expect(sheet(page)).toHaveCount(0, { timeout: 30_000 });
+
+  await openList(page);
+  await expect(titles(page)).toHaveText(EXAMPLE_TITLES);
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+  await expect(menuButton(page)).toBeVisible();
+});
+
+test('shows the first-run state on the Feeds tab under the add button', async ({ page }) => {
+  await page.goto('/feeds');
+  await expectFirstRun(page);
+  await expect(page.locator('ion-fab-button')).toBeVisible();
+
+  await firstRunAddFeed(page).click();
+  await expect(sheet(page).locator('ion-title')).toHaveText(strings.addFeed.title);
+  await expect(sheet(page).locator('input')).toBeVisible();
 });
