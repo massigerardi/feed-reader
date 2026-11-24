@@ -54,6 +54,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Read rows: a lighter, regular-weight title. The light palette has no step-400, hence the fallback. */
+.reading-row--read .reading-row-title {
+  font-weight: 400;
+  color: var(--ion-text-color-step-400, #666666);
+}
+
 .reading-row-meta {
   display: flex;
   min-width: 0;
@@ -77,4 +83,17 @@
 .reading-row-time::before {
   content: "\00b7";
   margin: 0 6px;
+}
+
+/* Text for screen readers only, such as the read state at the end of a row's name. */
+.reading-row-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
