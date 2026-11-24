@@ -68,7 +68,7 @@ reason: "Verified on the user's phone (OnePlus CPH2709, Android 16) on 2026-11-2
 ### 14. Signed release build installs and is accepted by Play
 expected: A release AAB signed with the real upload key installs on the phone and is accepted on a Play Console closed-testing track with no target-API or 16 KB warning.
 result: skipped
-reason: "Deferred to Phase 6 by D-05 (revised 2026-11-23): one release only, at the end. Release signing was verified with a throwaway key in job 001."
+reason: "Deferred follow-up: Phase 6 (DIST-03/04) per D-05, revised 2026-11-23 on the user's instruction \"I want to do the final release only, no intermediate releases\". Release signing was verified with a throwaway key in job 001."
 
 ## Summary
 
@@ -78,6 +78,14 @@ issues: 0
 pending: 0
 skipped: 1
 
+## Deferred Follow-Ups
+
+```yaml
+- test: 14
+  idea: "Signed release AAB with the real upload key, release install on the phone and Play closed-testing upload — Phase 6 (DIST-03/04), D-05: one release only, at the end"
+  deferred_at: 2026-11-23
+```
+
 ## Gaps
 
-[none yet]
+[none]

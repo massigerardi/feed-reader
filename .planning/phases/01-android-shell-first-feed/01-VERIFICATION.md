@@ -1,7 +1,7 @@
 ---
 phase: 01-android-shell-first-feed
 verified: 2026-11-24T07:15:18Z
-status: human_needed
+status: passed
 score: 12/12 must-haves verified
 covered_files: ["AGENTS.md","android/app/build.gradle","android/app/src/main/AndroidManifest.xml","android/app/src/main/java/app/ambulando/feedreader/DynamicColorPlugin.java","android/app/src/main/java/app/ambulando/feedreader/MainActivity.java","android/app/src/main/res/values/styles.xml","android/app/src/main/res/xml/backup_rules.xml","android/app/src/main/res/xml/data_extraction_rules.xml","android/app/src/main/res/xml/file_paths.xml","android/app/src/main/res/xml/network_security_config.xml","android/variables.gradle","biome.json","capacitor.config.ts","drizzle.config.ts","index.html","package.json","scripts/check-16kb.mjs","scripts/check-core.mjs","src/core/feed/date.ts","src/core/feed/decode.ts","src/core/feed/favicon.ts","src/core/feed/identity.ts","src/core/feed/parse.ts","src/core/feed/url.ts","src/core/index.ts","src/core/model/feed.ts","src/core/polyfill-atob.ts","src/data/database.ts","src/data/migrate.ts","src/data/migrations/0000_safe_princess_powerful.sql","src/data/migrations/0001_neat_nightcrawler.sql","src/data/migrations/0002_reading_list_sort_key.sql","src/data/migrations/meta/0000_snapshot.json","src/data/migrations/meta/0001_snapshot.json","src/data/migrations/meta/0002_snapshot.json","src/data/migrations/meta/_journal.json","src/data/repos/articles.ts","src/data/repos/feeds.ts","src/data/schema.ts","src/main.tsx","src/platform/backButton.ts","src/platform/db.ts","src/platform/dbWeb.ts","src/platform/dynamicColor.ts","src/platform/http.ts","src/platform/httpPort.ts","src/platform/httpWeb.ts","src/platform/preferences.ts","src/platform/splash.ts","src/services/articles/index.ts","src/services/database.ts","src/services/feeds/addFeed.ts","src/services/feeds/fetchFeed.ts","src/services/feeds/index.ts","src/services/feeds/refreshFeed.ts","src/ui/AppShell.tsx","src/ui/MainTabs.tsx","src/ui/addFeedMessages.ts","src/ui/components/AddFeedSheet.css","src/ui/components/AddFeedSheet.tsx","src/ui/components/NoFeeds.tsx","src/ui/components/ReadingList.css","src/ui/components/ReadingList.tsx","src/ui/components/ReadingOrderMenu.tsx","src/ui/feedsQuery.ts","src/ui/pages/Feeds.css","src/ui/pages/Feeds.tsx","src/ui/pages/Home.tsx","src/ui/readingListQuery.ts","src/ui/relativeTime.ts","src/ui/strings/en.ts","src/ui/strings/index.ts","src/ui/tabBar.ts","src/ui/theme/colorVariants.ts","src/ui/theme/dynamicColor.ts","src/ui/theme/theme.css","tests/build/csp.test.ts","vite.config.ts","vite.core.config.ts"]
 covered_digest: "v4:sha256:1eddd607defd4dd6d8acf2dd778063e66241100b64e8377d501351586742bed3"
@@ -30,13 +30,15 @@ human_verification:
   - test: "Device boot under the production CSP. On the Android phone: npm run build && npx cap sync android && (cd android && ./gradlew installDebug) with JDK 21. Launch the app, check that the splash hides and the List tab appears, that the Material You accent still follows the wallpaper (the dynamic-colour <style> under style-src 'unsafe-inline'), that the Feeds tab shows existing feeds with their data: favicons, and that adding a real feed by URL still fills the List tab. In chrome://inspect, the WebView console must show no 'Content Security Policy' or 'Refused to' messages, and document.querySelector('meta[http-equiv=Content-Security-Policy]').content must return the six-directive policy."
     expected: "The app boots and behaves exactly as in the 01-UAT.md device run (tests 1-13), with no CSP violations in the WebView console."
     why_human: "The CSP is enforced by the Android System WebView at runtime. The build-output test proves the policy is present and exact, but only a device run shows that nothing the shipped app loads is blocked. The phone was not connected during job 008, and the job was merged before this check. Note: the local android/app/src/main/assets/public/index.html is gitignored and still the pre-CSP copy from 2026-11-23 22:03, so the cap sync step is required."
+    result: passed
+    result_note: "Done 2026-11-24 on OnePlus CPH2709 / Android 16 (development c50c789, debug build after npm run build + cap sync + installDebug). Splash hid and the List tab rendered the reading list. CDP Runtime.evaluate in the WebView: the CSP meta content is the six-directive policy; --ion-color-primary = #adc6ff (wallpaper accent, DynamicColor available). Feeds tab: 4/4 visible favicons are data:image URIs and loaded. Full CDP Log/Runtime capture over a cache-less reload: no 'Content Security Policy' or 'Refused to' entries. Two unrelated entries: Capacitor's debug log of Keyboard.getResizeMode rejecting (iOS-only method) and one 404 network fetch (the WebView's automatic /favicon.ico; dist has none). Adding a feed was not repeated: it goes through native CapacitorHttp, which the page CSP does not govern, and connect-src is unrestricted."
 ---
 
 # Phase 1: Android Shell & First Feed Verification Report
 
 **Phase Goal:** A user installs a signed build on a real Android phone, adds an RSS/Atom feed by URL and scrolls its articles newest first. Underneath sit the foundations every later phase builds on: the Capacitor 8 + Ionic React shell, a DOM-free `core` package with injected fetch, a single-writer SQLite schema and CapacitorHttp ingestion.
 **Verified:** 2026-11-24T07:15:18Z
-**Status:** human_needed
+**Status:** passed (device check done 2026-11-24)
 **Re-verification:** Yes, after gap closure by factory job `008-strict-csp-lint` (merged as `c50c789`). Previous run: 2026-11-23T21:05:59Z at `cd5372b`, `gaps_found`, 10/12.
 
 **How this phase was built:** The phase was built by the repo's software factory, one job per requirement (`factory/jobs/001`–`007`, plus `008` for gap closure), not by plan-phase/execute-phase, so it has no PLAN.md or SUMMARY.md files. Must-haves are the 5 ROADMAP success criteria plus the foundation Notes, split into 7 checkable items, as in the previous report. Factory build.md, review and decision files were treated as claims. The two gaps were re-verified in full against the code and by running commands in this session on `development` at `c50c789`. Previously passed items got a regression check.
@@ -193,6 +195,10 @@ The previous warning about full-repo lint failing is resolved.
 
 **Why human:** The Android System WebView enforces the policy at runtime. The build-output test and the static analysis above (document-start bridge injection, no inline scripts, no eval, no remote resources) give strong evidence, but only a device run proves nothing the shipped app loads is blocked. The phone was not connected during job 008, and the job was merged before this check was done. Run the `cap sync` step, because the local Android asset copy is still the pre-CSP one.
 
+### Human Verification Result (2026-11-24)
+
+**Passed.** Done 2026-11-24 on OnePlus CPH2709 / Android 16 (development c50c789, debug build after npm run build + cap sync + installDebug). Splash hid and the List tab rendered the reading list. CDP Runtime.evaluate in the WebView: the CSP meta content is the six-directive policy; --ion-color-primary = #adc6ff (wallpaper accent, DynamicColor available). Feeds tab: 4/4 visible favicons are data:image URIs and loaded. Full CDP Log/Runtime capture over a cache-less reload: no 'Content Security Policy' or 'Refused to' entries. Two unrelated entries: Capacitor's debug log of Keyboard.getResizeMode rejecting (iOS-only method) and one 404 network fetch (the WebView's automatic /favicon.ico; dist has none). Adding a feed was not repeated: it goes through native CapacitorHttp, which the page CSP does not govern, and connect-src is unrestricted.
+
 ### Gaps Summary
 
 Both gaps from the previous run are closed in the code, and no new gaps were found.
@@ -200,7 +206,7 @@ Both gaps from the previous run are closed in the code, and no new gaps were fou
 1. **Strict CSP:** a build-only Vite plugin writes the exact T-1-03 policy into `dist/index.html` in the right position. A Vitest test runs a real production build, checks the policy directive by directive, and fails if the plugin or a directive changes. The dev server stays without a CSP, by design.
 2. **check:core gate:** `npm run check:core` is in AGENTS.md's "done" sentence, which every factory agent reads, and it passes. There is still no CI service, by design. The done gate is this project's enforcement point, which the previous report accepted as a valid remedy.
 
-All 12 must-haves are verified. The status is `human_needed` rather than `passed` for one reason: the device boot check under the new CSP has not been done. If it shows a CSP violation, the fix goes into the policy and `tests/build/csp.test.ts` together, as AGENTS.md requires, and must never loosen `script-src`.
+All 12 must-haves are verified, and the device boot check under the new CSP passed on 2026-11-24 (see Human Verification Result). If it shows a CSP violation, the fix goes into the policy and `tests/build/csp.test.ts` together, as AGENTS.md requires, and must never loosen `script-src`.
 
 ---
 
