@@ -1,5 +1,5 @@
-// Article queries for the lists. Pages are keyset-paged through idx_articles_sort_key, never
-// loaded whole.
+// Article queries for the lists. Pages are keyset-paged through idx_articles_sort_key (or, for the
+// Saved view, its partial twin idx_articles_starred_sort_key), never loaded whole.
 import {
   and,
   asc,
@@ -31,8 +31,8 @@ import { serialized } from '../writeQueue';
 
 export type ReadingOrder = 'newest' | 'oldest';
 
-// The list an action applies to: the whole reading list, or one feed's articles.
-export type ArticleView = { kind: 'all' } | { kind: 'feed'; feedId: number };
+// The list an action applies to: the whole reading list, one feed's articles, or the saved ones.
+export type ArticleView = { kind: 'all' } | { kind: 'feed'; feedId: number } | { kind: 'saved' };
 
 // The last row of a page; the next page starts after it.
 export type ReadingCursor = { sortKey: number; id: number };
@@ -45,6 +45,7 @@ export type ReadingListRow = {
   // COALESCE(published_at, fetched_at): undated articles sort by when they were fetched.
   sortKey: number;
   isRead: boolean;
+  isStarred: boolean;
 };
 
 // One article with what the reader shows around it. summary and contentHtml are untrusted raw
@@ -63,6 +64,7 @@ export type ReaderArticle = {
   feedFavicon: string | null;
   // Feed content (content:encoded / Atom content), null when the feed carried none.
   contentHtml: string | null;
+  isStarred: boolean;
 };
 
 export type ReadingListPage = {
@@ -102,9 +104,17 @@ function notFiltered(db: AppDatabase) {
   );
 }
 
-// The condition for an article to belong to the view. All adds none (undefined).
+// The condition for an article to belong to the view. All adds none (undefined). Saved writes its
+// 1 as a literal, not a bound parameter, so SQLite can use the partial idx_articles_starred_sort_key.
 function viewPredicate(view: ArticleView) {
-  return view.kind === 'feed' ? eq(articles.feedId, view.feedId) : undefined;
+  switch (view.kind) {
+    case 'all':
+      return undefined;
+    case 'feed':
+      return eq(articles.feedId, view.feedId);
+    case 'saved':
+      return sql`${articles.isStarred} = 1`;
+  }
 }
 
 // Ids per UPDATE, so the bound parameters stay under SQLite's historical limit of 999.
@@ -121,16 +131,19 @@ function idChunks(ids: number[]): number[][] {
 export function createArticleRepo(db: AppDatabase) {
   const visible = notFiltered(db);
   return {
-    // One page of non-filtered articles, starting after the cursor. With unreadOnly, only unread
-    // articles and those read at or after `since` (ms epoch, when the list was loaded), so an
-    // article read while the list is shown keeps its row (D-13).
+    // One page of the view's non-filtered articles, starting after the cursor. With unreadOnly,
+    // only unread articles and those read at or after `since` (ms epoch, when the list was loaded),
+    // so an article read while the list is shown keeps its row (D-13). Saved is the user's bookmark
+    // collection: it lists filtered and read articles too, and ignores unreadOnly and since.
     async listVisible({
+      view,
       order,
       cursor,
       limit,
       unreadOnly,
       since,
     }: {
+      view: ArticleView;
       order: ReadingOrder;
       cursor: ReadingCursor | null;
       limit: number;
@@ -155,6 +168,10 @@ export function createArticleRepo(db: AppDatabase) {
       const unread = unreadOnly
         ? or(eq(articles.isRead, false), gte(articles.readAt, since))
         : undefined;
+      const where =
+        view.kind === 'saved'
+          ? and(viewPredicate(view), after)
+          : and(visible, viewPredicate(view), after, unread);
       const rows = await db
         .select({
           id: articles.id,
@@ -166,10 +183,13 @@ export function createArticleRepo(db: AppDatabase) {
           sortKey: sortKey.as('sort_key'),
           // mapWith keeps the column's boolean mode, which the alias would otherwise lose.
           isRead: sql<boolean>`${articles.isRead}`.mapWith(articles.isRead).as('is_read'),
+          isStarred: sql<boolean>`${articles.isStarred}`
+            .mapWith(articles.isStarred)
+            .as('is_starred'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
-        .where(and(visible, after, unread))
+        .where(where)
         .orderBy(direction(sortKey), direction(articles.id))
         .limit(limit);
       const last = rows.at(-1);
@@ -199,6 +219,9 @@ export function createArticleRepo(db: AppDatabase) {
           feedUrl: sql<string>`${feeds.url}`.as('feed_url'),
           feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
           contentHtml: sql<string | null>`${articleContent.html}`.as('content_html'),
+          isStarred: sql<boolean>`${articles.isStarred}`
+            .mapWith(articles.isStarred)
+            .as('is_starred'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
@@ -215,6 +238,15 @@ export function createArticleRepo(db: AppDatabase) {
         .update(articles)
         .set({ isRead: read, readAt: read ? now : null })
         .where(and(eq(articles.id, id), ne(articles.isRead, read)));
+    },
+
+    // Saves or unsaves one article. starred_at is set only when it becomes saved, so saving again
+    // keeps the first time; a row already in the wanted state is left alone. Read state is untouched.
+    async setStarred(id: number, starred: boolean, now: number): Promise<void> {
+      await db
+        .update(articles)
+        .set({ isStarred: starred, starredAt: starred ? now : null })
+        .where(and(eq(articles.id, id), ne(articles.isStarred, starred)));
     },
 
     // How many articles the view shows that are still unread.

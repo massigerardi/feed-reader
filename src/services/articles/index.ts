@@ -35,14 +35,20 @@ function articleRepo(): Promise<ArticleRepo> {
   return repo;
 }
 
-// One page of the non-filtered reading list, starting after the cursor (null for the first page).
-// With unreadOnly, read articles are left out unless they were read at or after `since`, the time
-// the list was loaded.
+// One page of the view's non-filtered articles, starting after the cursor (null for the first
+// page). With unreadOnly, read articles are left out unless they were read at or after `since`, the
+// time the list was loaded. The saved view lists every saved article and ignores both.
 export async function listReadingList(
-  { order, unreadOnly, since }: { order: ReadingOrder; unreadOnly: boolean; since: number },
+  {
+    view,
+    order,
+    unreadOnly,
+    since,
+  }: { view: ArticleView; order: ReadingOrder; unreadOnly: boolean; since: number },
   cursor: ReadingCursor | null,
 ): Promise<ReadingListPage> {
   return (await articleRepo()).listVisible({
+    view,
     order,
     cursor,
     limit: READING_LIST_PAGE_SIZE,
@@ -63,6 +69,10 @@ export async function openArticle(id: number): Promise<void> {
 
 export async function markArticleUnread(id: number): Promise<void> {
   await (await articleRepo()).setRead(id, false, Date.now());
+}
+
+export async function setArticleSaved(id: number, saved: boolean): Promise<void> {
+  await (await articleRepo()).setStarred(id, saved, Date.now());
 }
 
 // How many unread articles the view shows.
