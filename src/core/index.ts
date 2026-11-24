@@ -1,5 +1,12 @@
 // Pure-TS entry point. Must bundle and run without DOM globals (npm run check:core).
 export { decodeFeedBody } from './feed/decode';
+export {
+  COMMON_FEED_PATHS,
+  dedupeCandidates,
+  type FeedCandidate,
+  type FeedLinkType,
+  feedTypeFromMime,
+} from './feed/discovery';
 export { type FaviconType, sniffFaviconType } from './feed/favicon';
 export { articleIdentityKey } from './feed/identity';
 export {
