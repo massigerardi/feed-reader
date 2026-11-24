@@ -11,6 +11,7 @@ export const en = {
   },
   tabs: {
     list: 'List',
+    saved: 'Saved',
     feeds: 'Feeds',
   },
   feeds: {
@@ -31,6 +32,7 @@ export const en = {
     undoMarkAllReadFailed: "Couldn't mark the articles as unread.",
     row: {
       read: 'Read',
+      saved: 'Saved',
     },
   },
   emptyStates: {
@@ -47,6 +49,10 @@ export const en = {
     noArticles: {
       heading: 'No articles yet',
       body: 'Pull down to check your feeds for new articles.',
+    },
+    saved: {
+      heading: 'Nothing saved yet',
+      body: 'Swipe right on an article, or tap Save while reading, to keep it here.',
     },
   },
   addFeed: {
@@ -103,6 +109,8 @@ export const en = {
     shareTitle: 'Share article',
     markUnread: 'Mark as unread',
     markedUnread: 'Marked as unread',
+    save: 'Save',
+    unsave: 'Remove from saved',
   },
   linkSheet: {
     share: 'Share link',

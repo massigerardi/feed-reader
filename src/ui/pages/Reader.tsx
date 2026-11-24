@@ -13,13 +13,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { logoRss, mailUnreadOutline } from 'ionicons/icons';
 import { useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { markArticleUnread, openArticle, type ReaderArticle } from '../../services/articles';
+import {
+  markArticleUnread,
+  openArticle,
+  type ReaderArticle,
+  setArticleSaved,
+} from '../../services/articles';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
-import { useReaderArticle } from '../articleQuery';
+import { ARTICLE_QUERY_KEY, useReaderArticle } from '../articleQuery';
 import { ArticleBody } from '../reader/ArticleBody';
+import { ReaderFooter } from '../reader/ReaderFooter';
 import { patchArticleInLists } from '../readingListCache';
 import { format, strings } from '../strings';
-import { TAB_PATHS } from '../tabBar';
+import { type ReaderTab, TAB_PATHS } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import './Reader.css';
 
@@ -90,8 +96,10 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
 }
 
 // The reader: one article's source, title, byline and sanitized body. Full screen, no tab bar.
-// Opening it marks the article read; the header's Mark as unread undoes that.
-export function Reader() {
+// Opening it marks the article read; the header's Mark as unread undoes that. The footer's Save
+// toggles the saved state. `tab` is the tab its route is pushed in, which Back returns to when the
+// reader was opened directly.
+export function Reader({ tab }: { tab: ReaderTab }) {
   const { articleId } = useParams();
   const id = Number(articleId);
   const { data: article, isError } = useReaderArticle(id);
@@ -108,14 +116,31 @@ export function Reader() {
     patchArticleInLists(queryClient, id, { isRead: false });
     await toast({ message: strings.reader.markedUnread });
   };
+
+  // Shows the new state at once in the reader and every cached list, then writes it. A failed write
+  // puts both back, silently.
+  const setSaved = async (saved: boolean) => {
+    const patch = (isStarred: boolean) => {
+      queryClient.setQueryData<ReaderArticle | null>([...ARTICLE_QUERY_KEY, id], (current) =>
+        current ? { ...current, isStarred } : current,
+      );
+      patchArticleInLists(queryClient, id, { isStarred });
+    };
+    patch(saved);
+    try {
+      await setArticleSaved(id, saved);
+    } catch {
+      patch(!saved);
+    }
+  };
   const loaded = article !== undefined && article !== null && !isError;
 
   return (
-    <IonPage>
+    <IonPage className="reader-page">
       <IonHeader>
         <IonToolbar>
           <IonButtons slot="start">
-            <IonBackButton text={strings.common.back} defaultHref={TAB_PATHS.list} />
+            <IonBackButton text={strings.common.back} defaultHref={TAB_PATHS[tab]} />
           </IonButtons>
           {loaded && (
             <IonButtons slot="end">
@@ -135,6 +160,12 @@ export function Reader() {
         )}
         {article !== undefined && article !== null && <ReaderArticleView article={article} />}
       </IonContent>
+      {loaded && (
+        <ReaderFooter
+          saved={article.isStarred}
+          onToggleSaved={() => void setSaved(!article.isStarred)}
+        />
+      )}
     </IonPage>
   );
 }

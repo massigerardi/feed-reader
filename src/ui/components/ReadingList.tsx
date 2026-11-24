@@ -1,13 +1,14 @@
-import { useIonRouter } from '@ionic/react';
+import { IonIcon, useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { bookmark } from 'ionicons/icons';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import type { ReadingOrder } from '../../services/articles';
+import type { ArticleView, ReadingOrder } from '../../services/articles';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
 import { formatRelativeTime } from '../relativeTime';
 import { strings } from '../strings';
-import { readerPath } from '../tabBar';
+import { type ReaderTab, readerPath } from '../tabBar';
 import './ReadingList.css';
 
 // Keep in sync with .reading-row's height in ReadingList.css: about 7 rows on a 412×915 screen.
@@ -16,6 +17,9 @@ const ROW_HEIGHT = 112;
 const PREFETCH_ROWS = 20;
 
 type Props = {
+  view: ArticleView;
+  // The tab the list is on, which the reader opens inside.
+  tab: ReaderTab;
   order: ReadingOrder;
   // Only unread articles and those read since `since`, when the list was loaded.
   unreadOnly: boolean;
@@ -30,11 +34,13 @@ type Props = {
   emptyState: (rowCount: number) => ReactElement | null;
 };
 
-// The non-filtered articles, paged from SQLite as the user scrolls. Only the rows near the
+// The view's articles, paged from SQLite as the user scrolls. Only the rows near the
 // viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
 // place, without refetching the list, also with Unread only on. Rows inserted above a scrolled list keep the rows on screen
 // where they are (UI-SPEC I-7).
 export function ReadingList({
+  view,
+  tab,
   order,
   unreadOnly,
   since,
@@ -45,7 +51,7 @@ export function ReadingList({
   const router = useIonRouter();
   const queryClient = useQueryClient();
   const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } =
-    useReadingList(order, unreadOnly, since);
+    useReadingList(view, order, unreadOnly, since);
   const rows = useMemo(() => data?.pages.flatMap((page) => page.rows) ?? [], [data]);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -113,7 +119,7 @@ export function ReadingList({
               onClick={() => {
                 patchArticleInLists(queryClient, row.id, { isRead: true });
                 onOpenArticle();
-                router.push(readerPath(row.id));
+                router.push(readerPath(tab, row.id));
               }}
             >
               {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
@@ -128,7 +134,13 @@ export function ReadingList({
                     {formatRelativeTime(row.publishedAt, now)}
                   </time>
                 )}
+                {row.isStarred && (
+                  <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
+                )}
               </span>
+              {row.isStarred && (
+                <span className="reading-row-hidden">{strings.readingList.row.saved}</span>
+              )}
               {row.isRead && (
                 <span className="reading-row-hidden">{strings.readingList.row.read}</span>
               )}

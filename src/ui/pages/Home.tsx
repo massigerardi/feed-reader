@@ -217,6 +217,8 @@ export function Home() {
         {feeds?.length === 0 && unreadOnly !== undefined && emptyState(0, 0, unreadOnly)}
         {hasFeeds && order !== undefined && unreadOnly !== undefined && (
           <ReadingList
+            view={VIEW}
+            tab="list"
             order={order}
             unreadOnly={unreadOnly}
             since={since}
