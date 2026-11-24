@@ -60,24 +60,25 @@ Android SDK (platform 36, build-tools 36), found through `ANDROID_HOME` or
 
 Run everything from the repo root.
 
-| What | Command |
-|---|---|
-| Set up a fresh checkout | `npm ci` |
-| Dev server (browser) | `npm run dev -- --port <port> --strictPort` |
-| Unit tests | `npm test` |
-| Type-check | `npm run typecheck` |
-| Lint changed files | `npm run lint -- <files>` (Biome, never `--write`) |
-| Web build | `npm run build` |
-| Core bundle check | `npm run check:core` (bundles `src/core` for the Background Runner) |
-| E2E (web layer) | `E2E_PORT=<port> npm run e2e` (port optional, default 5173) |
-| Android debug build | `npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)` |
-| Android release bundle | `npm run build && npx cap sync android && (cd android && ./gradlew bundleRelease) && npm run check:16kb` |
-| 16 KB check | `npm run check:16kb -- <aab-or-apk>` |
-| New migration | `npm run db:generate` (after changing `src/data/schema.ts`) |
+| What                    | Command                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| Set up a fresh checkout | `npm ci`                                                                                                 |
+| Dev server (browser)    | `npm run dev -- --port <port> --strictPort`                                                              |
+| Unit tests              | `npm test`                                                                                               |
+| Type-check              | `npm run typecheck`                                                                                      |
+| Lint changed files      | `npm run lint -- <files>` (Biome, never `--write`)                                                       |
+| Web build               | `npm run build`                                                                                          |
+| Core bundle check       | `npm run check:core` (bundles `src/core` for the Background Runner)                                      |
+| E2E (web layer)         | `E2E_PORT=<port> npm run e2e` (port optional, default 5173)                                              |
+| Android debug build     | `npm run build && npx cap sync android && (cd android && ./gradlew assembleDebug)`                       |
+| Android release bundle  | `npm run build && npx cap sync android && (cd android && ./gradlew bundleRelease) && npm run check:16kb` |
+| 16 KB check             | `npm run check:16kb -- <aab-or-apk>`                                                                     |
+| New migration           | `npm run db:generate` (after changing `src/data/schema.ts`)                                              |
 
-A change is done when `npm test`, `npm run typecheck`, `npm run build` and the
-lint of the changed files pass. Run the Android debug build too when the change
-touches `android/`, `capacitor.config.ts` or native plugins.
+A change is done when `npm test`, `npm run typecheck`, `npm run build`,
+`npm run check:core` and the lint of the changed files pass. Run the Android
+debug build too when the change touches `android/`, `capacitor.config.ts` or
+native plugins.
 
 Release signing: the release build is signed with the Play App Signing upload
 key. Set `FEED_READER_UPLOAD_STORE_FILE`, `FEED_READER_UPLOAD_STORE_PASSWORD`,
@@ -145,6 +146,12 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
 - Feed and page HTML is untrusted: sanitize it with DOMPurify before rendering.
   Titles and list text are rendered as text, never through `innerHTML`.
+- The production `index.html` carries a strict Content-Security-Policy meta tag,
+  injected at build time by the `content-security-policy` plugin in
+  `vite.config.ts`; the dev server has none. Any change to the policy (for example
+  remote images or `'wasm-unsafe-eval'` in later phases) is deliberate, updates
+  `tests/build/csp.test.ts` and is checked on a device. Never make feed or page
+  content work by loosening `script-src`.
 - API keys live only in secure storage (Keystore). They are never logged,
   exported, or included in Android backups.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
