@@ -40,3 +40,12 @@ export async function listReadingList(
 export async function getReaderArticle(id: number): Promise<ReaderArticle | undefined> {
   return (await articleRepo()).getArticle(id);
 }
+
+// Marks the article read as the reader opens it.
+export async function openArticle(id: number): Promise<void> {
+  await (await articleRepo()).setRead(id, true, Date.now());
+}
+
+export async function markArticleUnread(id: number): Promise<void> {
+  await (await articleRepo()).setRead(id, false, Date.now());
+}

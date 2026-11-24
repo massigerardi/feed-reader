@@ -32,6 +32,20 @@ describe('migration runner', () => {
     ]);
   });
 
+  it('adds the read-state columns to articles', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, "notnull", dflt_value FROM pragma_table_info(\'articles\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'is_read', notnull: 1, dflt_value: 'false' },
+        { name: 'read_at', notnull: 0, dflt_value: null },
+      ]),
+    );
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

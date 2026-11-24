@@ -11,6 +11,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   notExists,
   or,
   sql,
@@ -37,6 +38,7 @@ export type ReadingListRow = {
   feedTitle: string;
   // COALESCE(published_at, fetched_at): undated articles sort by when they were fetched.
   sortKey: number;
+  isRead: boolean;
 };
 
 // One article with what the reader shows around it. summary and contentHtml are untrusted raw
@@ -131,6 +133,8 @@ export function createArticleRepo(db: AppDatabase) {
           // columns would collapse into one.
           feedTitle: sql<string>`${feeds.title}`.as('feed_title'),
           sortKey: sortKey.as('sort_key'),
+          // mapWith keeps the column's boolean mode, which the alias would otherwise lose.
+          isRead: sql<boolean>`${articles.isRead}`.mapWith(articles.isRead).as('is_read'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
@@ -171,6 +175,15 @@ export function createArticleRepo(db: AppDatabase) {
         .where(eq(articles.id, id))
         .limit(1);
       return row;
+    },
+
+    // Marks one article read or unread. read_at is set only when it becomes read, so re-reading
+    // keeps the first time; a row already in the wanted state is left alone.
+    async setRead(id: number, read: boolean, now: number): Promise<void> {
+      await db
+        .update(articles)
+        .set({ isRead: read, readAt: read ? now : null })
+        .where(and(eq(articles.id, id), ne(articles.isRead, read)));
     },
   };
 }
