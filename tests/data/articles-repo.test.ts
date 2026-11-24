@@ -114,6 +114,7 @@ describe('article repository', () => {
       publishedAt: 300,
       feedTitle: 'Example',
       sortKey: 300,
+      isRead: false,
     });
   });
 
@@ -237,6 +238,66 @@ describe('article repository', () => {
         'A8',
         'A9',
       ]);
+    });
+  });
+
+  describe('setRead', () => {
+    function readState(sqlite: TestDatabase['sqlite'], title: string) {
+      return sqlite.prepare('SELECT is_read, read_at FROM articles WHERE title = ?').get(title) as {
+        is_read: number;
+        read_at: number | null;
+      };
+    }
+
+    it('lists isRead as a boolean, false for new articles and true once read', async () => {
+      const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2)]);
+      const before = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10 })).rows;
+      expect(before.map((row) => row.isRead)).toEqual([false, false]);
+      await repo.setRead(idOf(sqlite, 'A'), true, 5000);
+      const after = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10 })).rows;
+      expect(after.map((row) => row.isRead)).toEqual([true, false]);
+    });
+
+    it('sets read_at when read and keeps it on a second read', async () => {
+      const { repo, sqlite } = await withFeed([article('A', 1)]);
+      await repo.setRead(idOf(sqlite, 'A'), true, 5000);
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 1, read_at: 5000 });
+      await repo.setRead(idOf(sqlite, 'A'), true, 9000);
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 1, read_at: 5000 });
+    });
+
+    it('clears is_read and read_at when unread, and leaves an unread article alone', async () => {
+      const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2)]);
+      await repo.setRead(idOf(sqlite, 'A'), true, 5000);
+      await repo.setRead(idOf(sqlite, 'A'), false, 6000);
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 0, read_at: null });
+
+      const changes = () =>
+        (sqlite.prepare('SELECT total_changes() AS n').get() as { n: number }).n;
+      const total = changes();
+      await repo.setRead(idOf(sqlite, 'B'), false, 7000);
+      expect(changes()).toBe(total);
+      expect(readState(sqlite, 'B')).toEqual({ is_read: 0, read_at: null });
+    });
+
+    it('touches only the given article', async () => {
+      const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2), article('C', 3)]);
+      await repo.setRead(idOf(sqlite, 'B'), true, 5000);
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 0, read_at: null });
+      expect(readState(sqlite, 'B')).toEqual({ is_read: 1, read_at: 5000 });
+      expect(readState(sqlite, 'C')).toEqual({ is_read: 0, read_at: null });
+    });
+
+    it('keeps a read article read when the feed is fetched again', async () => {
+      const { db, repo, sqlite, feed } = await withFeed([article('A', 1)]);
+      await repo.setRead(idOf(sqlite, 'A'), true, 5000);
+      await createFeedRepo(db).insertNewArticles(
+        feed.id,
+        [article('A', 1), article('New', 2)],
+        6000,
+      );
+      expect(readState(sqlite, 'A')).toEqual({ is_read: 1, read_at: 5000 });
+      expect(readState(sqlite, 'New')).toEqual({ is_read: 0, read_at: null });
     });
   });
 

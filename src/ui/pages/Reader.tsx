@@ -1,5 +1,6 @@
 import {
   IonBackButton,
+  IonButton,
   IonButtons,
   IonContent,
   IonHeader,
@@ -8,15 +9,18 @@ import {
   IonSkeletonText,
   IonToolbar,
 } from '@ionic/react';
-import { logoRss } from 'ionicons/icons';
-import { useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { logoRss, mailUnreadOutline } from 'ionicons/icons';
+import { useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import type { ReaderArticle } from '../../services/articles';
+import { markArticleUnread, openArticle, type ReaderArticle } from '../../services/articles';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
 import { useReaderArticle } from '../articleQuery';
 import { ArticleBody } from '../reader/ArticleBody';
+import { patchArticleInLists } from '../readingListCache';
 import { format, strings } from '../strings';
 import { TAB_PATHS } from '../tabBar';
+import { useAppToast } from '../useAppToast';
 import './Reader.css';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -86,10 +90,25 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
 }
 
 // The reader: one article's source, title, byline and sanitized body. Full screen, no tab bar.
+// Opening it marks the article read; the header's Mark as unread undoes that.
 export function Reader() {
   const { articleId } = useParams();
   const id = Number(articleId);
   const { data: article, isError } = useReaderArticle(id);
+  const queryClient = useQueryClient();
+  const toast = useAppToast();
+
+  // Keyed on the id alone, so a Mark as unread during this visit is not undone.
+  useEffect(() => {
+    void openArticle(id).then(() => patchArticleInLists(queryClient, id, { isRead: true }));
+  }, [id, queryClient]);
+
+  const markUnread = async () => {
+    await markArticleUnread(id);
+    patchArticleInLists(queryClient, id, { isRead: false });
+    await toast({ message: strings.reader.markedUnread });
+  };
+  const loaded = article !== undefined && article !== null && !isError;
 
   return (
     <IonPage>
@@ -98,6 +117,13 @@ export function Reader() {
           <IonButtons slot="start">
             <IonBackButton text={strings.common.back} defaultHref={TAB_PATHS.list} />
           </IonButtons>
+          {loaded && (
+            <IonButtons slot="end">
+              <IonButton aria-label={strings.reader.markUnread} onClick={() => void markUnread()}>
+                <IonIcon slot="icon-only" icon={mailUnreadOutline} aria-hidden="true" />
+              </IonButton>
+            </IonButtons>
+          )}
         </IonToolbar>
       </IonHeader>
       <IonContent>

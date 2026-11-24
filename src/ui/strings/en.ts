@@ -21,6 +21,9 @@ export const en = {
     moreOptions: 'More options',
     newestFirst: 'Newest first',
     oldestFirst: 'Oldest first',
+    row: {
+      read: 'Read',
+    },
   },
   addFeed: {
     title: 'Add a feed',
@@ -62,6 +65,8 @@ export const en = {
     notAvailable: 'This article is no longer available.',
     embeddedMedia: 'Embedded media',
     shareTitle: 'Share article',
+    markUnread: 'Mark as unread',
+    markedUnread: 'Marked as unread',
   },
   linkSheet: {
     share: 'Share link',

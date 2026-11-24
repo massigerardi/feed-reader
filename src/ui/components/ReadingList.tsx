@@ -1,9 +1,12 @@
 import { useIonRouter } from '@ionic/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo } from 'react';
 import type { ReadingOrder } from '../../services/articles';
+import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
 import { formatRelativeTime } from '../relativeTime';
+import { strings } from '../strings';
 import { readerPath } from '../tabBar';
 import './ReadingList.css';
 
@@ -19,9 +22,11 @@ type Props = {
 };
 
 // The non-filtered articles, paged from SQLite as the user scrolls. Only the rows near the
-// viewport are in the DOM. A tap on a row opens the article in the reader.
+// viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
+// place, without refetching the list.
 export function ReadingList({ order, scrollElement }: Props) {
   const router = useIonRouter();
+  const queryClient = useQueryClient();
   const { data, hasNextPage, isFetchingNextPage, fetchNextPage } = useReadingList(order);
   const rows = useMemo(() => data?.pages.flatMap((page) => page.rows) ?? [], [data]);
   const virtualizer = useVirtualizer({
@@ -48,13 +53,16 @@ export function ReadingList({ order, scrollElement }: Props) {
         return (
           <li
             key={item.key}
-            className="reading-row"
+            className={row.isRead ? 'reading-row reading-row--read' : 'reading-row'}
             style={{ transform: `translateY(${item.start}px)` }}
           >
             <button
               type="button"
               className="reading-row-hit"
-              onClick={() => router.push(readerPath(row.id))}
+              onClick={() => {
+                patchArticleInLists(queryClient, row.id, { isRead: true });
+                router.push(readerPath(row.id));
+              }}
             >
               {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
               <span className="reading-row-title">{row.title}</span>
@@ -69,6 +77,9 @@ export function ReadingList({ order, scrollElement }: Props) {
                   </time>
                 )}
               </span>
+              {row.isRead && (
+                <span className="reading-row-hidden">{strings.readingList.row.read}</span>
+              )}
             </button>
           </li>
         );

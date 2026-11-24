@@ -42,6 +42,9 @@ export const articles = sqliteTable(
     summary: text('summary'),
     publishedAt: integer('published_at'),
     fetchedAt: integer('fetched_at').notNull(),
+    isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
+    // When the article was marked read (ms epoch), null while unread.
+    readAt: integer('read_at'),
   },
   (table) => [
     unique().on(table.feedId, table.identityKey),
