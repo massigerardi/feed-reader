@@ -220,7 +220,11 @@ user the job is approved but the main checkout is busy; they run
    git branch -d factory/<job-id>
    ```
    If removing the worktree fails, the job is still merged: tell the user what
-   `git worktree remove` printed.
+   `git worktree remove` printed, and leave the folder alone.
+   If it succeeds but `<worktree>` still exists (a dev server that was still
+   running can write its `.vite` cache back), delete the leftover folder with
+   `rm -rf <worktree>`. Only ever run this on the job's own `<worktree>` path,
+   and only after `git worktree remove` succeeded.
 
 Set `stage: "merged"`. Never push.
 
