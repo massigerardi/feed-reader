@@ -6,6 +6,7 @@ export const en = {
   },
   common: {
     back: 'Back',
+    view: 'View',
   },
   tabs: {
     list: 'List',
@@ -58,6 +59,18 @@ export const en = {
       tooLarge: 'This feed is too large to add (over 5 MB).',
       saveFailed: "Couldn't save the feed. Try again.",
     },
+  },
+  refresh: {
+    newArticles: {
+      one: '1 new article',
+      other: '{count} new articles',
+    },
+    feedsFailed: {
+      one: '1 feed failed to update',
+      other: '{count} feeds failed to update',
+    },
+    summary: '{newArticles} · {feedsFailed}',
+    offline: "You're offline. Connect to the internet to check for new articles.",
   },
   reader: {
     byline: 'By {author}',
