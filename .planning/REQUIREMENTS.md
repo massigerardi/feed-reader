@@ -72,7 +72,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 - [ ] **BG-01**: Feeds refresh periodically in the background, even when the app is closed
 - [ ] **BG-02**: User can set the refresh interval (15m / 30m / 1h default / 3h / 6h / manual only) and restrict refresh to Wi-Fi and/or charging
-- [ ] **BG-03**: When opened, the app refreshes automatically if data is older than 15 minutes
+- [x] **BG-03**: When opened, the app refreshes automatically if data is older than 15 minutes
 - [ ] **BG-04**: User can opt in to background AI analysis with their own API key so the list is ready on open, with a clear disclosure of what that implies
 - [ ] **BG-05**: Read unsaved articles older than 30 days and filtered articles older than 7 days are removed automatically; saved articles are never removed
 
@@ -205,7 +205,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FILT-12 | Phase 4 | Pending |
 | BG-01 | Phase 5 | Pending |
 | BG-02 | Phase 5 | Pending |
-| BG-03 | Phase 2 | Pending |
+| BG-03 | Phase 2 | Complete |
 | BG-04 | Phase 5 | Pending |
 | BG-05 | Phase 4 | Pending |
 | SET-01 | Phase 3 | Pending |
