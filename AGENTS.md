@@ -158,6 +158,21 @@ reader's Back goes to that tab when it was opened directly. The reader has a foo
 (`src/ui/reader/ReaderFooter.tsx`) with one Save / Remove from saved button (`aria-pressed`),
 which patches the article and every cached list in place, then writes, and reverts both
 silently when the write fails; there is no toast.
+Swipe actions exist (LIST-10): every `ReadingList` row (List and Saved tabs) is an
+`IonItemSliding` holding the row's native button inside an `IonItem` (no padding, page
+background), so the row keeps its 112px height and DOM hooks. A swipe left reveals the end side,
+`IonItemOption color="medium" expandable` "Read" / "Unread", which toggles read state through the
+article service's `setArticleRead` (the repository's `setRead`); a swipe right reveals the start
+side, `color="primary"` "Save" / "Unsave", which toggles saved state through `setArticleSaved`. A
+full swipe (`ionSwipe`) or a tap on the revealed 72px option commits once: it closes the row,
+plays `impactLight()` from `src/platform/haptics.ts` (the only importer of `@capacitor/haptics`),
+patches every cached list with `patchArticleInLists` and writes, patching back silently when the
+write fails; no toast, and the row stays in place (D-13). Edge dead-zone: a capture-phase
+`touchstart`/`mousedown` handler on the list sets `disabled` on the target `ion-item-sliding`
+when the gesture starts within `EDGE_ZONE_PX` (32px) of either window edge (`startsInEdgeZone`
+in `src/ui/gestures/edgeDeadZone.ts`), and clears it for any other start, synchronously, before
+Ionic's own pointer-down handler decides whether the swipe can start, so the system back gesture
+wins.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -214,9 +229,9 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 
 - `src/platform/` has web stand-ins for the native adapters: `jeep-sqlite` for
   the database and fixtures for HTTP now; the share adapter
-  (`src/platform/share.ts`) is a no-op in the browser. Plain storage for secrets
-  (dev only) and no-ops for haptics and the background runner come with those
-  features.
+  (`src/platform/share.ts`) and the haptics adapter (`src/platform/haptics.ts`)
+  are no-ops in the browser. Plain storage for secrets (dev only) and a no-op for
+  the background runner come with those features.
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
   URLs (through the dev server only, so fixtures never reach `dist/`), so flows
@@ -254,12 +269,12 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
-- Read-state writers (the reader, mark-all and its Undo; later swipes and paging)
+- Read-state writers (the reader, mark-all and its Undo, row swipes; later paging)
   go through the repository's `setRead` for one article, or its bulk writers
   `markAllRead` and `markUnreadMany` for many, and update the list with
   `patchArticleInLists` or `patchArticlesInLists`. They never invalidate or
   refetch the reading list to show a read change.
-- Saved-state writers (the reader's Save; later swipes) go through the repository's
+- Saved-state writers (the reader's Save, row swipes) go through the repository's
   `setStarred` (the service's `setArticleSaved`) and update the lists with
   `patchArticleInLists`, like read state. They never invalidate or refetch a list to
   show a saved change, so an unsaved row stays on Saved until that list loads again.
@@ -357,7 +372,7 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 ## What only a human can check
 
 Background refresh, secure storage, on-device AI (Gemini Nano), the share
-sheet, the system back gesture, splash screen and status bar, release signing
+sheet, haptics, the system back gesture, splash screen and status bar, release signing
 and Play Console uploads need a real device or account. When an acceptance
 criterion depends on one of them, the builder verifies what it can in the
 browser and in tests, and lists the device check under "Needs device check" in
