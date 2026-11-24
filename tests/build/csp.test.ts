@@ -12,6 +12,9 @@ const EXPECTED_POLICY: Record<string, string[]> = {
   'base-uri': ["'none'"],
   'img-src': ["'self'", 'data:'],
   'style-src': ["'self'", "'unsafe-inline'"],
+  'media-src': ["'none'"],
+  'form-action': ["'none'"],
+  'font-src': ["'self'"],
 };
 
 // Runs the real production build in memory, so it neither needs nor touches dist/.
