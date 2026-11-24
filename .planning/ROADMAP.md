@@ -76,19 +76,19 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 21 plans
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Reader tracer: list row opens the sanitized reader (DOMPurify into a ReaderNode tree, no innerHTML), gated dompurify/readability install (READ-01)
+- [x] 02-01-PLAN.md — Reader tracer: list row opens the sanitized reader (DOMPurify into a ReaderNode tree, no innerHTML), gated dompurify/readability install (READ-01) *(factory job 010)*
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Link Share/Copy sheet, tracking-pixel and embedded-media hardening on a hostile fixture, stricter CSP (READ-01)
+- [x] 02-02-PLAN.md — Link Share/Copy sheet, tracking-pixel and embedded-media hardening on a hostile fixture, stricter CSP (READ-01) *(factory job 010)*
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — Read state: migration 0003, opening marks read, dimmed rows, Mark as unread (LIST-03)
+- [x] 02-03-PLAN.md — Read state: migration 0003, opening marks read, dimmed rows, Mark as unread (LIST-03) *(factory job 011)*
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-04-PLAN.md — All-feeds refresh: pull-to-refresh, auto refresh on open/resume after 15 min, per-feed health recording, scroll anchoring (LIST-08, BG-03, FEED-06)
+- [ ] 02-04-PLAN.md — All-feeds refresh: pull-to-refresh, auto refresh on open/resume after 15 min, per-feed health recording, scroll anchoring (LIST-08, BG-03, FEED-06) *(refresh parts merged in factory jobs 012–013; per-feed health recording waits for FEED-06)*
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-05-PLAN.md — List triage menu: persistent Unread only, Mark all as read with Undo, shared EmptyState and ReadingListPage (LIST-04, LIST-05, LIST-11)
+- [x] 02-05-PLAN.md — List triage menu: persistent Unread only, Mark all as read with Undo, shared EmptyState and ReadingListPage (LIST-04, LIST-05, LIST-11) *(factory jobs 014–016)*
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 02-06-PLAN.md — Saved tab, swipe actions with edge dead-zone and haptics, full row layout (LIST-09, LIST-10, LIST-02)
@@ -100,7 +100,7 @@ Plans:
 - [ ] 02-08-PLAN.md — Feeds tab rows (unread counts, health hints) and per-feed article lists (FEED-05, FEED-06, LIST-07)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 02-09-PLAN.md — Feed autodiscovery from a website URL with picker (FEED-02)
+- [x] 02-09-PLAN.md — Feed autodiscovery from a website URL with picker (FEED-02) *(factory job 009)*
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 02-10-PLAN.md — Feed settings: rename, change URL, health details, remove while keeping saved articles; migration also adds the full-text columns (FEED-04)
@@ -140,6 +140,7 @@ Plans:
 **UI hint**: yes
 **Research**: Standard patterns. Skip research.
 **Notes**:
+  - Built by the software factory, one requirement per job, reusing these plans. A plan is ticked once every part of it is merged. Requirements done: FEED-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-11, READ-01, BG-03 (8/23).
   - LIST-02 reserves a slot for the category chip, which fills once Phase 3 assigns categories.
   - The "analyzes new articles" part of LIST-08 needs no extra work later. Phase 3 derives analysis work from article state, so everything pull-to-refresh fetches gets analyzed.
   - BG-03 is a foreground check when the app opens. It is deliberately kept out of the high-risk background phase.
@@ -237,7 +238,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
-| 2. Complete Feed Reader | 0/TBD | Not started | - |
+| 2. Complete Feed Reader | 5/21 | In progress | - |
 | 3. Cloud AI Categorization | 0/TBD | Not started | - |
 | 4. Exclusion Filtering | 0/TBD | Not started | - |
 | 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |

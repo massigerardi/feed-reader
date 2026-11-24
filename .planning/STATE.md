@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Complete Feed Reader
 status: executing
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-11-24T09:34:07.095Z"
+stopped_at: LIST-11 merged (factory job 016)
+last_updated: "2026-11-24T18:00:00.000Z"
 last_activity: 2026-11-24
-last_activity_desc: Phase 1 complete, transitioned to Phase 2
+last_activity_desc: Phase 2 factory jobs 009–016 merged (8/23 requirements)
 state_head: e2da39a18e16a67e737f58905fd6bffbeb43269b
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 21
-  completed_plans: 0
-  percent: 0
+  completed_plans: 5
+  percent: 24
 ---
 
 # Project State
@@ -27,12 +27,13 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 
 ## Current Position
 
-Phase: 02 (Complete Feed Reader) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-11-24 — Phase 1 complete, transitioned to Phase 2
+Phase: 02 (Complete Feed Reader) — EXECUTING (software factory)
+Plans: 5/21 complete (02-01, 02-02, 02-03, 02-05, 02-09); 02-04 partly (health recording waits for FEED-06)
+Requirements: 8/23 merged (FEED-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-11, READ-01, BG-03)
+Next: LIST-09 (Saved view), then the rest of `factory/backlog.md`
+Last activity: 2026-11-24 — LIST-11 merged (factory job 016)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 24%
 
 ## Performance Metrics
 
@@ -66,6 +67,7 @@ Recent decisions affecting current work:
 - [Roadmap]: BG-03 (refresh on open) and BG-05 (retention) run in the foreground, so they sit in Phases 2 and 4, outside the risky background phase.
 - [Roadmap]: When a backend is configured, unanalyzed articles are held back (FILT-11). With no backend, the app is a plain reader (DIST-05).
 - [Phase 1]: Built by the software factory (jobs 001–008), no GSD PLAN/SUMMARY files; UAT 13/14 pass (release/Play deferred to Phase 6), verification 12/12, security 28/28 closed.
+- [Phase 2]: Built by the software factory, one requirement per job (009 onward), reusing the GSD plans as specs. The factory ticks REQUIREMENTS.md only; ROADMAP.md and STATE.md are refreshed by hand.
 - [Phase 1]: Strict production-only CSP (job 008): `script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`.
 
 ### Pending Todos
@@ -90,5 +92,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-24T07:51:20.469Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-complete-feed-reader/02-UI-SPEC.md
+Stopped at: LIST-11 merged (factory job 016)
+Resume file: factory/backlog.md
