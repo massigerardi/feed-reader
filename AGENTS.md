@@ -75,8 +75,10 @@ importer of `@capacitor/network`; `navigator.onLine` in the browser) says so. Ne
 articles get no analysis rows, so they stay pending for analysis. The toast comes
 from `refreshToast` in `src/ui/refreshMessages.ts`: new articles, failed feeds
 (with a View action that opens the Feeds tab), both, offline, or none when nothing
-changed. The feed repository runs its transactions one after another, because
-Drizzle's begin/commit on the one SQLite connection cannot overlap.
+changed. Every repository transaction goes through the shared per-database write
+queue (`serialized` in `src/data/writeQueue.ts`), so they run one after another,
+whichever repository started them, because Drizzle's begin/commit on the one SQLite
+connection cannot overlap.
 The automatic refresh exists (BG-03): `AppShell` checks on cold start and on every
 resume (`onResume` in `src/platform/appLifecycle.ts`, which is `@capacitor/app`'s
 `resume` on a device and `visibilitychange` to visible in the browser) and runs
@@ -92,6 +94,20 @@ refresher. `ReadingList` anchors the scroll position: when rows change while the
 list is scrolled, it finds the first visible row by id in the new rows and moves
 `scrollTop` by the rows inserted above it (× 112px) before paint; at the top, new
 rows just appear there.
+Mark all as read exists (LIST-04): `ArticleView` in `src/data/repos/articles.ts` is
+`{ kind: 'all' }` or `{ kind: 'feed'; feedId }` (only All has a page yet). The
+article repository's `countUnread(view)` counts the view's visible unread articles;
+`markAllRead(view, now)` marks them read in one transaction, chosen by a SQL
+predicate over the whole view (not the loaded rows), and returns their ids; and
+`markUnreadMany(ids)` marks exactly those ids unread again. Both bulk writers run on
+the shared write queue and update at most 500 ids per statement. The article service
+wraps them as `countUnreadInView`, `markAllReadInView` and `undoMarkAllRead`. The
+List tab's ⋮ menu shows, after the sort order, a 1px divider and a "Mark all as
+read" item, disabled while the unread count (`useUnreadCount`, key
+`['unreadCount', view]`, re-read each time the menu opens) is unknown or 0. The
+action dims the rows in place with `patchArticlesInLists` and shows a toast with
+Undo for 5000ms, which marks exactly the changed articles unread again; a failed
+write shows an error toast and changes no row.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -188,10 +204,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
-- Read-state writers (the reader today; later mark-all, swipes and paging) go
-  through the repository's `setRead` and update the list with
-  `patchArticleInLists`. They never invalidate or refetch the reading list to show
-  a read change.
+- Read-state writers (the reader, mark-all and its Undo; later swipes and paging)
+  go through the repository's `setRead` for one article, or its bulk writers
+  `markAllRead` and `markUnreadMany` for many, and update the list with
+  `patchArticleInLists` or `patchArticlesInLists`. They never invalidate or
+  refetch the reading list to show a read change.
 - Article lists are virtualized with TanStack Virtual (bound to `IonContent`'s
   `getScrollElement()`) and paged from SQLite with keyset queries (`LIMIT` plus a
   `WHERE` on the sort key and id, never `OFFSET`) that an index answers without a
