@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FeedCandidate } from '../../src/core';
 import { parseFeedBody } from '../../src/core/feed/parse';
 import { createFeedRepo } from '../../src/data/repos/feeds';
 import type { HttpPort, HttpResult } from '../../src/platform/httpPort';
@@ -47,12 +48,14 @@ function rss(items: string): Uint8Array {
   );
 }
 
-async function setup(responses: Record<string, HttpResult>) {
+// `found` is what the fake discovery returns for any page; it records the pages it gets.
+async function setup(responses: Record<string, HttpResult>, found: FeedCandidate[] = []) {
   const { db, sqlite } = await createMigratedDatabase();
   const { http, calls } = fakeHttp(responses);
   const feeds = createFeedRepo(db);
-  const deps: AddFeedDeps = { http, feeds, now: () => NOW };
-  return { sqlite, calls, feeds, deps };
+  const discover = vi.fn(async (_page: unknown) => found);
+  const deps: AddFeedDeps = { http, feeds, now: () => NOW, discover };
+  return { sqlite, calls, feeds, deps, discover };
 }
 
 function expectEmpty(sqlite: Awaited<ReturnType<typeof setup>>['sqlite']) {
@@ -193,11 +196,114 @@ describe('addFeed', () => {
     expectEmpty(sqlite);
   });
 
-  it('returns html-page for a web page', async () => {
-    const url = 'https://fixtures.local/not-a-feed.html';
-    const { sqlite, deps } = await setup({ [url]: ok(url, readFixture('not-a-feed.html')) });
-    expect(await addFeed(url, deps)).toEqual({ kind: 'html-page' });
-    expectEmpty(sqlite);
+  describe('a web page', () => {
+    const SITE_URL = 'https://fixtures.local/site.html';
+    const ATOM_URL = 'https://fixtures.local/atom-xml-base.xml';
+    const page = {
+      [SITE_URL]: ok(SITE_URL, encode('<!doctype html><html></html>'), 200, 'text/html'),
+    };
+    const rssCandidate: FeedCandidate = { url: FEED_URL, title: 'Example RSS', type: 'rss' };
+    const atomCandidate: FeedCandidate = { url: ATOM_URL, title: null, type: 'atom' };
+
+    it('gives the page to discovery and returns no-feed-found when it finds nothing', async () => {
+      const { sqlite, deps, discover } = await setup(page);
+      expect(await addFeed(SITE_URL, deps)).toEqual({ kind: 'no-feed-found' });
+      expect(discover).toHaveBeenCalledExactlyOnceWith({
+        body: expect.any(Uint8Array),
+        url: SITE_URL,
+        contentType: 'text/html',
+      });
+      expectEmpty(sqlite);
+    });
+
+    it('adds the only candidate as if its URL had been typed', async () => {
+      const { sqlite, deps, calls, discover } = await setup(
+        { ...page, ...fixture('rss2-utf8-content.xml'), ...fixture('favicon.ico') },
+        [rssCandidate],
+      );
+      const result = await addFeed(SITE_URL, deps);
+
+      expect(result).toMatchObject({
+        kind: 'added',
+        feed: {
+          url: FEED_URL,
+          urlKey: 'fixtures.local/rss2-utf8-content.xml',
+          title: 'Example Daily',
+        },
+      });
+      expect(calls.map((call) => call.url)).toEqual([SITE_URL, FEED_URL, FAVICON_URL]);
+      expect(discover).toHaveBeenCalledOnce();
+      expect(sqlite.prepare('SELECT url FROM feeds').all()).toEqual([{ url: FEED_URL }]);
+    });
+
+    it('returns already-following for the only candidate when it is followed', async () => {
+      const { deps } = await setup(
+        { ...page, ...fixture('rss2-utf8-content.xml'), ...fixture('favicon.ico') },
+        [rssCandidate],
+      );
+      const added = await addFeed(FEED_URL, deps);
+      const feedId = added.kind === 'added' ? added.feed.id : -1;
+      expect(await addFeed(SITE_URL, deps)).toEqual({ kind: 'already-following', feedId });
+    });
+
+    it("returns the only candidate's own error", async () => {
+      const { sqlite, deps } = await setup(page, [rssCandidate]);
+      expect(await addFeed(SITE_URL, deps)).toEqual({ kind: 'network' });
+      expectEmpty(sqlite);
+    });
+
+    it('returns candidates with the site host and saves nothing for two or more', async () => {
+      const finalUrl = 'https://www.example.com/home';
+      const { sqlite, deps, calls } = await setup(
+        { [SITE_URL]: ok(finalUrl, encode('<!doctype html><html></html>')) },
+        [rssCandidate, atomCandidate],
+      );
+      expect(await addFeed(SITE_URL, deps)).toEqual({
+        kind: 'candidates',
+        site: 'www.example.com',
+        feeds: [rssCandidate, atomCandidate],
+      });
+      expect(calls.map((call) => call.url)).toEqual([SITE_URL]);
+      expectEmpty(sqlite);
+    });
+
+    it('never discovers with discover: false, and a candidate that is a page gives no-feed-found', async () => {
+      const { sqlite, deps, discover } = await setup(page, [rssCandidate]);
+      expect(await addFeed(SITE_URL, deps, { discover: false })).toEqual({
+        kind: 'no-feed-found',
+      });
+      expect(discover).not.toHaveBeenCalled();
+      expectEmpty(sqlite);
+    });
+
+    it('returns no-feed-found when a single candidate is itself a page, without discovering again', async () => {
+      const candidate: FeedCandidate = {
+        url: 'https://fixtures.local/other.html',
+        title: null,
+        type: 'rss',
+      };
+      const { deps, discover, calls } = await setup(
+        { ...page, [candidate.url]: ok(candidate.url, encode('<!doctype html><html></html>')) },
+        [candidate],
+      );
+      expect(await addFeed(SITE_URL, deps)).toEqual({ kind: 'no-feed-found' });
+      expect(discover).toHaveBeenCalledOnce();
+      expect(calls.map((call) => call.url)).toEqual([SITE_URL, candidate.url]);
+    });
+
+    it('returns not-found for not-a-feed.html, whose only link is missing', async () => {
+      const url = 'https://fixtures.local/not-a-feed.html';
+      const missing = 'https://fixtures.local/feed.xml';
+      const { sqlite, deps } = await setup(
+        {
+          [url]: ok(url, readFixture('not-a-feed.html')),
+          [missing]: ok(missing, new Uint8Array(), 404),
+        },
+        [{ url: missing, title: null, type: 'rss' }],
+      );
+      expect(await addFeed(url, deps)).toEqual({ kind: 'not-found' });
+      expectEmpty(sqlite);
+    });
   });
 
   it('returns unparseable for a body that is not a feed', async () => {

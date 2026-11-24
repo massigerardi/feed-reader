@@ -37,8 +37,15 @@ paged, keyset query of non-filtered articles (`listVisible`) and its index
 article service `src/services/articles/` (`listReadingList`) on the database
 opened once in `src/services/database.ts`, the Preferences adapter
 `src/platform/preferences.ts`, and the virtualized List tab with the newest/oldest
-sort order in its ⋮ menu, persisted through Preferences. The reader exists
-(READ-01): a tap on a list row pushes `/list/article/:id` (`readerPath`), a
+sort order in its ⋮ menu, persisted through Preferences. Feed autodiscovery exists
+(FEED-02): the add sheet takes a website URL too. The DOM-free helpers (feed MIME
+types, `COMMON_FEED_PATHS`, dedupe) are in `src/core/feed/discovery.ts`; the
+DOMParser `<link rel="alternate">` extractor and the common-path probing (2 at a
+time, only when the page declares no feed) are in
+`src/services/feeds/discoverFeeds.ts`. `addFeed` returns `candidates` when it finds
+several feeds, which the sheet shows in `FeedPicker`
+(`src/ui/components/FeedPicker.tsx`), and `no-feed-found` when it finds none.
+The reader exists (READ-01): a tap on a list row pushes `/list/article/:id` (`readerPath`), a
 full-screen page that reads the article with `getReaderArticle` and renders its
 body (feed content, else the summary) through `sanitizeArticleHtml` in
 `src/services/reader/sanitize.ts`, which turns the HTML into a `ReaderNode` tree
@@ -113,6 +120,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   like "add a feed" can be exercised with those. A missing fixture is a 404, and
   `https://fixtures.local/favicon.ico` serves the favicon fixture. Every other URL
   fails as a network error.
+- The `site-*.html` fixtures exercise feed autodiscovery: one feed, two feeds (the
+  picker), many feeds (picker overflow) and no feed. No common feed path (`/feed`,
+  `/rss.xml`, …) exists as a fixture, so every common-path probe on
+  `fixtures.local` is a 404.
 - The browser database is `jeep-sqlite`, persisted in IndexedDB, so it survives a
   reload; a fresh browser profile starts empty. `sql.js` is pinned to 1.11.0 in
   `package.json` `overrides`, because jeep-sqlite 2.8 only works with that wasm.

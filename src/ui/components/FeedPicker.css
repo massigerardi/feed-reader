@@ -1,0 +1,42 @@
+/* Never taller than the visible sheet; only the list shrinks and scrolls, so the actions row stays
+   in view. */
+.feed-picker {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+
+.feed-picker-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.feed-picker-found {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+}
+
+.feed-picker-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.feed-picker-name,
+.feed-picker-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.feed-picker-line {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+}

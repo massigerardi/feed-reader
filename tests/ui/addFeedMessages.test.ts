@@ -7,7 +7,7 @@ const failures: AddFeedFailure[] = [
   { kind: 'network' },
   { kind: 'not-found' },
   { kind: 'http-error', status: 503 },
-  { kind: 'html-page' },
+  { kind: 'no-feed-found' },
   { kind: 'unparseable' },
   { kind: 'too-large' },
   { kind: 'save-failed' },
@@ -21,16 +21,16 @@ describe('add-feed messages', () => {
       errors.network,
       errors.notFound,
       'The server returned an error (503). Try again later.',
-      errors.htmlPage,
+      errors.noFeedFound,
       errors.unparseable,
       errors.tooLarge,
       errors.saveFailed,
     ]);
   });
 
-  it('uses the exact D-15 and D-16 wording', () => {
-    expect(addFeedErrorMessage({ kind: 'html-page' })).toBe(
-      "This looks like a web page, not a feed. Paste the site's RSS/Atom feed URL.",
+  it('uses the exact D-16 and D-23 wording', () => {
+    expect(addFeedErrorMessage({ kind: 'no-feed-found' })).toBe(
+      "No feed found on this site. Paste the feed's RSS or Atom URL instead.",
     );
     expect(strings.addFeed.alreadyFollowing).toBe('You already follow this feed');
   });

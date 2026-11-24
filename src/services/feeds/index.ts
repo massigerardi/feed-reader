@@ -3,10 +3,12 @@ import { createFeedRepo, type FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import { http } from '../../platform/http';
 import { appDatabase } from '../database';
-import { type AddFeedResult, addFeed } from './addFeed';
+import { type AddFeedOptions, type AddFeedResult, addFeed } from './addFeed';
+import { discoverFeeds, extractFeedLinks } from './discoverFeeds';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 
-export type { AddFeedError, AddFeedResult } from './addFeed';
+export type { FeedCandidate } from '../../core';
+export type { AddFeedError, AddFeedOptions, AddFeedResult } from './addFeed';
 export type { RefreshFeedError, RefreshFeedResult } from './refreshFeed';
 export type { Feed };
 
@@ -21,8 +23,20 @@ export async function listFeeds(): Promise<Feed[]> {
   return (await feedRepo()).list();
 }
 
-export async function addFeedByUrl(input: string): Promise<AddFeedResult> {
-  return addFeed(input, { http, feeds: await feedRepo(), now: Date.now });
+export async function addFeedByUrl(
+  input: string,
+  options?: AddFeedOptions,
+): Promise<AddFeedResult> {
+  return addFeed(
+    input,
+    {
+      http,
+      feeds: await feedRepo(),
+      now: Date.now,
+      discover: (page) => discoverFeeds(page, { http, extractLinks: extractFeedLinks }),
+    },
+    options,
+  );
 }
 
 export async function refreshFeedById(feedId: number): Promise<RefreshFeedResult> {
