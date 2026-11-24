@@ -33,10 +33,22 @@
   padding-bottom: var(--ion-safe-area-bottom, 0px);
 }
 
+/* Five equal positions across the toolbar, each button centred in its own. */
+.reader-footer-positions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  justify-items: center;
+}
+
 /* A 48×48 touch target. */
 .reader-footer-button {
   width: 48px;
   height: 48px;
+}
+
+/* Material's disabled opacity, for Previous and Next at the ends of the list. */
+.reader-footer-button.button-disabled {
+  opacity: 0.38;
 }
 
 .reader-source,

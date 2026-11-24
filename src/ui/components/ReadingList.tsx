@@ -26,6 +26,7 @@ import {
   setArticleSaved,
 } from '../../services/articles';
 import { startsInEdgeZone } from '../gestures/edgeDeadZone';
+import { setReaderContext } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
 import { formatRelativeTime } from '../relativeTime';
@@ -207,6 +208,13 @@ export function ReadingList({
                   className="reading-row-hit"
                   onClick={() => {
                     patchArticleInLists(queryClient, row.id, { isRead: true });
+                    // Next and Previous in the reader walk this list as it is now.
+                    setReaderContext({
+                      view,
+                      order,
+                      unreadOnly: view.kind === 'saved' ? false : unreadOnly,
+                      since,
+                    });
                     onOpenArticle();
                     router.push(readerPath(tab, row.id));
                   }}
