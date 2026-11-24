@@ -11,6 +11,15 @@ export function patchArticleInLists(
   id: number,
   patch: Partial<ReadingListRow>,
 ): void {
+  patchArticlesInLists(queryClient, new Set([id]), patch);
+}
+
+// The same for several articles at once, such as the ones Mark all as read changed.
+export function patchArticlesInLists(
+  queryClient: QueryClient,
+  ids: ReadonlySet<number>,
+  patch: Partial<ReadingListRow>,
+): void {
   queryClient.setQueriesData<InfiniteData<ReadingListPage>>(
     { queryKey: READING_LIST_QUERY_KEY },
     (data) =>
@@ -19,10 +28,10 @@ export function patchArticleInLists(
         : {
             ...data,
             pages: data.pages.map((page) =>
-              page.rows.some((row) => row.id === id)
+              page.rows.some((row) => ids.has(row.id))
                 ? {
                     ...page,
-                    rows: page.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+                    rows: page.rows.map((row) => (ids.has(row.id) ? { ...row, ...patch } : row)),
                   }
                 : page,
             ),

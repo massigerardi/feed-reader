@@ -7,6 +7,7 @@ export const en = {
   common: {
     back: 'Back',
     view: 'View',
+    undo: 'Undo',
   },
   tabs: {
     list: 'List',
@@ -22,6 +23,13 @@ export const en = {
     moreOptions: 'More options',
     newestFirst: 'Newest first',
     oldestFirst: 'Oldest first',
+    markAllRead: 'Mark all as read',
+    markedAllRead: {
+      one: 'Marked 1 article as read',
+      other: 'Marked {count} articles as read',
+    },
+    markAllReadFailed: "Couldn't mark articles as read.",
+    undoMarkAllReadFailed: "Couldn't mark the articles as unread.",
     row: {
       read: 'Read',
     },

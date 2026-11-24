@@ -1,0 +1,7 @@
+/* The full-width 1px line between the sort order and the actions, in the list's border colour. */
+.reading-menu-divider {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--ion-border-color, var(--ion-color-light-shade));
+}

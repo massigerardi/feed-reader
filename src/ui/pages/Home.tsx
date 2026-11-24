@@ -11,16 +11,28 @@ import {
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { type ReadingOrder, setReadingOrder } from '../../services/articles';
+import {
+  type ArticleView,
+  markAllReadInView,
+  type ReadingOrder,
+  setReadingOrder,
+  undoMarkAllRead,
+} from '../../services/articles';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { NoFeeds } from '../components/NoFeeds';
 import { ReadingList } from '../components/ReadingList';
 import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
 import { useFeeds } from '../feedsQuery';
-import { READING_ORDER_QUERY_KEY, useReadingOrder } from '../readingListQuery';
+import { patchArticlesInLists } from '../readingListCache';
+import { READING_ORDER_QUERY_KEY, useReadingOrder, useUnreadCount } from '../readingListQuery';
 import { useAutoRefreshing } from '../refreshStatus';
-import { strings } from '../strings';
+import { plural, strings } from '../strings';
+import { TAB_BAR_ID } from '../tabBar';
+import { useAppToast } from '../useAppToast';
 import { useRefreshAll } from '../useRefreshAll';
+
+// The List tab shows every feed's articles.
+const VIEW: ArticleView = { kind: 'all' };
 
 // The List tab: the reading list once a feed exists, otherwise a prompt to add one. Pulling down
 // refreshes every feed, on either.
@@ -34,6 +46,8 @@ export function Home() {
   const hasFeeds = feeds !== undefined && feeds.length > 0;
   const refresh = useRefreshAll();
   const autoRefreshing = useAutoRefreshing();
+  const toast = useAppToast();
+  const unreadCount = useUnreadCount(VIEW);
 
   useEffect(() => {
     void contentRef.current?.getScrollElement().then(setScrollElement);
@@ -49,6 +63,38 @@ export function Home() {
     await setReadingOrder(next);
   };
 
+  // Marks every unread article in the view read and dims the rows in place. Undo marks exactly
+  // those articles unread again. A failed write changes no row and offers no Undo.
+  const markAllRead = async () => {
+    let ids: number[];
+    try {
+      ids = await markAllReadInView(VIEW);
+    } catch {
+      await toast({ message: strings.readingList.markAllReadFailed, anchor: TAB_BAR_ID });
+      return;
+    }
+    if (ids.length === 0) {
+      return;
+    }
+    patchArticlesInLists(queryClient, new Set(ids), { isRead: true });
+    await toast({
+      message: plural(strings.readingList.markedAllRead, ids.length),
+      anchor: TAB_BAR_ID,
+      action: { text: strings.common.undo, handler: () => void undo(ids) },
+    });
+  };
+
+  // A failed undo leaves the rows read, as they are in the database.
+  const undo = async (ids: number[]) => {
+    try {
+      await undoMarkAllRead(ids);
+    } catch {
+      await toast({ message: strings.readingList.undoMarkAllReadFailed, anchor: TAB_BAR_ID });
+      return;
+    }
+    patchArticlesInLists(queryClient, new Set(ids), { isRead: false });
+  };
+
   const pullToRefresh = async (event: RefresherCustomEvent) => {
     await refresh('pull');
     event.detail.complete();
@@ -60,7 +106,17 @@ export function Home() {
         <IonToolbar>
           <IonTitle>{strings.app.name}</IonTitle>
           {hasFeeds && order !== undefined && (
-            <ReadingOrderMenu order={order} onChange={changeOrder} />
+            <ReadingOrderMenu
+              order={order}
+              onChange={changeOrder}
+              // Re-read on every open: articles opened, refreshed or undone since change the count.
+              onOpen={() => void unreadCount.refetch()}
+              markAllRead={{
+                // Unknown while it is being read, so a stale count is never acted on.
+                disabled: unreadCount.isFetching || (unreadCount.data ?? 0) === 0,
+                onClick: () => void markAllRead(),
+              }}
+            />
           )}
           {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>

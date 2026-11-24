@@ -1,6 +1,7 @@
 // Article lists for the UI, read page by page from the shared app database.
 import {
   type ArticleRepo,
+  type ArticleView,
   createArticleRepo,
   type ReaderArticle,
   type ReadingCursor,
@@ -10,6 +11,7 @@ import {
 import { appDatabase } from '../database';
 
 export type {
+  ArticleView,
   ReaderArticle,
   ReadingCursor,
   ReadingListPage,
@@ -48,4 +50,19 @@ export async function openArticle(id: number): Promise<void> {
 
 export async function markArticleUnread(id: number): Promise<void> {
   await (await articleRepo()).setRead(id, false, Date.now());
+}
+
+// How many unread articles the view shows.
+export async function countUnreadInView(view: ArticleView): Promise<number> {
+  return (await articleRepo()).countUnread(view);
+}
+
+// Marks every unread article in the view read. Returns their ids, for undoMarkAllRead.
+export async function markAllReadInView(view: ArticleView): Promise<number[]> {
+  return (await articleRepo()).markAllRead(view, Date.now());
+}
+
+// Marks exactly the articles a markAllReadInView changed unread again.
+export async function undoMarkAllRead(ids: number[]): Promise<void> {
+  await (await articleRepo()).markUnreadMany(ids);
 }
