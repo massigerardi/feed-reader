@@ -79,6 +79,15 @@
   flex-shrink: 0;
 }
 
+/* The saved bookmark at the end of the meta line. */
+.reading-row-saved {
+  flex: none;
+  align-self: center;
+  margin-inline-start: 8px;
+  font-size: 16px;
+  color: var(--ion-color-primary);
+}
+
 /* A middle dot between the source and the time. */
 .reading-row-time::before {
   content: "\00b7";

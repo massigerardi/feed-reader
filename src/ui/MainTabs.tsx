@@ -1,14 +1,15 @@
 import { IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from '@ionic/react';
-import { logoRss, newspaperOutline } from 'ionicons/icons';
+import { bookmarkOutline, logoRss, newspaperOutline } from 'ionicons/icons';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import { Feeds } from './pages/Feeds';
 import { Home } from './pages/Home';
 import { Reader } from './pages/Reader';
+import { Saved } from './pages/Saved';
 import { strings } from './strings';
 import { isFullScreenRoute, TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import './MainTabs.css';
 
-// Bottom tabs. Phase 1 shows only List and Feeds; later tabs appear when their feature exists.
+// Bottom tabs: List, Saved and Feeds; later tabs appear when their feature exists.
 // Full-screen pages pushed inside a tab, such as the reader, hide the tab bar.
 export function MainTabs() {
   const { pathname } = useLocation();
@@ -16,7 +17,9 @@ export function MainTabs() {
     <IonTabs>
       <IonRouterOutlet>
         <Route path={TAB_PATHS.list} element={<Home />} />
-        <Route path={`${TAB_PATHS.list}/article/:articleId`} element={<Reader />} />
+        <Route path={`${TAB_PATHS.list}/article/:articleId`} element={<Reader tab="list" />} />
+        <Route path={TAB_PATHS.saved} element={<Saved />} />
+        <Route path={`${TAB_PATHS.saved}/article/:articleId`} element={<Reader tab="saved" />} />
         <Route path={TAB_PATHS.feeds} element={<Feeds />} />
         <Route path="/" element={<Navigate to={TAB_PATHS.list} replace />} />
       </IonRouterOutlet>
@@ -28,6 +31,10 @@ export function MainTabs() {
         <IonTabButton tab="list" href={TAB_PATHS.list}>
           <IonIcon icon={newspaperOutline} aria-hidden="true" />
           <IonLabel>{strings.tabs.list}</IonLabel>
+        </IonTabButton>
+        <IonTabButton tab="saved" href={TAB_PATHS.saved}>
+          <IonIcon icon={bookmarkOutline} aria-hidden="true" />
+          <IonLabel>{strings.tabs.saved}</IonLabel>
         </IonTabButton>
         <IonTabButton tab="feeds" href={TAB_PATHS.feeds}>
           <IonIcon icon={logoRss} aria-hidden="true" />

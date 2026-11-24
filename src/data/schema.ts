@@ -45,6 +45,9 @@ export const articles = sqliteTable(
     isRead: integer('is_read', { mode: 'boolean' }).notNull().default(false),
     // When the article was marked read (ms epoch), null while unread.
     readAt: integer('read_at'),
+    isStarred: integer('is_starred', { mode: 'boolean' }).notNull().default(false),
+    // When the article was saved (ms epoch), null while not saved.
+    starredAt: integer('starred_at'),
   },
   (table) => [
     unique().on(table.feedId, table.identityKey),
@@ -55,6 +58,11 @@ export const articles = sqliteTable(
       sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`,
       table.id,
     ),
+    // The same sort key over saved articles only, for the Saved view. Its queries must write
+    // is_starred = 1 as a literal, so SQLite can match the partial index. Hand-written (0005).
+    index('idx_articles_starred_sort_key')
+      .on(sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`, table.id)
+      .where(sql`${table.isStarred} = 1`),
   ],
 );
 

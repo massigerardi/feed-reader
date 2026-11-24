@@ -72,12 +72,16 @@ async function addFromFeeds(page: Page, url: string) {
   await expect(sheet(page)).toHaveCount(0);
 }
 
-test('the empty List tab links to the add-feed sheet, with only two tabs', async ({ page }) => {
+test('the empty List tab links to the add-feed sheet, with the three tabs', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/list$/);
   await expect(page.getByText(strings.emptyStates.firstRun.heading)).toBeVisible();
 
-  await expect(page.locator('ion-tab-button')).toHaveText([strings.tabs.list, strings.tabs.feeds]);
+  await expect(page.locator('ion-tab-button')).toHaveText([
+    strings.tabs.list,
+    strings.tabs.saved,
+    strings.tabs.feeds,
+  ]);
   await expect(page.locator('ion-header ion-buttons')).toHaveCount(0);
 
   await page

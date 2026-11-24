@@ -4,9 +4,12 @@
  * The secondary surface and the quote border use Ionic's own fallbacks for the light palette, which
  * leaves those step variables unset.
  */
+.reader-page {
+  --reader-surface: var(--ion-background-color-step-50, #f2f2f2);
+}
+
 .reader-column {
   --reader-font-size: 16px;
-  --reader-surface: var(--ion-background-color-step-50, #f2f2f2);
   box-sizing: border-box;
   max-width: 680px;
   margin: 0 auto;
@@ -14,6 +17,26 @@
   padding: 24px 16px calc(48px + var(--ion-safe-area-bottom, 0px));
   font-size: var(--reader-font-size);
   color: var(--ion-text-color);
+}
+
+/* The footer clears the navigation bar, so the column does not add the inset again. */
+.reader-page:has(> ion-footer) .reader-column {
+  padding-bottom: 48px;
+}
+
+/*
+ * The footer toolbar on the secondary surface (UI-SPEC "Footer toolbar"). Inside ion-tabs Ionic
+ * leaves the safe area to the tab bar, which the reader hides, so the toolbar pads itself.
+ */
+.reader-footer ion-toolbar {
+  --background: var(--reader-surface);
+  padding-bottom: var(--ion-safe-area-bottom, 0px);
+}
+
+/* A 48×48 touch target. */
+.reader-footer-button {
+  width: 48px;
+  height: 48px;
 }
 
 .reader-source,
