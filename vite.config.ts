@@ -30,8 +30,37 @@ function fixtureFeeds(): Plugin {
   };
 }
 
+const CONTENT_SECURITY_POLICY =
+  "script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +
+  "img-src 'self' data:; style-src 'self' 'unsafe-inline'";
+// head-prepend lands right after <head>, so index.html's charset meta moves up with it to
+// stay the first element.
+const CHARSET_META = /\s*<meta charset="UTF-8" \/>\n/;
+
+// Puts the CSP meta tag first in <head> of the production index.html, after the charset and
+// before Vite's scripts and links. Build only: the dev server's inline preamble and wasm need none.
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return {
+        html: html.replace(CHARSET_META, ''),
+        tags: [
+          { tag: 'meta', attrs: { charset: 'UTF-8' }, injectTo: 'head-prepend' },
+          {
+            tag: 'meta',
+            attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+            injectTo: 'head-prepend',
+          },
+        ],
+      };
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), fixtureFeeds()],
+  plugins: [react(), fixtureFeeds(), contentSecurityPolicy()],
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**'],

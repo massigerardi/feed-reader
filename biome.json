@@ -9,7 +9,11 @@
       "!node_modules",
       "!test-results",
       "!playwright-report",
-      "!src/data/migrations"
+      "!src/data/migrations",
+      "!.planning",
+      "!.claude",
+      "!factory",
+      "!docs"
     ]
   },
   "formatter": {
