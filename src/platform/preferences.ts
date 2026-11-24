@@ -14,3 +14,16 @@ export async function getReadingOrder(): Promise<ReadingOrder> {
 export async function setReadingOrder(order: ReadingOrder): Promise<void> {
   await Preferences.set({ key: READING_ORDER_KEY, value: order });
 }
+
+const LAST_REFRESH_KEY = 'refresh.lastSuccessAt';
+
+// When the last all-feeds refresh completed, in ms since the epoch; null when unset or malformed.
+export async function getLastRefreshAt(): Promise<number | null> {
+  const { value } = await Preferences.get({ key: LAST_REFRESH_KEY });
+  const at = value === null ? Number.NaN : Number(value);
+  return Number.isFinite(at) ? at : null;
+}
+
+export async function setLastRefreshAt(at: number): Promise<void> {
+  await Preferences.set({ key: LAST_REFRESH_KEY, value: String(at) });
+}

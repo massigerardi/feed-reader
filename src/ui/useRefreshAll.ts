@@ -2,25 +2,30 @@ import { useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshAllFeeds } from '../services/feeds';
 import { READING_LIST_QUERY_KEY } from './readingListQuery';
-import { refreshToast } from './refreshMessages';
+import { type RefreshTrigger, refreshToast } from './refreshMessages';
+import { setAutoRefreshing } from './refreshStatus';
 import { strings } from './strings';
 import { TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import { useAppToast } from './useAppToast';
 
-// Pull-to-refresh: refreshes every feed, shows the new articles and at most one toast. View on
-// the toast opens the Feeds tab. Never rejects, so the refresher always completes.
-export function useRefreshAll(): () => Promise<void> {
+// Pull-to-refresh and the automatic refresh: refreshes every feed, shows the new articles and at
+// most one toast. View on the toast opens the Feeds tab. An automatic run drives the header
+// progress bar while it lasts. Never rejects, so the refresher always completes.
+export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
   const queryClient = useQueryClient();
   const router = useIonRouter();
   const toast = useAppToast();
 
-  return async () => {
+  return async (trigger) => {
+    if (trigger === 'auto') {
+      setAutoRefreshing(true);
+    }
     try {
       const result = await refreshAllFeeds();
       if (result.kind === 'done') {
         await queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY });
       }
-      const message = refreshToast(result);
+      const message = refreshToast(result, trigger);
       if (message !== null) {
         await toast({
           message: message.message,
@@ -32,6 +37,10 @@ export function useRefreshAll(): () => Promise<void> {
       }
     } catch {
       // Nothing to show; the refresher still completes.
+    } finally {
+      if (trigger === 'auto') {
+        setAutoRefreshing(false);
+      }
     }
   };
 }

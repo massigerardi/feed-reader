@@ -77,6 +77,21 @@ from `refreshToast` in `src/ui/refreshMessages.ts`: new articles, failed feeds
 (with a View action that opens the Feeds tab), both, offline, or none when nothing
 changed. The feed repository runs its transactions one after another, because
 Drizzle's begin/commit on the one SQLite connection cannot overlap.
+The automatic refresh exists (BG-03): `AppShell` checks on cold start and on every
+resume (`onResume` in `src/platform/appLifecycle.ts`, which is `@capacitor/app`'s
+`resume` on a device and `visibilitychange` to visible in the browser) and runs
+`useRefreshAll('auto')` when `isAutoRefreshDue()` says the last completed refresh is
+more than 15 minutes old (`shouldAutoRefresh` in
+`src/services/feeds/autoRefresh.ts`; a missing or future stamp is due). The stamp is
+the Preferences key `refresh.lastSuccessAt`, written by `refreshAllFeeds` after every
+`done` run, pull or auto, even when feeds failed; an offline run does not write it.
+An automatic refresh shows the same toasts as a pull but is silent when offline, and
+shows an indeterminate `IonProgressBar` in the List and Feeds headers while
+`useAutoRefreshing()` from `src/ui/refreshStatus.ts` is true; a pull shows only the
+refresher. `ReadingList` anchors the scroll position: when rows change while the
+list is scrolled, it finds the first visible row by id in the new rows and moves
+`scrollTop` by the rows inserted above it (× 112px) before paint; at the top, new
+rows just appear there.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.

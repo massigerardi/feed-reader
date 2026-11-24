@@ -1,7 +1,7 @@
 import { useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReadingOrder } from '../../services/articles';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
@@ -23,7 +23,8 @@ type Props = {
 
 // The non-filtered articles, paged from SQLite as the user scrolls. Only the rows near the
 // viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
-// place, without refetching the list.
+// place, without refetching the list. Rows inserted above a scrolled list keep the rows on screen
+// where they are (UI-SPEC I-7).
 export function ReadingList({ order, scrollElement }: Props) {
   const router = useIonRouter();
   const queryClient = useQueryClient();
@@ -38,6 +39,27 @@ export function ReadingList({ order, scrollElement }: Props) {
   });
   const items = virtualizer.getVirtualItems();
   const lastIndex = items.at(-1)?.index ?? -1;
+  const previousRows = useRef(rows);
+
+  // Before paint, moves the scroll position by the rows inserted above the first visible row, found
+  // by id in the new rows. At the top, new rows just appear there. Appended pages and patched rows
+  // leave its index, and so the scroll position, unchanged.
+  useLayoutEffect(() => {
+    const previous = previousRows.current;
+    previousRows.current = rows;
+    if (scrollElement === null || scrollElement.scrollTop <= 0) {
+      return;
+    }
+    const oldIndex = Math.floor(scrollElement.scrollTop / ROW_HEIGHT);
+    const anchor = previous[oldIndex];
+    if (anchor === undefined) {
+      return;
+    }
+    const newIndex = rows.findIndex((row) => row.id === anchor.id);
+    if (newIndex !== -1 && newIndex !== oldIndex) {
+      scrollElement.scrollTop += (newIndex - oldIndex) * ROW_HEIGHT;
+    }
+  }, [rows, scrollElement]);
 
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && lastIndex >= rows.length - PREFETCH_ROWS) {
