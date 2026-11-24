@@ -39,11 +39,16 @@ async function withFeed(items: NewArticle[], fetchedAt = 1000) {
   return { ...test, feed, repo: createArticleRepo(test.db) };
 }
 
+// Read and unread articles alike: Unread only off.
+const ALL = { unreadOnly: false, since: 0 };
+
 async function titles(
   repo: ReturnType<typeof createArticleRepo>,
   order: ReadingOrder = 'newest',
 ): Promise<string[]> {
-  return (await repo.listVisible({ order, cursor: null, limit: 100 })).rows.map((row) => row.title);
+  return (await repo.listVisible({ order, cursor: null, limit: 100, ...ALL })).rows.map(
+    (row) => row.title,
+  );
 }
 
 // Reads every page, checking each holds at most `limit` rows.
@@ -51,11 +56,12 @@ async function allPages(
   repo: ReturnType<typeof createArticleRepo>,
   order: ReadingOrder,
   limit: number,
+  filter: { unreadOnly: boolean; since: number } = ALL,
 ): Promise<ReadingListRow[]> {
   const rows: ReadingListRow[] = [];
   let cursor: ReadingCursor | null = null;
   do {
-    const page = await repo.listVisible({ order, cursor, limit });
+    const page = await repo.listVisible({ order, cursor, limit, ...filter });
     expect(page.rows.length).toBeLessThanOrEqual(limit);
     rows.push(...page.rows);
     cursor = page.next;
@@ -109,7 +115,8 @@ describe('article repository', () => {
     const { repo } = await withFeed([article('B', 200), article('A', 100), article('C', 300)]);
     expect(await titles(repo, 'newest')).toEqual(['C', 'B', 'A']);
     expect(await titles(repo, 'oldest')).toEqual(['A', 'B', 'C']);
-    const [first] = (await repo.listVisible({ order: 'newest', cursor: null, limit: 1 })).rows;
+    const [first] = (await repo.listVisible({ order: 'newest', cursor: null, limit: 1, ...ALL }))
+      .rows;
     expect(first).toEqual({
       id: expect.any(Number),
       title: 'C',
@@ -125,7 +132,8 @@ describe('article repository', () => {
     await createFeedRepo(db).insertNewArticles(feed.id, [article('Undated', null)], 2000);
     expect(await titles(repo, 'newest')).toEqual(['New', 'Undated', 'Old']);
     expect(await titles(repo, 'oldest')).toEqual(['Old', 'Undated', 'New']);
-    const undated = (await repo.listVisible({ order: 'newest', cursor: null, limit: 2 })).rows[1];
+    const undated = (await repo.listVisible({ order: 'newest', cursor: null, limit: 2, ...ALL }))
+      .rows[1];
     expect(undated).toMatchObject({ title: 'Undated', publishedAt: null, sortKey: 2000 });
   });
 
@@ -133,11 +141,13 @@ describe('article repository', () => {
     // 25 articles over 8 distinct timestamps, so ties span page boundaries.
     const items = Array.from({ length: 25 }, (_, i) => article(`T${i}`, Math.floor(i / 3) * 10));
     const { repo, queries } = await withFeed(items);
-    const everything = (await repo.listVisible({ order: 'newest', cursor: null, limit: 100 })).rows;
+    const everything = (
+      await repo.listVisible({ order: 'newest', cursor: null, limit: 100, ...ALL })
+    ).rows;
     expect(everything).toHaveLength(25);
 
     for (const order of ['newest', 'oldest'] as const) {
-      const expected = (await repo.listVisible({ order, cursor: null, limit: 100 })).rows;
+      const expected = (await repo.listVisible({ order, cursor: null, limit: 100, ...ALL })).rows;
       queries.length = 0;
       const paged = await allPages(repo, order, 4);
       expect(paged).toEqual(expected);
@@ -156,17 +166,19 @@ describe('article repository', () => {
 
   it('returns no next cursor on a short last page', async () => {
     const { repo } = await withFeed([article('A', 1), article('B', 2)]);
-    expect((await repo.listVisible({ order: 'newest', cursor: null, limit: 3 })).next).toBeNull();
-    const full = await repo.listVisible({ order: 'newest', cursor: null, limit: 2 });
+    expect(
+      (await repo.listVisible({ order: 'newest', cursor: null, limit: 3, ...ALL })).next,
+    ).toBeNull();
+    const full = await repo.listVisible({ order: 'newest', cursor: null, limit: 2, ...ALL });
     expect(full.next).toEqual({ sortKey: 1, id: full.rows[1].id });
-    expect((await repo.listVisible({ order: 'newest', cursor: full.next, limit: 2 })).rows).toEqual(
-      [],
-    );
+    expect(
+      (await repo.listVisible({ order: 'newest', cursor: full.next, limit: 2, ...ALL })).rows,
+    ).toEqual([]);
   });
 
   it('gives every selected column its own name, as the SQLite plugin keys rows by name', async () => {
     const { repo, sqlite, queries } = await withFeed([article('A', 1)]);
-    await repo.listVisible({ order: 'newest', cursor: null, limit: 1 });
+    await repo.listVisible({ order: 'newest', cursor: null, limit: 1, ...ALL });
     const names = sqlite
       .prepare(queries[queries.length - 1].query)
       .columns()
@@ -253,10 +265,12 @@ describe('article repository', () => {
 
     it('lists isRead as a boolean, false for new articles and true once read', async () => {
       const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2)]);
-      const before = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10 })).rows;
+      const before = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10, ...ALL }))
+        .rows;
       expect(before.map((row) => row.isRead)).toEqual([false, false]);
       await repo.setRead(idOf(sqlite, 'A'), true, 5000);
-      const after = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10 })).rows;
+      const after = (await repo.listVisible({ order: 'oldest', cursor: null, limit: 10, ...ALL }))
+        .rows;
       expect(after.map((row) => row.isRead)).toEqual([true, false]);
     });
 
@@ -300,6 +314,107 @@ describe('article repository', () => {
       );
       expect(readState(sqlite, 'A')).toEqual({ is_read: 1, read_at: 5000 });
       expect(readState(sqlite, 'New')).toEqual({ is_read: 0, read_at: null });
+    });
+  });
+
+  describe('unread only', () => {
+    // Read at 100, before the list was loaded at 1000.
+    const SINCE = 1000;
+    const UNREAD_ONLY = { unreadOnly: true, since: SINCE };
+
+    async function unreadOnlyTitles(repo: ReturnType<typeof createArticleRepo>) {
+      return (
+        await repo.listVisible({ order: 'oldest', cursor: null, limit: 100, ...UNREAD_ONLY })
+      ).rows.map((row) => row.title);
+    }
+
+    it('omits articles read before since', async () => {
+      const { repo, sqlite } = await withFeed([article('Old', 1), article('Unread', 2)]);
+      await repo.setRead(idOf(sqlite, 'Old'), true, SINCE - 900);
+      expect(await unreadOnlyTitles(repo)).toEqual(['Unread']);
+    });
+
+    it('keeps articles read at or after since, dimmed as read', async () => {
+      const { repo, sqlite } = await withFeed([article('AtSince', 1), article('After', 2)]);
+      await repo.setRead(idOf(sqlite, 'AtSince'), true, SINCE);
+      await repo.setRead(idOf(sqlite, 'After'), true, SINCE + 500);
+      const { rows } = await repo.listVisible({
+        order: 'oldest',
+        cursor: null,
+        limit: 100,
+        ...UNREAD_ONLY,
+      });
+      expect(rows.map((row) => [row.title, row.isRead])).toEqual([
+        ['AtSince', true],
+        ['After', true],
+      ]);
+    });
+
+    it('keeps unread articles, including ones read and marked unread again', async () => {
+      const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2)]);
+      await repo.setRead(idOf(sqlite, 'B'), true, SINCE - 900);
+      await repo.setRead(idOf(sqlite, 'B'), false, SINCE - 800);
+      expect(await unreadOnlyTitles(repo)).toEqual(['A', 'B']);
+    });
+
+    it('hides a read article from before the read_at column, which has no read_at', async () => {
+      const { repo, sqlite } = await withFeed([article('Legacy', 1), article('A', 2)]);
+      sqlite
+        .prepare('UPDATE articles SET is_read = 1, read_at = NULL WHERE title = ?')
+        .run('Legacy');
+      expect(await unreadOnlyTitles(repo)).toEqual(['A']);
+    });
+
+    it('still excludes filtered articles', async () => {
+      const { repo, sqlite } = await withFeed([
+        article('Hidden', 1),
+        article('HiddenRecent', 2),
+        article('Shown', 3),
+      ]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      setOverride(sqlite, 'HiddenRecent', 'force_hide');
+      await repo.setRead(idOf(sqlite, 'HiddenRecent'), true, SINCE + 1);
+      expect(await unreadOnlyTitles(repo)).toEqual(['Shown']);
+    });
+
+    it.each(['newest', 'oldest'] as const)(
+      'pages the %s-first order by keyset with no duplicates or gaps',
+      async (order) => {
+        // Pairs share a sort key, so the id tie-break is exercised too.
+        const items = Array.from({ length: 20 }, (_, i) => article(`U${i}`, Math.floor(i / 2)));
+        const { repo, sqlite } = await withFeed(items);
+        for (const i of [0, 3, 4, 9, 10, 15, 19]) {
+          await repo.setRead(idOf(sqlite, `U${i}`), true, SINCE - 1);
+        }
+        for (const i of [5, 12]) {
+          await repo.setRead(idOf(sqlite, `U${i}`), true, SINCE + 1);
+        }
+        const expected = (
+          await repo.listVisible({ order, cursor: null, limit: 100, ...UNREAD_ONLY })
+        ).rows;
+        expect(expected).toHaveLength(13);
+        const paged = await allPages(repo, order, 4, UNREAD_ONLY);
+        expect(paged.map((row) => row.id)).toEqual(expected.map((row) => row.id));
+        expect(new Set(paged.map((row) => row.id)).size).toBe(13);
+        // At least 3 pages of 4 rows.
+        expect(Math.ceil(paged.length / 4)).toBeGreaterThanOrEqual(3);
+      },
+    );
+
+    it('lists read and unread articles alike when off', async () => {
+      const { repo, sqlite } = await withFeed([article('Read', 1), article('Unread', 2)]);
+      await repo.setRead(idOf(sqlite, 'Read'), true, SINCE - 900);
+      const { rows } = await repo.listVisible({
+        order: 'oldest',
+        cursor: null,
+        limit: 100,
+        unreadOnly: false,
+        since: SINCE,
+      });
+      expect(rows.map((row) => [row.title, row.isRead])).toEqual([
+        ['Read', true],
+        ['Unread', false],
+      ]);
     });
   });
 
@@ -537,13 +652,20 @@ describe('article repository', () => {
     });
   });
 
-  it.each(['newest', 'oldest'] as const)(
-    'reads the %s-first order from idx_articles_sort_key without a temporary sort',
-    async (order) => {
+  it.each([
+    ['newest', false],
+    ['oldest', false],
+    ['newest', true],
+    ['oldest', true],
+  ] as const)(
+    'reads the %s-first order (unread only: %s) from idx_articles_sort_key without a temporary sort',
+    async (order, unreadOnly) => {
       const items = Array.from({ length: 5 }, (_, i) => article(`P${i}`, i));
       const { repo, sqlite, queries } = await withFeed(items);
-      const first = await repo.listVisible({ order, cursor: null, limit: 2 });
-      await repo.listVisible({ order, cursor: first.next, limit: 2 });
+      const filter = { unreadOnly, since: 1000 };
+      const first = await repo.listVisible({ order, cursor: null, limit: 2, ...filter });
+      expect(first.next).not.toBeNull();
+      await repo.listVisible({ order, cursor: first.next, limit: 2, ...filter });
       const plan = ({ query, params }: LoggedQuery) =>
         (sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
           .map((row) => row.detail)
