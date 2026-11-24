@@ -34,7 +34,7 @@ const bookmark = (page: Page, title: string) =>
   articleRow(page, title).locator('.reading-row-saved');
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const saveButton = (page: Page) =>
-  page.locator('.reader-footer-button').filter({ visible: true }).locator('button');
+  page.locator('.reader-footer-save').filter({ visible: true }).locator('button');
 const menuButton = (page: Page) =>
   page.getByRole('button', { name: strings.readingList.moreOptions }).filter({ visible: true });
 const popover = (page: Page) => page.locator('ion-popover:not(.overlay-hidden)');
