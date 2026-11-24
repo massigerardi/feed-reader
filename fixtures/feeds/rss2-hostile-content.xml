@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Hostile Daily</title>
+    <link>https://fixtures.local/</link>
+    <description>Synthetic RSS 2.0 feed whose content tries scripts, trackers, embeds and bad links.</description>
+    <item>
+      <title>Links</title>
+      <link>https://fixtures.local/posts/1</link>
+      <guid isPermaLink="true">https://fixtures.local/posts/1</guid>
+      <pubDate>Tue, 06 Jan 2026 09:00:00 +0000</pubDate>
+      <content:encoded><![CDATA[<p>A <a href="/a">relative link</a>, an <a href="https://example.org/page">absolute link</a> and a <a href="javascript:alert(1)">script link</a>.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Scripts</title>
+      <link>https://fixtures.local/posts/2</link>
+      <guid isPermaLink="true">https://fixtures.local/posts/2</guid>
+      <pubDate>Tue, 06 Jan 2026 08:00:00 +0000</pubDate>
+      <content:encoded><![CDATA[<meta http-equiv="refresh" content="0;url=https://evil.example"><p>Before the scripts.</p><script>alert(1)</script><img src=x onerror=alert(1)><svg onload=alert(1)><circle r="4"></circle></svg><iframe srcdoc="<script>alert(1)</script>"></iframe><p style="color: red" class="evil" id="evil" onclick="alert(1)">Styled paragraph.</p><p>After the scripts.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Trackers</title>
+      <link>https://fixtures.local/posts/3</link>
+      <guid isPermaLink="true">https://fixtures.local/posts/3</guid>
+      <pubDate>Tue, 06 Jan 2026 07:00:00 +0000</pubDate>
+      <content:encoded><![CDATA[<p>A photo and two trackers.</p><img src="https://fixtures.local/track/open.gif" width="1" height="1"><img src="/img/real.jpg" width="600" height="400" alt="A real photo"><img src="https://pixel.wp.com/g.gif?blog=1">]]></content:encoded>
+    </item>
+    <item>
+      <title>Media</title>
+      <link>https://fixtures.local/posts/4</link>
+      <guid isPermaLink="true">https://fixtures.local/posts/4</guid>
+      <pubDate>Tue, 06 Jan 2026 06:00:00 +0000</pubDate>
+      <content:encoded><![CDATA[<p>A video and a form.</p><iframe src="https://www.youtube.com/embed/x" width="560" height="315"></iframe><video controls><source src="/media/clip.mp4" type="video/mp4"></video><form action="https://evil.example/collect"><input name="email"><button>Send</button></form>]]></content:encoded>
+    </item>
+    <item>
+      <title>Empty</title>
+      <link>https://fixtures.local/posts/5</link>
+      <guid isPermaLink="true">https://fixtures.local/posts/5</guid>
+      <pubDate>Tue, 06 Jan 2026 05:00:00 +0000</pubDate>
+      <content:encoded><![CDATA[<script>alert(1)</script>]]></content:encoded>
+    </item>
+  </channel>
+</rss>
