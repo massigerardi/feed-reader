@@ -19,13 +19,12 @@ The user sees only the news they want: articles from their feeds are correctly c
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ User can add a feed by URL and the app saves it locally — Phase 1 (FEED-01, FEED-07)
+- ✓ App loads a feed by URL and retrieves the full article list (RSS/Atom) — Phase 1 (FEED-03)
 
 ### Active
 
-- [ ] User can add a feed by URL and the app saves it locally
 - [ ] User can remove/edit saved feeds
-- [ ] App loads a feed by URL and retrieves the full article list (RSS/Atom)
 - [ ] App analyzes each article with AI and assigns one preset category (political, society, country, sport, cinema, …)
 - [ ] User can define filter criteria as free-text descriptions (e.g. "no sport", "no celebrity gossip")
 - [ ] Articles matching the filter criteria are hidden from the reading list but kept in a reviewable "Filtered" section
@@ -71,13 +70,15 @@ The user sees only the news they want: articles from their feeds are correctly c
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Web tech wrapped as native Android app | One codebase, iOS later; user explicitly wants a web → Android conversion tool | — Pending |
+| Web tech wrapped as native Android app | One codebase, iOS later; user explicitly wants a web → Android conversion tool | ✓ Good — Capacitor 8 + Ionic React runs on a real phone (Android 16) with native feel, Material You and smooth scrolling of large feeds (Phase 1) |
 | Pluggable AI backend (on-device / user key / future paid cloud) | Free launch without developer-borne AI cost; monetize later via paid tier | — Pending |
 | Filtered articles are hidden but reviewable | User can audit AI mistakes and trust the filter | — Pending |
 | Free-text filter criteria + preset categories | Flexible user intent with a stable categorization taxonomy | — Pending |
 | Reader mode: feed content with webpage extraction fallback | Many feeds only contain summaries | — Pending |
 | Local-only data with OPML/JSON export/import | No backend/accounts in v1; still allows backup and migration | — Pending |
 | Background refresh in v1, notifications deferred | List ready on open; notifications add scope better handled in v2 | — Pending |
+| One Play release only, at the end (D-05, revised 2026-11-23) | User does not want to manage the upload key, release builds or Play uploads during development; debug builds on the phone until launch | — Pending (Phase 6: closed test 12 testers × 14 days) |
+| Strict CSP in the production build only (`script-src 'self'`, no `default-src`) | Defence in depth for a bridge-enabled WebView before any feed HTML is rendered; dev server needs looser rules | ✓ Good — device-verified 2026-11-24; Phase 2 must restrict media/forms/fonts via DOMPurify or extra directives |
 
 ## Evolution
 
@@ -98,4 +99,4 @@ This document evolves at phase transitions and milestone boundaries.
 5. Update Context with current state
 
 ---
-*Last updated: 2026-11-23 after initialization*
+*Last updated: 2026-11-24 after Phase 1*

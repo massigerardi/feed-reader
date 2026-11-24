@@ -1,0 +1,43 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Android Shell & First Feed",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Complete Feed Reader",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Cloud AI Categorization",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Exclusion Filtering",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Background Refresh & On-Device AI",
+      "status": "pending"
+    },
+    {
+      "number": "6",
+      "name": "Play Store Launch",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 2)",
+    "reason": "Phase 2 of 6 — needs a plan"
+  },
+  "updated_at": "2026-11-24T07:24:38.457Z"
+}

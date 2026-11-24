@@ -19,7 +19,7 @@ Dependency chain: 1 → 2 → 3 → 4 → 6 (launch). Phase 5 also depends on Ph
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Android Shell & First Feed** - Signed Android build where a user adds a feed and scrolls its articles, built on foundations that never need retrofitting
+- [x] **Phase 1: Android Shell & First Feed** - Signed Android build where a user adds a feed and scrolls its articles, built on foundations that never need retrofitting (completed 2026-11-24)
 - [ ] **Phase 2: Complete Feed Reader** - Full non-AI RSS reader: feed management, OPML, reading-list triage and a sanitized reader mode that works offline
 - [ ] **Phase 3: Cloud AI Categorization** - The user's own API key sorts every article into the preset taxonomy, in any language, safely and within budget
 - [ ] **Phase 4: Exclusion Filtering** - Free-text criteria reliably keep unwanted news out, with a Filtered section the user can review and correct (core value)
@@ -173,7 +173,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Android Shell & First Feed | 0/TBD | Not started | - |
+| 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
 | 2. Complete Feed Reader | 0/TBD | Not started | - |
 | 3. Cloud AI Categorization | 0/TBD | Not started | - |
 | 4. Exclusion Filtering | 0/TBD | Not started | - |

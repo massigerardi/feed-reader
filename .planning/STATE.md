@@ -1,38 +1,38 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 1
-current_phase_name: Android Shell & First Feed
+current_phase: 2
+current_phase_name: Complete Feed Reader
 status: planning
-stopped_at: Phase 1 context gathered
-last_updated: "2026-11-23T11:33:12.839Z"
-last_activity: 2026-11-23
-last_activity_desc: Roadmap created (6 phases, all 68 v1 requirements mapped)
-state_head: 8aa64da077d96cd6e5fd4605d31123d626c552a9
+stopped_at: Phase 1 complete, ready to plan Phase 2
+last_updated: "2026-11-24T07:24:38.447Z"
+last_activity: 2026-11-24
+last_activity_desc: Phase 1 complete, transitioned to Phase 2
+state_head: c25851336201edc19de9b29736a9c11696fb4e70
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 0
   completed_plans: 0
-  percent: 0
+  percent: 17
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-23)
+See: .planning/PROJECT.md (updated 2026-11-24)
 
 **Core value:** The user sees only the news they want: articles from their feeds are correctly categorized and anything matching their free-text exclusion criteria is reliably kept out of the reading list.
-**Current focus:** Phase 1 - Android Shell & First Feed
+**Current focus:** Phase 2 - Complete Feed Reader
 
 ## Current Position
 
-Phase: 1 of 6 (Android Shell & First Feed)
-Plan: 0 of TBD in current phase
+Phase: 2 of 6 (Complete Feed Reader)
+Plan: Not started
 Status: Ready to plan
-Last activity: 2026-11-23 — Roadmap created (6 phases, all 68 v1 requirements mapped)
+Last activity: 2026-11-24 — Phase 1 complete, transitioned to Phase 2
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Performance Metrics
 
@@ -45,7 +45,7 @@ Progress: [░░░░░░░░░░] 0%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 1 | 0 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -65,6 +65,8 @@ Recent decisions affecting current work:
 - [Roadmap]: The launch (Phase 6) depends only on Phase 4. Phase 5 items that are not ready at launch ship in a post-launch update.
 - [Roadmap]: BG-03 (refresh on open) and BG-05 (retention) run in the foreground, so they sit in Phases 2 and 4, outside the risky background phase.
 - [Roadmap]: When a backend is configured, unanalyzed articles are held back (FILT-11). With no backend, the app is a plain reader (DIST-05).
+- [Phase 1]: Built by the software factory (jobs 001–008), no GSD PLAN/SUMMARY files; UAT 13/14 pass (release/Play deferred to Phase 6), verification 12/12, security 28/28 closed.
+- [Phase 1]: Strict production-only CSP (job 008): `script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`.
 
 ### Pending Todos
 
@@ -72,6 +74,7 @@ None yet.
 
 ### Blockers/Concerns
 
+- [Phase 2]: Before rendering feed/reader HTML, restrict media, forms and fonts (DOMPurify config or `media-src 'none'; form-action 'none'; font-src 'self'`). Reader mode must live with `img-src 'self' data:` (remote images need an explicit decision + tracking-pixel stripping), `frame-src 'none'` and `base-uri 'none'` (`<base>` only inside a DOMParser document). See 01-SECURITY.md forward flags.
 - [Phase 6]: One release only, at the end (D-05, revised 2026-11-23). Closed testing (12 testers, 14 continuous days) plus Google's production-access review run after the upload, so the launch takes at least two weeks. Line up the 12 testers before uploading.
 - [Phase 3/4]: Run AI-SPEC before planning. The taxonomy definitions (including what "Country" means) and the AI-08 accuracy threshold are not agreed yet.
 - [Phase 5]: Needs a physical Gemini Nano-capable device plus Samsung and Xiaomi phones. The background mechanism (Background Runner or WorkManager) stays open until the spike.
@@ -86,6 +89,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-23T11:33:12.824Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-android-shell-first-feed/01-CONTEXT.md
+Last session: 2026-11-24T07:30:00Z
+Stopped at: Phase 1 complete, ready to plan Phase 2
+Resume file: None
