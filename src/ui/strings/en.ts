@@ -4,6 +4,9 @@ export const en = {
   app: {
     name: 'feed-reader',
   },
+  common: {
+    back: 'Back',
+  },
   tabs: {
     list: 'List',
     feeds: 'Feeds',
@@ -37,6 +40,19 @@ export const en = {
       tooLarge: 'This feed is too large to add (over 5 MB).',
       saveFailed: "Couldn't save the feed. Try again.",
     },
+  },
+  reader: {
+    byline: 'By {author}',
+    noText: "There's no text for this article. Share the link to read it elsewhere.",
+    notAvailable: 'This article is no longer available.',
+    embeddedMedia: 'Embedded media',
+    shareTitle: 'Share article',
+  },
+  linkSheet: {
+    share: 'Share link',
+    copy: 'Copy link',
+    copied: 'Link copied',
+    copyFailed: "Couldn't copy the link.",
   },
 };
 

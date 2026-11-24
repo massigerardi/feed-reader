@@ -1,0 +1,231 @@
+/*
+ * The reader column and article typography (UI-SPEC § Reader). Every reader size is an em multiple
+ * of --reader-font-size; the source line, byline and messages stay at 14px.
+ * The secondary surface and the quote border use Ionic's own fallbacks for the light palette, which
+ * leaves those step variables unset.
+ */
+.reader-column {
+  --reader-font-size: 16px;
+  --reader-surface: var(--ion-background-color-step-50, #f2f2f2);
+  box-sizing: border-box;
+  max-width: 680px;
+  margin: 0 auto;
+  /* The tab bar is hidden here, so the column clears the navigation bar itself. */
+  padding: 24px 16px calc(48px + var(--ion-safe-area-bottom, 0px));
+  font-size: var(--reader-font-size);
+  color: var(--ion-text-color);
+}
+
+.reader-source,
+.reader-byline,
+.reader-message {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+}
+
+.reader-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reader-favicon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+.reader-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-title {
+  margin: 8px 0 0;
+  font-size: 1.5em;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.reader-byline {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* A middle dot between the author and the date. */
+.reader-author + .reader-date::before {
+  content: "\00b7";
+  margin: 0 4px;
+}
+
+.reader-body,
+.reader-column > .reader-message {
+  margin-top: 24px;
+}
+
+.reader-body {
+  font-size: 1em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.reader-body :is(p, ul, ol, dl, blockquote, figure, h1, h2, h3, h4, h5, h6, .reader-scroll-x) {
+  margin: 0 0 1em;
+}
+
+.reader-body :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+
+.reader-body :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.25em;
+  line-height: 1.3;
+}
+
+/* Two weights only, also for feed markup: emphasis is 500, never 600 or 700. */
+.reader-body :is(b, strong, h1, h2, h3, h4, h5, h6, th) {
+  font-weight: 500;
+}
+
+.reader-body :is(code, pre, figcaption) {
+  font-size: 0.875em;
+  line-height: 1.43;
+}
+
+.reader-body figcaption {
+  color: var(--ion-color-medium);
+}
+
+.reader-body :is(code, pre) {
+  background: var(--reader-surface);
+  border-radius: 4px;
+}
+
+.reader-body code {
+  padding: 0 4px;
+}
+
+.reader-body pre {
+  margin: 0;
+  padding: 8px;
+}
+
+.reader-body pre code {
+  padding: 0;
+  font-size: 1em;
+}
+
+.reader-body blockquote {
+  margin-inline: 0;
+  padding: 0 16px;
+  border-inline-start: 4px solid
+    var(--ion-color-step-200, var(--ion-background-color-step-200, #cccccc));
+}
+
+.reader-body a {
+  color: var(--ion-color-primary);
+  text-decoration: underline;
+}
+
+/* pre and table scroll sideways on their own, so the page never does. */
+.reader-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.reader-scroll-x table {
+  border-collapse: collapse;
+}
+
+.reader-scroll-x :is(th, td) {
+  padding: 4px 8px;
+  text-align: start;
+  vertical-align: top;
+}
+
+/* Inert image placeholder: the canvas gives the aspect ratio, capped at 240px tall. */
+.reader-image {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+  margin: 0 0 1em;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--reader-surface);
+}
+
+.reader-image > * {
+  grid-area: 1 / 1;
+}
+
+.reader-image-sizer {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+}
+
+.reader-image ion-icon,
+.reader-media ion-icon {
+  font-size: 32px;
+  color: var(--ion-color-medium);
+}
+
+/* Embedded media placeholder (D-06). */
+.reader-media {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 100%;
+  height: 96px;
+  margin: 0 0 1em;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--reader-surface);
+  color: var(--ion-text-color);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+button.reader-media:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
+}
+
+.reader-media-host {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ion-color-medium);
+}
+
+.reader-skeleton-source {
+  width: 40%;
+}
+
+.reader-skeleton-title {
+  width: 100%;
+  height: 1.5em;
+  margin-top: 8px;
+}
+
+.reader-skeleton-title-end {
+  width: 70%;
+}
+
+.reader-skeleton-body {
+  margin-top: 24px;
+}

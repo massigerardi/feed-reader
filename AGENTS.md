@@ -37,7 +37,17 @@ paged, keyset query of non-filtered articles (`listVisible`) and its index
 article service `src/services/articles/` (`listReadingList`) on the database
 opened once in `src/services/database.ts`, the Preferences adapter
 `src/platform/preferences.ts`, and the virtualized List tab with the newest/oldest
-sort order in its ⋮ menu, persisted through Preferences.
+sort order in its ⋮ menu, persisted through Preferences. The reader exists
+(READ-01): a tap on a list row pushes `/list/article/:id` (`readerPath`), a
+full-screen page that reads the article with `getReaderArticle` and renders its
+body (feed content, else the summary) through `sanitizeArticleHtml` in
+`src/services/reader/sanitize.ts`, which turns the HTML into a `ReaderNode` tree
+that `src/ui/reader/ArticleBody.tsx` maps to React elements. Images are inert
+placeholders that load nothing, tracking pixels are dropped, embedded media become
+placeholders, and a link or media tap opens the Share link / Copy link sheet
+(`src/ui/reader/LinkSheet.tsx`, over `src/platform/share.ts`).
+`fixtures/feeds/rss2-hostile-content.xml` holds the hostile cases that
+`tests/e2e/sanitize.spec.ts` checks.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -93,8 +103,9 @@ Reviewers and the builder look at the app in a desktop Chromium at phone size,
 not on a device, so `npm run dev` must give a working app in a plain browser:
 
 - `src/platform/` has web stand-ins for the native adapters: `jeep-sqlite` for
-  the database and fixtures for HTTP now; plain storage for secrets (dev only)
-  and no-ops for share, haptics and the background runner come with those
+  the database and fixtures for HTTP now; the share adapter
+  (`src/platform/share.ts`) is a no-op in the browser. Plain storage for secrets
+  (dev only) and no-ops for haptics and the background runner come with those
   features.
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
@@ -144,8 +155,13 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   by hand, keeping the snapshot in step with the schema (see `0002_*`).
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
-- Feed and page HTML is untrusted: sanitize it with DOMPurify before rendering.
-  Titles and list text are rendered as text, never through `innerHTML`.
+- Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`
+  (DOMPurify on a detached `DOMParser` document) into `ReaderNode`s, which
+  `ArticleBody` renders as React elements; never `innerHTML` or
+  `dangerouslySetInnerHTML`. Relative URLs are resolved in code with `new URL`,
+  never through a `<base>` in the live document (CSP `base-uri 'none'` stays). A
+  link tap never navigates the WebView: it opens the link sheet. Titles and list
+  text are rendered as text, never through `innerHTML`.
 - The production `index.html` carries a strict Content-Security-Policy meta tag,
   injected at build time by the `content-security-policy` plugin in
   `vite.config.ts`; the dev server has none. Any change to the policy (for example
@@ -202,7 +218,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   background on a tab root (`ionBackButton`, priority 1, tab paths in
   `src/ui/tabBar.ts`) and on any other page with nothing to pop (priority -1).
   Open overlays close first, and pages pushed inside a tab pop first, through
-  Ionic's own handlers. A new tab adds its root path to `TAB_PATHS`.
+  Ionic's own handlers. A new tab adds its root path to `TAB_PATHS`. Full-screen
+  routes (`isFullScreenRoute` in `src/ui/tabBar.ts`, such as the reader) hide the
+  tab bar.
 - The splash stays up until `AppShell` has rendered and calls `hideSplash()`
   from `src/platform/splash.ts`.
 - `MainActivity` follows night mode on every configuration change and resume:

@@ -240,6 +240,71 @@ describe('article repository', () => {
     });
   });
 
+  describe('getArticle', () => {
+    it('returns the article with its feed and feed content', async () => {
+      const { repo, sqlite, feed } = await withFeed([
+        {
+          ...article('Full', 100),
+          link: 'https://example.com/full',
+          author: 'Ada',
+          summary: '<p>Summary</p>',
+          content: '<p>Content</p>',
+        },
+      ]);
+      sqlite
+        .prepare('UPDATE feeds SET favicon = ? WHERE id = ?')
+        .run('data:image/png;base64,AA', feed.id);
+      expect(await repo.getArticle(idOf(sqlite, 'Full'))).toEqual({
+        id: idOf(sqlite, 'Full'),
+        feedId: feed.id,
+        title: 'Full',
+        link: 'https://example.com/full',
+        author: 'Ada',
+        summary: '<p>Summary</p>',
+        publishedAt: 100,
+        fetchedAt: 1000,
+        feedTitle: 'Example',
+        feedUrl: 'https://example.com/feed',
+        feedFavicon: 'data:image/png;base64,AA',
+        contentHtml: '<p>Content</p>',
+      });
+    });
+
+    it('returns null content for an article without feed content', async () => {
+      const { repo, sqlite } = await withFeed([article('Bare', null)]);
+      expect(await repo.getArticle(idOf(sqlite, 'Bare'))).toMatchObject({
+        title: 'Bare',
+        link: null,
+        author: null,
+        summary: null,
+        publishedAt: null,
+        feedFavicon: null,
+        contentHtml: null,
+      });
+    });
+
+    it('returns a filtered article too', async () => {
+      const { repo, sqlite } = await withFeed([article('Hidden', 1)]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      expect(await repo.getArticle(idOf(sqlite, 'Hidden'))).toMatchObject({ title: 'Hidden' });
+    });
+
+    it('returns undefined for an unknown id', async () => {
+      const { repo } = await withFeed([article('A', 1)]);
+      expect(await repo.getArticle(999_999)).toBeUndefined();
+    });
+
+    it('gives every selected column its own name', async () => {
+      const { repo, sqlite, queries } = await withFeed([article('A', 1)]);
+      await repo.getArticle(idOf(sqlite, 'A'));
+      const names = sqlite
+        .prepare(queries[queries.length - 1].query)
+        .columns()
+        .map((column) => column.name);
+      expect(new Set(names).size).toBe(names.length);
+    });
+  });
+
   it.each(['newest', 'oldest'] as const)(
     'reads the %s-first order from idx_articles_sort_key without a temporary sort',
     async (order) => {

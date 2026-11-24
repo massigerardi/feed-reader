@@ -1,0 +1,6 @@
+/* The URL header stays on one line; long URLs end in an ellipsis. */
+.link-sheet .action-sheet-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
