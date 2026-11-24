@@ -1,0 +1,16 @@
+<!-- A site home page that declares two readable feeds, plus a JSON Feed and a javascript: link
+     that discovery must ignore (FEED-02 autodiscovery) -->
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Example Network</title>
+    <link rel="alternate" type="application/rss+xml" title="Example RSS" href="/rss2-utf8-content.xml">
+    <link rel="alternate" type="application/feed+json" title="Example JSON" href="/feed.json">
+    <link rel="alternate" type="application/rss+xml" title="Hostile" href="javascript:alert(1)">
+    <link rel="Alternate" type="application/atom+xml" href="/atom-xml-base.xml">
+  </head>
+  <body>
+    <h1>Example Network</h1>
+  </body>
+</html>
