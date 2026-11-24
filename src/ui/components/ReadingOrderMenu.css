@@ -1,7 +1,11 @@
-/* The full-width 1px line between the sort order and the actions, in the list's border colour. */
+/* The full-width 1px line between the sort order and the actions. The theme sets no
+   --ion-border-color, so it falls back to a step colour that shows on the dark popover too. */
 .reading-menu-divider {
   height: 1px;
   margin: 0;
   border: 0;
-  background: var(--ion-border-color, var(--ion-color-light-shade));
+  background: var(
+    --ion-border-color,
+    var(--ion-background-color-step-150, var(--ion-color-light-shade))
+  );
 }
