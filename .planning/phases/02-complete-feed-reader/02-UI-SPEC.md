@@ -1,7 +1,8 @@
 ---
 phase: "2"
 slug: "complete-feed-reader"
-status: draft
+status: approved
+reviewed_at: "2026-11-24"
 shadcn_initialized: false
 preset: none
 created: "2026-11-24"
@@ -187,6 +188,7 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Tabs | `tabs.saved` | Saved |
 | Common | `common.back` / `common.undo` / `common.view` / `common.tryAgain` / `common.settings` | Back (only the `IonBackButton` text) / Undo / View / Try again / Settings. There is no generic `common.ok` or `common.cancel`: every dismiss or confirm button names its action (see the OPML, Feed settings and Link sheet rows). |
 | List menu | `readingList.unreadOnly` / `readingList.markAllRead` / `readingList.feedSettings` | Unread only / Mark all as read / Feed settings |
+| List menu | `readingList.markAllReadFailed` | Couldn't mark articles as read. |
 | List rows (a11y) | `readingList.row.saved` / `readingList.row.read` | Saved / Read (appended to the row's accessible name) |
 | Swipe | `readingList.swipe.markRead` / `markUnread` / `save` / `unsave` | Read / Unread / Save / Unsave |
 | Refresh | `refresh.newArticles` (plural) | 1 new article / {count} new articles |
@@ -212,6 +214,7 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Feed settings | `feedSettings.title` | Feed settings |
 | Feed settings | `feedSettings.nameLabel` / `nameHelper` | Name / Leave empty to use the name from the feed. |
 | Feed settings | `feedSettings.urlLabel` | Feed URL |
+| Feed settings | `feedSettings.urlRequired` | Enter a feed URL |
 | Feed settings | `feedSettings.fullArticle` / `fullArticleHelper` | Always fetch full article / Downloads the full page of new articles when feeds refresh, so they're ready to read offline. Uses more data. |
 | Feed settings | `feedSettings.save` / `saving` / `saved` | Save changes / Checking the feed… / Feed updated |
 | Feed settings | `feedSettings.statusHeader` | Status |
@@ -228,6 +231,7 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | OPML | `opml.errorHeader` / `opml.errorUnreadable` / `opml.errorEmpty` | Couldn't import this file / (see Copywriting Contract) |
 | OPML | `opml.exportTitle` / `opml.exportFailed` | Export feeds / Couldn't export your feeds. Try again. |
 | Reader | `reader.previous` / `reader.next` | Previous article / Next article |
+| Reader | `reader.nextFailed` | Couldn't load the next article. |
 | Reader | `reader.share` / `reader.shareTitle` | Share / Share article |
 | Reader | `reader.textSettings` | Text and theme |
 | Reader | `reader.save` / `reader.unsave` | Save / Remove from saved |
@@ -502,41 +506,91 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
 
 ## UI Considerations
 
-Applicable state considerations resolved: 26 covered, 4 backstop, 1 unresolved.
+Produced by the UI-consideration probe (step 9.5) after checker approval. Element kinds were confirmed by hand for E1–E13. **All 64 applicable considerations are addressed: 51 resolved explicit and 13 dismissed with a reason. On top of those, 4 backstop checks harden explicit items, and 1 unresolved assumption qualifies E1/partial for the Saved view.** Empty-state and error **copy** lives in the Copywriting Contract; these rows reference it rather than restating it.
 
-| Category | Element(s) | Status | Resolution / Reason |
-|----------|------------|--------|---------------------|
-| empty | Reading list, All (list-collection) | ✅ covered | 0 feeds shows the first-run state, Unread only with 0 unread shows "All caught up", and 0 articles shows "No articles yet", each with the Copywriting Contract copy and buttons |
-| empty | Per-feed list (list-collection) | ✅ covered | Same "All caught up" / "No articles yet" states as All, scoped to the feed |
-| empty | Saved view (list-collection) | ✅ covered | 0 saved articles shows "Nothing saved yet" with the swipe/Save hint |
-| empty | Feeds list (list-collection) | ✅ covered | 0 feeds shows the first-run state with Add feed + Import OPML. The FAB stays visible. |
-| empty | Reader body (media / static-content) | ✅ covered | No feed content, extraction failed and no summary shows the `reader.noText` copy. A deleted article shows `reader.notAvailable`. |
-| loading | Reading lists (list-collection) | ✅ covered | Pull-to-refresh shows the IonRefresher spinner. Auto and post-import refresh show the header IonProgressBar. Next-page loads are silent (prefetch 20 rows ahead, existing). |
-| loading | Reader (media) | ✅ covered | An SQLite read shows IonSkeletonText. Extraction shows an inline spinner + "Loading full article…" over the summary. Image loads show a spinner inside each placeholder. |
-| loading | Thumbnails (media) | ✅ covered | 72×72 secondary-surface box, then a 150ms fade-in |
-| loading | Add-feed sheet / Feed settings save (form) | ✅ covered | Header IonProgressBar + "Looking for a feed…" / "Checking the feed…". Inputs are disabled and the sheet cannot be dismissed while pending (existing). |
-| loading | OPML import (interactive-control) | ✅ covered | IonLoading "Importing feeds…", then the summary alert |
-| error | Refresh (list-collection) | ✅ covered | The failure toast + View goes to the Feeds tab. Per-feed rows show "Last update failed" in danger. Feed settings shows the mapped error. |
-| error | Reader extraction (media) | ✅ covered | The notice block + Try again. The offline variant has no button. The summary is always shown. |
-| error | Reader images (media) | ✅ covered | "Image unavailable" placeholder, and tap retries |
-| error | Add feed / Feed settings URL (form) | ✅ covered | Inline danger `role="alert"` with the existing `addFeed.errors.*` and the new "No feed found on this site" copy |
-| error | OPML import/export (interactive-control) | ✅ covered | The unreadable / empty-file alerts and the export-failure toast from the Copywriting Contract |
-| error | Copy link (interactive-control) | ✅ covered | Toast "Couldn't copy the link." |
-| populated | Reading-list rows (list-collection) | ✅ covered | 112px rows: 2-line title, favicon · source · time, optional saved bookmark, collapsed or 72px thumbnail, unread/read styling |
-| populated | Feeds rows (list-collection) | ✅ covered | Favicon, name, one health hint, unread count, ⋮ |
-| populated | Reader (media) | ✅ covered | Source line, title, byline/date, body at the user's reader size, max-width 680px |
-| partial | Article rows missing a date, favicon or thumbnail (list-collection) | ✅ covered | No date hides the time and its dot (existing). No favicon falls back to `logoRss`. No thumbnail collapses the slot. |
-| partial | Reader missing an author (static-content) | ✅ covered | The byline is omitted, and only the date shows |
-| partial | Picker entries without a title (list-collection) | ✅ covered | "Untitled feed" + type · URL |
-| overflow | Reading lists with thousands of rows (list-collection) | ✅ covered | TanStack Virtual + keyset paging (existing LIST-01 contract) |
-| overflow | Reader wide content (static-content) | ✅ covered | `pre`/tables scroll horizontally in their own containers. Images max-width 100%. `overflow-wrap: anywhere`. |
-| zero-one-many | Counts in toasts, OPML summary, picker, unread (list-collection) | ✅ covered | Every count uses `plural()` with one/other forms. The unread count is hidden at 0. The picker only appears at ≥ 2. |
-| long-text | Row titles, source names, feed names, page titles (static-content / nav) | ✅ covered | Titles clamp to 2 lines. Source, feed name, per-feed header title and picker URL are 1 line with ellipsis. The time never truncates. |
-| long-text | Reader text at 24px size step (static-content) | 🧪 backstop | Visual check at 412×915 that the 24px step keeps the title, byline and toolbar intact, light and dark (Playwright screenshot or device) |
-| overflow | Edge dead-zone vs system back gesture (interactive-control) | 🧪 backstop | Device check: swipes starting within 32px of an edge go to Android back, in the list and in the reader |
-| populated | Theme switch re-themes the status/nav bar icons (nav) | 🧪 backstop | Device check: picking Dark while the system is Light (and the reverse) gives readable bar icons |
-| loading | Scroll anchoring on auto refresh (list-collection) | 🧪 backstop | Held-out test: insert N rows above a scrolled list, and the first visible article id is unchanged |
-| partial | Saved articles whose feed was removed: favicon source after D-19 migration | ⚠ unresolved | The planner picks the D-19 storage model. The UI contract only requires that the source name and favicon still render. If the favicon is not kept, the `logoRss` fallback applies. |
+**Elements:** E1 Reading list (list-collection) · E2 Row thumbnail (media) · E3 List ⋮ menu (interactive-control) · E4 Feeds tab (list-collection, nav) · E5 Feed settings (form) · E6 Add-feed sheet + picker (form, list-collection) · E7 OPML import/export (interactive-control) · E8 Reader content (media, static-content) · E9 Reader footer + paging (nav, interactive-control) · E10 Aa sheet + Settings (interactive-control, form) · E11 Link action sheet (interactive-control) · E12 EmptyState component (static-content, interactive-control) · E13 Tab bar + tab-root headers (nav)
+
+### Resolved — explicit (lift into `must_haves.truths` as plain strings)
+
+- E1/empty: With 0 feeds, the reading list shows the first-run EmptyState with **Add feed** and **Import OPML**. With Unread only on and 0 unread, it shows "All caught up" with **Show read articles**. With Unread only off and 0 rows, it shows "No articles yet". The Saved view with 0 saved shows "Nothing saved yet".
+- E1/loading: Pull-to-refresh shows the IonRefresher spinner. Auto refresh (data > 15 min old) and post-import refresh show the header IonProgressBar. Next-page loads are silent (prefetch 20 rows ahead).
+- E1/error: A refresh with failed feeds shows the failure toast with a **View** action that opens the Feeds tab. Rows already loaded stay visible.
+- E1/populated: Each row is a fixed 112px: a 2-line title, favicon · source · relative time, an optional saved bookmark and an optional 72×72 thumbnail. Unread titles are weight 500; read titles are weight 400, dimmed colour, with the favicon and thumbnail at 0.6 opacity.
+- E1/partial: No date hides the time and its separator dot. No favicon falls back to `logoRss` in medium. No thumbnail collapses the slot, and the title takes the full width.
+- E1/overflow: Lists of thousands of rows stay smooth through TanStack Virtual and keyset paging. Row height never changes.
+- E1/zero-one-many: Every count in the list UI (toasts, mark-all-read undo) uses `plural()` one/other forms.
+- E2/empty: With Load images off, or no image on the article, the thumbnail slot is not rendered.
+- E2/loading: With Load images on and no cached thumbnail, a 72×72 secondary-surface box with radius 8px is shown, then the image fades in over 150ms.
+- E2/error: A thumbnail that fails to load removes its box. The change is horizontal only and the row height is unchanged.
+- E2/populated: A loaded thumbnail renders 72×72, `object-fit: cover`, radius 8px, `alt=""`.
+- E3/error: If Mark all as read fails to write to SQLite, the toast "Couldn't mark articles as read." appears, rows keep their read state, and no undo toast is shown.
+- E4/empty: With 0 feeds, the Feeds tab shows the first-run EmptyState and the FAB stays visible above it.
+- E4/loading: Pull-to-refresh on the Feeds tab refreshes all feeds with the refresher spinner. Auto and post-import refreshes show the header IonProgressBar.
+- E4/error: A feed whose last fetch failed shows `alertCircle` plus "Last update failed" in danger on line 2 of its row.
+- E4/populated: A feed row shows a 24px favicon, the display name (16/400, 1 line), one health hint on line 2, the unread count as an IonNote (hidden at 0), and a 48×48 ⋮ button. Feeds are sorted alphabetically by display name.
+- E4/partial: A feed with no favicon shows `logoRss` in medium. A feed never fetched shows "Not updated yet".
+- E4/overflow: The Feeds list scrolls in IonContent. Line 2 shows exactly one health hint, so the row never wraps.
+- E4/zero-one-many: The unread count is hidden at 0, and the "No new articles in {days} days" hint uses `plural()`.
+- E4/long-text: Long feed names truncate to 1 line with an ellipsis, both in rows and in the per-feed page header.
+- E5/empty: An empty Name field saves as "use the feed's own title". An empty Feed URL disables **Save changes** and shows the inline "Enter a feed URL".
+- E5/loading: While saving, the header IonProgressBar and "Checking the feed…" show, and the inputs are disabled.
+- E5/error: URL validation errors appear inline in danger with `role="alert"`, using the AddFeedSheet messages. A URL already followed by another feed shows "You already follow this feed".
+- E5/partial: **Save changes** stays disabled until at least one field differs from the saved value. Toggling "Always fetch full article" saves immediately, independent of the form.
+- E5/long-text: A long feed URL stays on one line inside the input and scrolls horizontally, never wrapping. Status values truncate with an ellipsis.
+- E6/empty: An empty URL field keeps **Add feed** disabled.
+- E6/loading: While discovering or validating, the header IonProgressBar and "Looking for a feed…" show, the inputs are disabled, and the sheet cannot be dismissed.
+- E6/error: If autodiscovery finds nothing, the inline error "No feed found on this site" appears. Network and parse errors use the existing `addFeed.errors.*` copy inline.
+- E6/populated: When ≥ 2 feeds are found, the sheet moves to breakpoint 0.75 and shows "Choose a feed", a "{count} feeds found on {site}" subtitle, and a radio list with the first `<link rel="alternate">` preselected.
+- E6/partial: A discovered feed with no title is listed as "Untitled feed" with `{type} · {url}`.
+- E6/overflow: The picker radio list scrolls inside the sheet, and the actions row stays reachable.
+- E6/zero-one-many: 0 feeds found is the inline error, 1 feed found adds it directly with no picker, and ≥ 2 shows the picker. The subtitle count uses `plural()`.
+- E6/long-text: Picker line 2 (`{type} · {url}`) is 1 line with an ellipsis, and feed titles truncate to 1 line.
+- E7/loading: OPML import shows IonLoading "Importing feeds…" until parsing and inserts finish.
+- E7/error: An unreadable or empty OPML file shows the error alert from the Copywriting Contract. An export failure shows the export-failure toast.
+- E8/empty: An article with no feed content, failed extraction and no summary shows `reader.noText`. A deleted article shows `reader.notAvailable`.
+- E8/loading: An article not yet read from SQLite shows IonSkeletonText (source line, 2 title lines, 6 body lines). During extraction, an inline IonSpinner plus "Loading full article…" (`role="status"`) shows over the feed summary.
+- E8/error: Extraction failure shows the secondary-surface notice with `extractionFailed` copy and **Try again**, and the summary stays visible. When offline with no extraction, the notice shows `offlineSummary` with no button. A failed image shows "Image unavailable", and tapping it retries that image.
+- E8/populated: The reader column is max-width 680px with source line, title (1.5em), byline/date and a sanitized body at `--reader-font-size` with line-height 1.6. When the extracted text arrives, it replaces the summary with a 150ms fade and keeps `scrollTop`.
+- E8/overflow: `pre` and `table` scroll horizontally in their own containers, images are max-width 100%, and the body uses `overflow-wrap: anywhere`, so the page never scrolls horizontally.
+- E8/long-text: The reader title and body wrap freely, with no truncation, at every text-size step.
+- E9/loading: When Next or Previous crosses a page boundary of the current list context, the button shows an IonSpinner while the next page loads.
+- E9/error: If loading the next page fails, the toast "Couldn't load the next article." appears and the reader stays on the current article. Previous is disabled at the start of the context, and Next at the true end.
+- E10/empty: Theme defaults to System, reader text size defaults to step 2 (16px), and Load images automatically defaults to off.
+- E10/error: If a preference write fails, the change still applies for the current session, and no error UI is shown.
+- E10/partial: Theme, text size and Load images each persist independently in Preferences. Changing one never resets another.
+- E12/overflow: EmptyState content stacks in a 320px-max centred column inside IonContent, so the refresher still works on empty screens.
+- E12/long-text: EmptyState heading and body wrap inside the 320px column and are never truncated.
+- E11/long-text: The link action sheet header shows the URL on 1 line, truncated with an ellipsis by the sheet.
+- E11/error: If Copy link fails, the toast "Couldn't copy the link." appears.
+- E13/long-text: Tab-root and per-feed header titles are 1 line with an ellipsis.
+
+### Resolved — backstop (lift as `{ statement, verification: backstop }`)
+
+- { statement: "E8/long-text: At the largest reader text step (×1.5) on a 412×915 viewport, the title, byline and footer toolbar stay intact with no horizontal page scroll, in light and dark theme (Playwright screenshot or device)", verification: backstop }
+- { statement: "E1/overflow: A swipe that starts within 32px of either screen edge never opens item options; it goes to the Android system back gesture, in the reading list and the reader (device check)", verification: backstop }
+- { statement: "E10 theme (supplementary): Choosing Dark while the system is Light (and the reverse) re-themes the status and navigation bar icons so they stay readable (device check)", verification: backstop }
+- { statement: "E1/loading: After an auto refresh inserts N rows above a scrolled list, the first visible article id is unchanged (held-out scroll-anchoring test)", verification: backstop }
+
+### Dismissed (reason recorded)
+
+| Element/category | Reason |
+|------------------|--------|
+| E3/loading | Every menu action is a local SQLite/Preferences write and is effectively instant; no loading UI is warranted |
+| E3/long-text | Menu labels are fixed catalog strings, not user data |
+| E7/long-text | The import summary shows counts only, never feed names or URLs |
+| E9/overflow | The footer has exactly 5 fixed icon buttons, so there is nothing to overflow |
+| E9/long-text | Footer controls are icon-only with fixed aria-labels |
+| E11/loading | Share and copy are immediate OS calls with no in-app wait |
+| E12/loading, E12/error | EmptyState is static content rendered from local state; its buttons start flows with their own loading and error states |
+| E13/loading, E13/error | The tab bar is static navigation with no data of its own |
+| E13/overflow, E10/loading, E10/long-text | 3 fixed tabs; settings controls are local, instant and use fixed labels |
+
+### Unresolved — planner must treat as assumption
+
+| Element/category | Note |
+|------------------|------|
+| ⚠ unresolved — planner must treat as assumption: E1/partial (Saved view) | Saved articles whose feed was removed (D-19): the source name must still render. Whether the favicon survives depends on the D-19 storage model the planner chooses; if it does not, the `logoRss` fallback applies. |
+
 
 ---
 
@@ -567,12 +621,12 @@ No new UI component dependencies. Every library this phase touches (`@mozilla/re
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: FLAG (non-blocking: add-sheet "Close")
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-11-24
