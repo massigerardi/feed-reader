@@ -38,7 +38,7 @@ No Repudiation surface: single-user, local-only app with no server or multi-part
 |-----------|----------|-----------|----------|-------------|------------|--------|
 | T-1-01 | Tampering / EoP (XSS) | Feed titles, names, authors in the bridge-enabled WebView | high | mitigate | Plain-text normalization (`src/core/feed/parse.ts:41-47`); React text only (`ReadingList.tsx:51,53`, `Feeds.tsx:45,51`); 0 HTML sinks in `src/` and `index.html` | closed |
 | T-1-02 | Tampering / EoP (XSS) | Raw feed HTML (`summary`, `content:encoded`) | high | mitigate | Stored only (`src/data/repos/feeds.ts:91-98`), never read or rendered in Phase 1; DOMPurify required at render (AGENTS.md) | closed |
-| T-1-03 | Tampering / EoP (defence in depth) | WebView document policy (CSP) | medium | mitigate | Strict `Content-Security-Policy` expected by ROADMAP Phase 1 Notes; none in `index.html`, `dist/index.html`, config or native code | open — below high threshold (non-blocking) |
+| T-1-03 | Tampering / EoP (defence in depth) | WebView document policy (CSP) | medium | mitigate | Build-only Vite plugin injects a CSP meta right after `<meta charset>` in `dist/index.html`: `script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'` (`vite.config.ts`, factory job 008, merged c50c789); guarded by `tests/build/csp.test.ts`; dev server intentionally without CSP | closed |
 | T-1-04 | Tampering | Feed-supplied URLs (`javascript:`, `data:`, `file:`) | medium | mitigate | Resolved and limited to http(s) (`parse.ts:50-60,75-77`); no feed-derived href/src in UI | closed |
 | T-1-05 | Spoofing / Tampering | Redirects to non-http schemes; https→http downgrade | medium | mitigate | Manual redirect follower: http/https only, no downgrade, max 5 hops (`src/platform/http.ts:10,18-28,66-70`) | closed |
 | T-1-06 | Tampering / Info disclosure | App-wide cleartext HTTP | medium | accept | See R-1-01 | closed |
@@ -69,7 +69,7 @@ No Repudiation surface: single-user, local-only app with no server or multi-part
 *Severity: critical > high > medium > low — only open threats at or above workflow.security_block_on (high) count toward threats_open*
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
 
-**T-1-03 must become blocking before any HTML rendering lands** (Phase 2 reader mode READ-01, thumbnails/images LIST-02). Expected policy: `script-src 'self'`, `object-src 'none'`, `frame-src 'none'`, `base-uri 'none'`, `img-src 'self' data:` (plus https hosts once remote images land); `style-src` needs `'unsafe-inline'` for Ionic and `src/ui/theme/dynamicColor.ts`. Production build only: Vite dev and jeep-sqlite need looser rules.
+**T-1-03 follow-up for Phase 2** (reader mode READ-01, thumbnails/images LIST-02): the policy has no `default-src` by design, so `connect-src`, `font-src`, `media-src` and `form-action` are unrestricted. Before HTML rendering lands, either configure DOMPurify to drop remote media, forms and fonts, or add `media-src 'none'; form-action 'none'; font-src 'self'`. Reader mode must work within `img-src 'self' data:` (add https hosts once remote images land, and strip tracking pixels), `frame-src 'none'` and `base-uri 'none'` (no live `<base>` tag).
 
 ---
 
@@ -101,6 +101,7 @@ No Repudiation surface: single-user, local-only app with no server or multi-part
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-11-23 | 28 | 27 | 1 (0 blocking) | gsd-security-auditor (retroactive STRIDE, ASVS L1) |
+| 2026-11-24 | 28 | 28 | 0 | orchestrator: T-1-03 closed by factory job 008 (security review PASS, re-verification 12/12) |
 
 ---
 
@@ -111,4 +112,4 @@ No Repudiation surface: single-user, local-only app with no server or multi-part
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-11-23 (T-1-03 open, non-blocking, must be closed before Phase 2 HTML rendering)
+**Approval:** verified 2026-11-23; T-1-03 closed 2026-11-24 by job 008 (CSP device boot check pending as a human item in 01-VERIFICATION.md)
