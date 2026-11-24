@@ -71,6 +71,11 @@ export async function markArticleUnread(id: number): Promise<void> {
   await (await articleRepo()).setRead(id, false, Date.now());
 }
 
+// Marks the article read or unread, as a swipe on its row does.
+export async function setArticleRead(id: number, read: boolean): Promise<void> {
+  await (await articleRepo()).setRead(id, read, Date.now());
+}
+
 export async function setArticleSaved(id: number, saved: boolean): Promise<void> {
   await (await articleRepo()).setStarred(id, saved, Date.now());
 }

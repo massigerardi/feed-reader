@@ -1,9 +1,31 @@
-import { IonIcon, useIonRouter } from '@ionic/react';
+import {
+  IonIcon,
+  IonItem,
+  IonItemOption,
+  IonItemOptions,
+  IonItemSliding,
+  useIonRouter,
+} from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { bookmark } from 'ionicons/icons';
-import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import type { ArticleView, ReadingOrder } from '../../services/articles';
+import { bookmark, bookmarkOutline, mailOpenOutline, mailUnreadOutline } from 'ionicons/icons';
+import {
+  type MouseEvent,
+  type ReactElement,
+  type TouchEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
+import { impactLight } from '../../platform/haptics';
+import {
+  type ArticleView,
+  type ReadingOrder,
+  setArticleRead,
+  setArticleSaved,
+} from '../../services/articles';
+import { startsInEdgeZone } from '../gestures/edgeDeadZone';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
 import { formatRelativeTime } from '../relativeTime';
@@ -15,6 +37,7 @@ import './ReadingList.css';
 const ROW_HEIGHT = 112;
 // Load the next page while this many loaded rows are still below the viewport.
 const PREFETCH_ROWS = 20;
+const { swipe } = strings.readingList;
 
 type Props = {
   view: ArticleView;
@@ -34,10 +57,26 @@ type Props = {
   emptyState: (rowCount: number) => ReactElement | null;
 };
 
+// The row an event happened in, whose options a swipe reveals.
+function slidingRow(target: EventTarget): HTMLIonItemSlidingElement | null {
+  return target instanceof Element ? target.closest('ion-item-sliding') : null;
+}
+
+// Before the row's own swipe gesture sees a touch or mouse down, turns it off for a gesture that
+// starts in a screen-edge zone, which belongs to the system back gesture, and on again for any
+// other. It has to happen in this same event: the gesture decides on pointer-down.
+function guardEdgeZone(target: EventTarget, clientX: number): void {
+  const row = slidingRow(target);
+  if (row !== null) {
+    row.disabled = startsInEdgeZone(clientX, window.innerWidth);
+  }
+}
+
 // The view's articles, paged from SQLite as the user scrolls. Only the rows near the
 // viewport are in the DOM. A tap on a row opens the article in the reader and dims the row in
 // place, without refetching the list, also with Unread only on. Rows inserted above a scrolled list keep the rows on screen
-// where they are (UI-SPEC I-7).
+// where they are (UI-SPEC I-7). A swipe left toggles the row's read state and a swipe right its
+// saved state, in place, without refetching the list either (D-12, D-13).
 export function ReadingList({
   view,
   tab,
@@ -97,6 +136,29 @@ export function ReadingList({
     }
   }, [hasNextPage, isFetchingNextPage, isPlaceholderData, lastIndex, rows.length, fetchNextPage]);
 
+  // A full swipe or a tap on the revealed option: shows the new state at once in every cached list,
+  // closes the row and writes it. A failed write puts the row back, silently.
+  const toggleRead = async (target: EventTarget, id: number, read: boolean) => {
+    patchArticleInLists(queryClient, id, { isRead: read });
+    void slidingRow(target)?.close();
+    void impactLight();
+    try {
+      await setArticleRead(id, read);
+    } catch {
+      patchArticleInLists(queryClient, id, { isRead: !read });
+    }
+  };
+  const toggleSaved = async (target: EventTarget, id: number, saved: boolean) => {
+    patchArticleInLists(queryClient, id, { isStarred: saved });
+    void slidingRow(target)?.close();
+    void impactLight();
+    try {
+      await setArticleSaved(id, saved);
+    } catch {
+      patchArticleInLists(queryClient, id, { isStarred: !saved });
+    }
+  };
+
   const empty = data !== undefined && !isPlaceholderData ? emptyState(rows.length) : null;
   if (empty !== null) {
     return empty;
@@ -104,7 +166,14 @@ export function ReadingList({
 
   const now = Date.now();
   return (
-    <ul className="reading-list" style={{ height: virtualizer.getTotalSize() }}>
+    <ul
+      className="reading-list"
+      style={{ height: virtualizer.getTotalSize() }}
+      onTouchStartCapture={(event: TouchEvent) =>
+        guardEdgeZone(event.target, event.touches[0].clientX)
+      }
+      onMouseDownCapture={(event: MouseEvent) => guardEdgeZone(event.target, event.clientX)}
+    >
       {items.map((item) => {
         const row = rows[item.index];
         return (
@@ -113,38 +182,78 @@ export function ReadingList({
             className={row.isRead ? 'reading-row reading-row--read' : 'reading-row'}
             style={{ transform: `translateY(${item.start}px)` }}
           >
-            <button
-              type="button"
-              className="reading-row-hit"
-              onClick={() => {
-                patchArticleInLists(queryClient, row.id, { isRead: true });
-                onOpenArticle();
-                router.push(readerPath(tab, row.id));
-              }}
-            >
-              {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
-              <span className="reading-row-title">{row.title}</span>
-              <span className="reading-row-meta">
-                <span className="reading-row-source">{row.feedTitle}</span>
-                {row.publishedAt !== null && (
-                  <time
-                    className="reading-row-time"
-                    dateTime={new Date(row.publishedAt).toISOString()}
-                  >
-                    {formatRelativeTime(row.publishedAt, now)}
-                  </time>
-                )}
-                {row.isStarred && (
-                  <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
-                )}
-              </span>
-              {row.isStarred && (
-                <span className="reading-row-hidden">{strings.readingList.row.saved}</span>
-              )}
-              {row.isRead && (
-                <span className="reading-row-hidden">{strings.readingList.row.read}</span>
-              )}
-            </button>
+            <IonItemSliding className="reading-row-sliding">
+              <IonItemOptions
+                side="start"
+                onIonSwipe={(event) => void toggleSaved(event.target, row.id, !row.isStarred)}
+              >
+                <IonItemOption
+                  className="reading-row-option"
+                  color="primary"
+                  expandable
+                  onClick={(event) => void toggleSaved(event.target, row.id, !row.isStarred)}
+                >
+                  <IonIcon
+                    slot="top"
+                    icon={row.isStarred ? bookmark : bookmarkOutline}
+                    aria-hidden="true"
+                  />
+                  {row.isStarred ? swipe.unsave : swipe.save}
+                </IonItemOption>
+              </IonItemOptions>
+              <IonItem className="reading-row-item" lines="none">
+                <button
+                  type="button"
+                  className="reading-row-hit"
+                  onClick={() => {
+                    patchArticleInLists(queryClient, row.id, { isRead: true });
+                    onOpenArticle();
+                    router.push(readerPath(tab, row.id));
+                  }}
+                >
+                  {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
+                  <span className="reading-row-title">{row.title}</span>
+                  <span className="reading-row-meta">
+                    <span className="reading-row-source">{row.feedTitle}</span>
+                    {row.publishedAt !== null && (
+                      <time
+                        className="reading-row-time"
+                        dateTime={new Date(row.publishedAt).toISOString()}
+                      >
+                        {formatRelativeTime(row.publishedAt, now)}
+                      </time>
+                    )}
+                    {row.isStarred && (
+                      <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
+                    )}
+                  </span>
+                  {row.isStarred && (
+                    <span className="reading-row-hidden">{strings.readingList.row.saved}</span>
+                  )}
+                  {row.isRead && (
+                    <span className="reading-row-hidden">{strings.readingList.row.read}</span>
+                  )}
+                </button>
+              </IonItem>
+              <IonItemOptions
+                side="end"
+                onIonSwipe={(event) => void toggleRead(event.target, row.id, !row.isRead)}
+              >
+                <IonItemOption
+                  className="reading-row-option"
+                  color="medium"
+                  expandable
+                  onClick={(event) => void toggleRead(event.target, row.id, !row.isRead)}
+                >
+                  <IonIcon
+                    slot="top"
+                    icon={row.isRead ? mailUnreadOutline : mailOpenOutline}
+                    aria-hidden="true"
+                  />
+                  {row.isRead ? swipe.markUnread : swipe.markRead}
+                </IonItemOption>
+              </IonItemOptions>
+            </IonItemSliding>
           </li>
         );
       })}

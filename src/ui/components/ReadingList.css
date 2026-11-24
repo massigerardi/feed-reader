@@ -17,6 +17,31 @@
   border-bottom: 1px solid var(--ion-border-color, var(--ion-color-light-shade));
 }
 
+/* The swipeable row (LIST-10) fills the li. Its IonItem only carries the swipe: no padding, no
+   minimum height and an opaque page background that covers the options until the row slides. */
+.reading-row-sliding,
+.reading-row-item {
+  height: 100%;
+}
+
+.reading-row-item {
+  --background: var(--ion-background-color);
+  --min-height: 100%;
+  --padding-start: 0;
+  --padding-end: 0;
+  --inner-padding-end: 0;
+}
+
+/* The swipe options: 72px wide, at least 48px tall (the row is), with a 24px icon over the label. */
+.reading-row-option {
+  width: 72px;
+}
+
+.reading-row-option ion-icon {
+  margin-bottom: 4px;
+  font-size: 24px;
+}
+
 /* The whole row is one native button that opens the reader, without the button's own chrome. */
 .reading-row-hit {
   box-sizing: border-box;

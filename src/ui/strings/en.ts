@@ -34,6 +34,12 @@ export const en = {
       read: 'Read',
       saved: 'Saved',
     },
+    swipe: {
+      markRead: 'Read',
+      markUnread: 'Unread',
+      save: 'Save',
+      unsave: 'Unsave',
+    },
   },
   emptyStates: {
     firstRun: {
