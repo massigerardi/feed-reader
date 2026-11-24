@@ -2,13 +2,16 @@
 import { createFeedRepo, type FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import { http } from '../../platform/http';
+import { isOnline } from '../../platform/network';
 import { appDatabase } from '../database';
 import { type AddFeedOptions, type AddFeedResult, addFeed } from './addFeed';
 import { discoverFeeds, extractFeedLinks } from './discoverFeeds';
+import { type RefreshAllResult, refreshAll, singleFlight } from './refreshAll';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 
 export type { FeedCandidate } from '../../core';
 export type { AddFeedError, AddFeedOptions, AddFeedResult } from './addFeed';
+export type { RefreshAllResult } from './refreshAll';
 export type { RefreshFeedError, RefreshFeedResult } from './refreshFeed';
 export type { Feed };
 
@@ -42,3 +45,8 @@ export async function addFeedByUrl(
 export async function refreshFeedById(feedId: number): Promise<RefreshFeedResult> {
   return refreshFeed(feedId, { http, feeds: await feedRepo(), now: Date.now });
 }
+
+// Refreshes every saved feed. A call made while a refresh runs gets that refresh's result.
+export const refreshAllFeeds: () => Promise<RefreshAllResult> = singleFlight(async () =>
+  refreshAll({ http, feeds: await feedRepo(), now: Date.now, isOnline }),
+);

@@ -26,11 +26,11 @@ by URL exists (FEED-01): the Drizzle schema, migrations, migration runner and fe
 repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 `src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
 tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
-`src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`, with no UI
-trigger yet) adds only articles the feed does not have, through the repository's
-`insertNewArticles`. The schema holds the analysis-state tables
-(`article_classification`, `criteria`, `criterion_matches`, `analysis_state`,
-`article_override`), without repositories that write them yet. The reading list
+`src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`) adds only
+articles the feed does not have, through the repository's `insertNewArticles`.
+The schema holds the analysis-state tables (`article_classification`, `criteria`,
+`criterion_matches`, `analysis_state`, `article_override`), without repositories
+that write them yet. The reading list
 exists (LIST-01): the article repository `src/data/repos/articles.ts` with the
 paged, keyset query of non-filtered articles (`listVisible`) and its index
 `idx_articles_sort_key` on `(COALESCE(published_at, fetched_at), id)`, the
@@ -65,6 +65,18 @@ change never moves a row (D-13). Read rows carry `reading-row--read`: a weight-4
 title in `--ion-text-color-step-400` and a visually hidden "Read" at the end of the
 row's name. The reader header's Mark as unread button marks the article unread and
 shows a toast.
+Pull-to-refresh exists (LIST-08): an `IonRefresher` on the List and Feeds tabs
+(also on their empty states) calls `useRefreshAll` (`src/ui/useRefreshAll.ts`),
+which runs `refreshAllFeeds` from `src/services/feeds/`. It is single-flight (a
+pull during a run joins it), refreshes every feed through `refreshFeed` at most 4
+at a time (`refreshAll` in `src/services/feeds/refreshAll.ts`), and returns
+`offline` without fetching when `isOnline` from `src/platform/network.ts` (the only
+importer of `@capacitor/network`; `navigator.onLine` in the browser) says so. New
+articles get no analysis rows, so they stay pending for analysis. The toast comes
+from `refreshToast` in `src/ui/refreshMessages.ts`: new articles, failed feeds
+(with a View action that opens the Feeds tab), both, offline, or none when nothing
+changed. The feed repository runs its transactions one after another, because
+Drizzle's begin/commit on the one SQLite connection cannot overlap.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.

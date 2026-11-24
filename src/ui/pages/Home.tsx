@@ -1,4 +1,13 @@
-import { IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
+import {
+  IonContent,
+  IonHeader,
+  IonPage,
+  IonRefresher,
+  IonRefresherContent,
+  IonTitle,
+  IonToolbar,
+  type RefresherCustomEvent,
+} from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { type ReadingOrder, setReadingOrder } from '../../services/articles';
@@ -9,8 +18,10 @@ import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
 import { useFeeds } from '../feedsQuery';
 import { READING_ORDER_QUERY_KEY, useReadingOrder } from '../readingListQuery';
 import { strings } from '../strings';
+import { useRefreshAll } from '../useRefreshAll';
 
-// The List tab: the reading list once a feed exists, otherwise a prompt to add one.
+// The List tab: the reading list once a feed exists, otherwise a prompt to add one. Pulling down
+// refreshes every feed, on either.
 export function Home() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
@@ -19,6 +30,7 @@ export function Home() {
   const contentRef = useRef<HTMLIonContentElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const hasFeeds = feeds !== undefined && feeds.length > 0;
+  const refresh = useRefreshAll();
 
   useEffect(() => {
     void contentRef.current?.getScrollElement().then(setScrollElement);
@@ -34,6 +46,11 @@ export function Home() {
     await setReadingOrder(next);
   };
 
+  const pullToRefresh = async (event: RefresherCustomEvent) => {
+    await refresh();
+    event.detail.complete();
+  };
+
   return (
     <IonPage>
       <IonHeader>
@@ -45,6 +62,9 @@ export function Home() {
         </IonToolbar>
       </IonHeader>
       <IonContent ref={contentRef}>
+        <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>
+          <IonRefresherContent />
+        </IonRefresher>
         {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
         {hasFeeds && order !== undefined && (
           <ReadingList order={order} scrollElement={scrollElement} />

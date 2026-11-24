@@ -264,6 +264,32 @@ describe('feed repository', () => {
       expect(count(sqlite, 'articles')).toBe(2);
     });
 
+    it('saves overlapping calls one after another, and a failed one does not stop the next', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const ids = [];
+      for (const title of ['One', 'Two', 'Three']) {
+        ids.push((await repo.insertWithArticles(newFeed(title), [], 1)).id);
+      }
+      const results = await Promise.allSettled([
+        repo.insertNewArticles(ids[0], [article('guid:a'), article('guid:b', '<p>B</p>')], 2),
+        repo.insertNewArticles(-1, [article('guid:x')], 2),
+        repo.insertWithArticles(newFeed('Four'), [article('guid:c')], 2),
+        repo.insertNewArticles(ids[1], [article('guid:d')], 2),
+        repo.insertNewArticles(ids[2], [article('guid:e'), article('guid:f')], 2),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([
+        'fulfilled',
+        'rejected',
+        'fulfilled',
+        'fulfilled',
+        'fulfilled',
+      ]);
+      expect(count(sqlite, 'feeds')).toBe(4);
+      expect(count(sqlite, 'articles')).toBe(6);
+      expect(count(sqlite, 'article_content')).toBe(1);
+    });
+
     it('adds nothing when an insert fails', async () => {
       const { db, sqlite } = await createMigratedDatabase();
       const repo = createFeedRepo(db);

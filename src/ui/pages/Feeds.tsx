@@ -8,8 +8,11 @@ import {
   IonLabel,
   IonList,
   IonPage,
+  IonRefresher,
+  IonRefresherContent,
   IonTitle,
   IonToolbar,
+  type RefresherCustomEvent,
 } from '@ionic/react';
 import { add, logoRss } from 'ionicons/icons';
 import { useState } from 'react';
@@ -17,11 +20,19 @@ import { AddFeedSheet } from '../components/AddFeedSheet';
 import { NoFeeds } from '../components/NoFeeds';
 import { useFeeds } from '../feedsQuery';
 import { strings } from '../strings';
+import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
 
+// The Feeds tab: the saved feeds and the add button. Pulling down refreshes every feed.
 export function Feeds() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
+  const refresh = useRefreshAll();
+
+  const pullToRefresh = async (event: RefresherCustomEvent) => {
+    await refresh();
+    event.detail.complete();
+  };
 
   return (
     <IonPage>
@@ -31,6 +42,9 @@ export function Feeds() {
         </IonToolbar>
       </IonHeader>
       <IonContent>
+        <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>
+          <IonRefresherContent />
+        </IonRefresher>
         {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
         {feeds !== undefined && feeds.length > 0 && (
           <IonList>
