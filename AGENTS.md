@@ -55,6 +55,16 @@ placeholders, and a link or media tap opens the Share link / Copy link sheet
 (`src/ui/reader/LinkSheet.tsx`, over `src/platform/share.ts`).
 `fixtures/feeds/rss2-hostile-content.xml` holds the hostile cases that
 `tests/e2e/sanitize.spec.ts` checks.
+Read state exists (LIST-03): `articles.is_read` and `read_at` (migration
+`0003_read_state`), written only through the repository's `setRead`, which the
+article service wraps as `openArticle` (the reader calls it once per article id it
+opens) and `markArticleUnread`. `listVisible` returns `isRead`.
+`patchArticleInLists` in `src/ui/readingListCache.ts` patches the row in every
+cached reading-list page in place and never invalidates or refetches, so a read
+change never moves a row (D-13). Read rows carry `reading-row--read`: a weight-400
+title in `--ion-text-color-step-400` and a visually hidden "Read" at the end of the
+row's name. The reader header's Mark as unread button marks the article unread and
+shows a toast.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -151,6 +161,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
+- Read-state writers (the reader today; later mark-all, swipes and paging) go
+  through the repository's `setRead` and update the list with
+  `patchArticleInLists`. They never invalidate or refetch the reading list to show
+  a read change.
 - Article lists are virtualized with TanStack Virtual (bound to `IonContent`'s
   `getScrollElement()`) and paged from SQLite with keyset queries (`LIMIT` plus a
   `WHERE` on the sort key and id, never `OFFSET`) that an index answers without a
