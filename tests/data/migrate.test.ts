@@ -46,6 +46,36 @@ describe('migration runner', () => {
     );
   });
 
+  it('adds the saved-state columns to articles', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, "notnull", dflt_value FROM pragma_table_info(\'articles\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'is_starred', notnull: 1, dflt_value: 'false' },
+        { name: 'starred_at', notnull: 0, dflt_value: null },
+      ]),
+    );
+  });
+
+  it('adds the partial sort index over saved articles', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const index = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+      .get('idx_articles_starred_sort_key') as { sql: string } | undefined;
+    expect(index?.sql).toContain('is_starred');
+    expect(index?.sql).toContain('= 1');
+  });
+
+  it('lists the saved-state migrations in the journal', () => {
+    expect(migrations.map((migration) => migration.tag)).toEqual(
+      expect.arrayContaining(['0004_saved', '0005_saved_sort_key']),
+    );
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);
