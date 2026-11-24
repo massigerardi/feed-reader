@@ -2,6 +2,7 @@ import {
   IonContent,
   IonHeader,
   IonPage,
+  IonProgressBar,
   IonRefresher,
   IonRefresherContent,
   IonTitle,
@@ -17,6 +18,7 @@ import { ReadingList } from '../components/ReadingList';
 import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
 import { useFeeds } from '../feedsQuery';
 import { READING_ORDER_QUERY_KEY, useReadingOrder } from '../readingListQuery';
+import { useAutoRefreshing } from '../refreshStatus';
 import { strings } from '../strings';
 import { useRefreshAll } from '../useRefreshAll';
 
@@ -31,6 +33,7 @@ export function Home() {
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const hasFeeds = feeds !== undefined && feeds.length > 0;
   const refresh = useRefreshAll();
+  const autoRefreshing = useAutoRefreshing();
 
   useEffect(() => {
     void contentRef.current?.getScrollElement().then(setScrollElement);
@@ -47,7 +50,7 @@ export function Home() {
   };
 
   const pullToRefresh = async (event: RefresherCustomEvent) => {
-    await refresh();
+    await refresh('pull');
     event.detail.complete();
   };
 
@@ -59,6 +62,7 @@ export function Home() {
           {hasFeeds && order !== undefined && (
             <ReadingOrderMenu order={order} onChange={changeOrder} />
           )}
+          {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
       </IonHeader>
       <IonContent ref={contentRef}>

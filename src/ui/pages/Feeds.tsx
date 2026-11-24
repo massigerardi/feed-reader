@@ -8,6 +8,7 @@ import {
   IonLabel,
   IonList,
   IonPage,
+  IonProgressBar,
   IonRefresher,
   IonRefresherContent,
   IonTitle,
@@ -19,6 +20,7 @@ import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { NoFeeds } from '../components/NoFeeds';
 import { useFeeds } from '../feedsQuery';
+import { useAutoRefreshing } from '../refreshStatus';
 import { strings } from '../strings';
 import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
@@ -28,9 +30,10 @@ export function Feeds() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
   const refresh = useRefreshAll();
+  const autoRefreshing = useAutoRefreshing();
 
   const pullToRefresh = async (event: RefresherCustomEvent) => {
-    await refresh();
+    await refresh('pull');
     event.detail.complete();
   };
 
@@ -39,6 +42,7 @@ export function Feeds() {
       <IonHeader>
         <IonToolbar>
           <IonTitle>{strings.feeds.title}</IonTitle>
+          {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
       </IonHeader>
       <IonContent>
