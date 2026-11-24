@@ -32,7 +32,8 @@ function fixtureFeeds(): Plugin {
 
 const CONTENT_SECURITY_POLICY =
   "script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +
-  "img-src 'self' data:; style-src 'self' 'unsafe-inline'";
+  "img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'none'; " +
+  "form-action 'none'; font-src 'self'";
 // head-prepend lands right after <head>, so index.html's charset meta moves up with it to
 // stay the first element.
 const CHARSET_META = /\s*<meta charset="UTF-8" \/>\n/;

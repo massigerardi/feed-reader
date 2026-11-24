@@ -16,7 +16,14 @@ import {
   sql,
 } from 'drizzle-orm';
 import type { AppDatabase } from '../database';
-import { articleOverride, articles, criteria, criterionMatches, feeds } from '../schema';
+import {
+  articleContent,
+  articleOverride,
+  articles,
+  criteria,
+  criterionMatches,
+  feeds,
+} from '../schema';
 
 export type ReadingOrder = 'newest' | 'oldest';
 
@@ -30,6 +37,24 @@ export type ReadingListRow = {
   feedTitle: string;
   // COALESCE(published_at, fetched_at): undated articles sort by when they were fetched.
   sortKey: number;
+};
+
+// One article with what the reader shows around it. summary and contentHtml are untrusted raw
+// feed HTML: sanitize them before rendering.
+export type ReaderArticle = {
+  id: number;
+  feedId: number;
+  title: string;
+  link: string | null;
+  author: string | null;
+  summary: string | null;
+  publishedAt: number | null;
+  fetchedAt: number;
+  feedTitle: string;
+  feedUrl: string;
+  feedFavicon: string | null;
+  // Feed content (content:encoded / Atom content), null when the feed carried none.
+  contentHtml: string | null;
 };
 
 export type ReadingListPage = {
@@ -120,6 +145,32 @@ export function createArticleRepo(db: AppDatabase) {
             ? { sortKey: last.sortKey, id: last.id }
             : null,
       };
+    },
+
+    // One article by id, filtered or not, or undefined when there is none.
+    async getArticle(id: number): Promise<ReaderArticle | undefined> {
+      const [row] = await db
+        .select({
+          id: articles.id,
+          feedId: articles.feedId,
+          title: articles.title,
+          link: articles.link,
+          author: articles.author,
+          summary: articles.summary,
+          publishedAt: articles.publishedAt,
+          fetchedAt: articles.fetchedAt,
+          // Aliased, as in listVisible: feeds and articles share column names.
+          feedTitle: sql<string>`${feeds.title}`.as('feed_title'),
+          feedUrl: sql<string>`${feeds.url}`.as('feed_url'),
+          feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
+          contentHtml: sql<string | null>`${articleContent.html}`.as('content_html'),
+        })
+        .from(articles)
+        .innerJoin(feeds, eq(feeds.id, articles.feedId))
+        .leftJoin(articleContent, eq(articleContent.articleId, articles.id))
+        .where(eq(articles.id, id))
+        .limit(1);
+      return row;
     },
   };
 }

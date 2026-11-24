@@ -2,6 +2,7 @@
 import {
   type ArticleRepo,
   createArticleRepo,
+  type ReaderArticle,
   type ReadingCursor,
   type ReadingListPage,
   type ReadingOrder,
@@ -9,6 +10,7 @@ import {
 import { appDatabase } from '../database';
 
 export type {
+  ReaderArticle,
   ReadingCursor,
   ReadingListPage,
   ReadingListRow,
@@ -32,4 +34,9 @@ export async function listReadingList(
   cursor: ReadingCursor | null,
 ): Promise<ReadingListPage> {
   return (await articleRepo()).listVisible({ order, cursor, limit: READING_LIST_PAGE_SIZE });
+}
+
+// One article for the reader, whether or not the reading list shows it; undefined when unknown.
+export async function getReaderArticle(id: number): Promise<ReaderArticle | undefined> {
+  return (await articleRepo()).getArticle(id);
 }

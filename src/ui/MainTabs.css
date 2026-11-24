@@ -1,0 +1,4 @@
+/* Hidden on full-screen pages (isFullScreenRoute in tabBar.ts). */
+ion-tab-bar.tab-bar-hidden {
+  display: none;
+}

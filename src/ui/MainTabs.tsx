@@ -1,21 +1,30 @@
 import { IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from '@ionic/react';
 import { logoRss, newspaperOutline } from 'ionicons/icons';
-import { Navigate, Route } from 'react-router-dom';
+import { Navigate, Route, useLocation } from 'react-router-dom';
 import { Feeds } from './pages/Feeds';
 import { Home } from './pages/Home';
+import { Reader } from './pages/Reader';
 import { strings } from './strings';
-import { TAB_BAR_ID, TAB_PATHS } from './tabBar';
+import { isFullScreenRoute, TAB_BAR_ID, TAB_PATHS } from './tabBar';
+import './MainTabs.css';
 
 // Bottom tabs. Phase 1 shows only List and Feeds; later tabs appear when their feature exists.
+// Full-screen pages pushed inside a tab, such as the reader, hide the tab bar.
 export function MainTabs() {
+  const { pathname } = useLocation();
   return (
     <IonTabs>
       <IonRouterOutlet>
         <Route path={TAB_PATHS.list} element={<Home />} />
+        <Route path={`${TAB_PATHS.list}/article/:articleId`} element={<Reader />} />
         <Route path={TAB_PATHS.feeds} element={<Feeds />} />
         <Route path="/" element={<Navigate to={TAB_PATHS.list} replace />} />
       </IonRouterOutlet>
-      <IonTabBar slot="bottom" id={TAB_BAR_ID}>
+      <IonTabBar
+        slot="bottom"
+        id={TAB_BAR_ID}
+        className={isFullScreenRoute(pathname) ? 'tab-bar-hidden' : undefined}
+      >
         <IonTabButton tab="list" href={TAB_PATHS.list}>
           <IonIcon icon={newspaperOutline} aria-hidden="true" />
           <IonLabel>{strings.tabs.list}</IonLabel>
