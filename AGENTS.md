@@ -102,12 +102,28 @@ predicate over the whole view (not the loaded rows), and returns their ids; and
 `markUnreadMany(ids)` marks exactly those ids unread again. Both bulk writers run on
 the shared write queue and update at most 500 ids per statement. The article service
 wraps them as `countUnreadInView`, `markAllReadInView` and `undoMarkAllRead`. The
-List tab's ⋮ menu shows, after the sort order, a 1px divider and a "Mark all as
-read" item, disabled while the unread count (`useUnreadCount`, key
+List tab's ⋮ menu shows, after the sort order, a 1px divider, the "Unread only"
+toggle and a "Mark all as read" item, disabled while the unread count (`useUnreadCount`, key
 `['unreadCount', view]`, re-read each time the menu opens) is unknown or 0. The
 action dims the rows in place with `patchArticlesInLists` and shows a toast with
 Undo for 5000ms, which marks exactly the changed articles unread again; a failed
 write shows an error toast and changes no row.
+The Unread only toggle exists (LIST-05): one global setting, stored in the Preferences
+key `readingList.unreadOnly` (`getUnreadOnly`/`setUnreadOnly`; only `'true'` reads as
+on), held in the query `UNREAD_ONLY_QUERY_KEY` (`useUnreadOnly`) and applied
+optimistically, so a failed write still applies for the session. Toggling it leaves the
+menu open; a sort choice and Mark all as read close it. `listVisible` takes
+`unreadOnly` and `since` (ms epoch): with `unreadOnly` it adds `is_read = 0 OR read_at
+>= since` to the same keyset query and index. `since` is when `Home` loaded the list, so
+an article read while the list is shown (in the reader or by Mark all as read) keeps its
+row, dimmed, until the list loads again. `Home` resets it to `Date.now()` when Unread
+only is toggled, when the sort order changes, when a refresh completes with `done` (pull
+or automatic; `useRefreshAll` bumps `useRefreshesDone()` in `src/ui/refreshStatus.ts`)
+and when the List tab is entered again from another tab. Coming back from the reader is
+not a reset: a row tap sets a flag that the next `useIonViewWillEnter` clears. With
+Unread only on, `since` is part of the list's query key, and the previous cutoff's rows
+stay on screen while the list loads again; with it off, the key is the order alone, as
+before.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
