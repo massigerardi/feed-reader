@@ -1,0 +1,47 @@
+/* A centred column at most 320px wide, 64px below the content top, with 24px between its items. */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  box-sizing: content-box;
+  max-width: 320px;
+  margin: 0 auto;
+  padding: 64px 16px 24px;
+  text-align: center;
+}
+
+.empty-state-icon {
+  font-size: 64px;
+  color: var(--ion-color-medium);
+}
+
+/* Heading and body wrap, even inside a long word, and are never truncated. */
+.empty-state-heading {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.empty-state-body {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ion-color-medium);
+  overflow-wrap: anywhere;
+}
+
+/* Full-width buttons, stacked 8px apart, without the buttons' own outer margin. */
+.empty-state-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.empty-state-actions ion-button {
+  margin: 0;
+}

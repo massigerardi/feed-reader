@@ -18,14 +18,15 @@ import {
 import { add, logoRss } from 'ionicons/icons';
 import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
-import { NoFeeds } from '../components/NoFeeds';
+import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
 import { useFeeds } from '../feedsQuery';
 import { useAutoRefreshing } from '../refreshStatus';
 import { strings } from '../strings';
 import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
 
-// The Feeds tab: the saved feeds and the add button. Pulling down refreshes every feed.
+// The Feeds tab: the saved feeds, or the first-run state without any, and the add button. Pulling
+// down refreshes every feed.
 export function Feeds() {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
@@ -49,7 +50,7 @@ export function Feeds() {
         <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>
           <IonRefresherContent />
         </IonRefresher>
-        {feeds?.length === 0 && <NoFeeds onAdd={() => setAdding(true)} />}
+        {feeds?.length === 0 && <FirstRunEmptyState onAddFeed={() => setAdding(true)} />}
         {feeds !== undefined && feeds.length > 0 && (
           <IonList>
             {feeds.map((feed) => (

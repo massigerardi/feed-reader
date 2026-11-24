@@ -15,8 +15,6 @@ export const en = {
   },
   feeds: {
     title: 'Feeds',
-    empty: 'No feeds yet',
-    addFirst: 'Add a feed',
     addButton: 'Add feed',
   },
   readingList: {
@@ -33,6 +31,22 @@ export const en = {
     undoMarkAllReadFailed: "Couldn't mark the articles as unread.",
     row: {
       read: 'Read',
+    },
+  },
+  emptyStates: {
+    firstRun: {
+      heading: 'Start with your news sources',
+      body: 'Add a news site or feed, or import the feed list from another reader (OPML file).',
+      addFeed: 'Add feed',
+    },
+    allCaughtUp: {
+      heading: 'All caught up',
+      body: "You've read everything here. Pull down to check for new articles.",
+      showRead: 'Show read articles',
+    },
+    noArticles: {
+      heading: 'No articles yet',
+      body: 'Pull down to check your feeds for new articles.',
     },
   },
   addFeed: {
