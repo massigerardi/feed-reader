@@ -59,6 +59,7 @@ This table is a **non-exhaustive** list of known-good components for this phase.
 | IonFooter | `@ionic/react` | Reader bottom toolbar (D-07). |
 | IonFab / IonFabButton | `@ionic/react` | Existing + on the Feeds tab (P1 D-14). |
 | IonInput | `@ionic/react` | `fill="outline"`, `labelPlacement="stacked"` (existing AddFeedSheet pattern). |
+| IonLoading | `@ionic/react` | Blocking "Importing feeds…" overlay while an OPML file is parsed and saved (I-10). Not used anywhere else. |
 | IonSpinner | `@ionic/react` | Inline "Loading full article…" and per-image loading. `name="circular"`. |
 | IonSkeletonText | `@ionic/react` | Reader loading state, thumbnail loading. |
 | IonBadge | `@ionic/react` | Not used in Phase 2. Unread counts are plain `IonNote` text (keeps accent scarce). Reserved for the Phase 4 Filtered badge. |
@@ -97,17 +98,23 @@ Font family for all roles: `var(--ion-font-family)` (Roboto). Exactly two weight
 
 | Role | Size | Weight | Line Height | Used for |
 |------|------|--------|-------------|----------|
-| Label | 14px | 400 | 1.43 (20px) | Row meta line (source · time), feed health line, helper text, notices, unread counts, reader byline and date, figcaptions |
+| Label | 14px | 400 | 1.43 (20px) | Row meta line (source · time), feed health line, helper text, notices, unread counts, reader byline and date, reader figcaptions and code (at the default reader size) |
 | Body | 16px | 400 (500 for unread row titles) | 1.5 (24px); row titles 1.375 (22px, existing) | UI body text, list row titles, form inputs, menu items, empty-state body |
 | Heading | 20px | 500 | 1.2 | `IonTitle` (Ionic md default), empty-state headings, sheet titles |
 | Display | 24px | 500 | 1.25 | Reader article title at the default text size |
 
-**Reader text (user-scaled, READ-04 / D-08).** The reader body is the only user-sized text. The slider has 5 steps that set `--reader-font-size` on the reader content root: **14 / 16 / 18 / 20 / 24px**, default **18px** (step 3). Inside the reader, sizes are in `em` so everything scales together:
-- body `1em`, weight 400, line-height **1.6**;
-- article title `1.333em` (24px at default), weight 500, line-height 1.25;
-- in-content headings `h1–h6` normalised to `1.111em`, weight 500, line-height 1.3;
-- `code`/`pre` `0.875em` monospace (`ui-monospace, monospace`);
-- the reader byline, date and notices stay at the fixed 14px Label size.
+**Reader text (user-scaled, READ-04 / D-08).** At the default setting the reader uses only the 4 declared sizes. `--reader-font-size` on the reader content root defaults to **16px**, and every reader size is an `em` multiple of it that lands on the scale at that default:
+
+| Reader role | Ratio | Size at default (16px) | Weight | Line height |
+|-------------|-------|------------------------|--------|-------------|
+| Body | `1em` | 16px (Body) | 400 | 1.6 (long-form reading) |
+| Article title | `1.5em` | 24px (Display) | 500 | 1.25 |
+| In-content headings `h1–h6` (all normalised) | `1.25em` | 20px (Heading) | 500 | 1.3 |
+| `code` / `pre` / `figcaption` | `0.875em` | 14px (Label) | 400 | 1.43 |
+
+The source line, byline, date and notices stay at the fixed 14px Label size and do not scale.
+
+**The text-size slider is a uniform zoom of this 4-size set, not extra declared sizes.** Its 5 steps multiply `--reader-font-size` by **0.875 / 1 / 1.125 / 1.25 / 1.5** (14 / 16 / 18 / 20 / 24px body). The default is step 2 (×1). At every step the four reader roles keep the ratios above. A step the user picks is a user zoom level, like Android's system font scale, and adds no new size to the design contract.
 
 Text size never applies outside the reader (D-09). Feed HTML may not set its own font-size, font-family, colour or weight: DOMPurify strips `style`, `font` and `class` attributes (see Reader).
 
@@ -132,7 +139,7 @@ Values are the Ionic md tokens in use. Light / dark pairs follow the active pale
 Accent reserved for:
 1. The selected tab icon and label (Ionic md default).
 2. The Feeds-tab FAB `+` (existing).
-3. Primary filled buttons: "Add feed" in empty states, "Add" in the add-feed sheet and picker, "Save changes" in Feed settings.
+3. Primary filled buttons: "Add feed" in empty states, in the add-feed sheet and in the picker, "Save changes" in Feed settings.
 4. "On" states of form controls: `IonToggle` checked, `IonRadio` checked, `IonRange` bar and knob, `IonSegment` indicator.
 5. Refresh feedback: `IonRefresher` spinner and the header `IonProgressBar`.
 6. The **saved** state: the filled `bookmark` icon in a row's meta line, the active Save button in the reader toolbar, and the Save swipe option (`color="primary"`).
@@ -169,7 +176,7 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Error state (OPML export) | Couldn't export your feeds. Try again. |
 | Error state (autodiscovery found nothing) | No feed found on this site. Paste the feed's RSS or Atom URL instead. (*replaces* `addFeed.errors.htmlPage`, D-23) |
 | Error state (copy link) | Couldn't copy the link. |
-| Destructive confirmation | **Remove feed**: header "Remove feed?", message "Remove {feed}? Its articles will be deleted; saved articles are kept.", buttons **Cancel** / **Remove** (role `destructive`, danger colour) |
+| Destructive confirmation | **Remove feed**: header "Remove feed?", message "Remove {feed}? Its articles will be deleted; saved articles are kept.", buttons **Keep feed** (role `cancel`) / **Remove feed** (role `destructive`, danger colour) |
 | Destructive follow-up | Toast `{feed} removed` (no undo, because the articles are deleted) |
 | Undoable bulk action | **Mark all as read** (no confirmation). Toast `Marked {count} articles as read` (one: `Marked 1 article as read`) + **Undo** |
 
@@ -178,7 +185,7 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Area | Key (suggested) | Copy |
 |------|-----------------|------|
 | Tabs | `tabs.saved` | Saved |
-| Common | `common.cancel` / `common.back` / `common.ok` / `common.undo` / `common.view` / `common.tryAgain` / `common.settings` | Cancel / Back / OK / Undo / View / Try again / Settings |
+| Common | `common.back` / `common.undo` / `common.view` / `common.tryAgain` / `common.settings` | Back (only the `IonBackButton` text) / Undo / View / Try again / Settings. There is no generic `common.ok` or `common.cancel`: every dismiss or confirm button names its action (see the OPML, Feed settings and Link sheet rows). |
 | List menu | `readingList.unreadOnly` / `readingList.markAllRead` / `readingList.feedSettings` | Unread only / Mark all as read / Feed settings |
 | List rows (a11y) | `readingList.row.saved` / `readingList.row.read` | Saved / Read (appended to the row's accessible name) |
 | Swipe | `readingList.swipe.markRead` / `markUnread` / `save` / `unsave` | Read / Unread / Save / Unsave |
@@ -196,10 +203,12 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Add feed | `addFeed.urlLabel` (*replaces*) | Website or feed URL |
 | Add feed | `addFeed.urlPlaceholder` (*replaces*) | https://example.com |
 | Add feed | `addFeed.adding` (*replaces*) | Looking for a feed… |
+| Add feed | `addFeed.add` (*replaces* "Add") / `addFeed.cancel` (*replaces* "Cancel") | Add feed / Close |
 | Picker | `addFeed.picker.title` | Choose a feed |
 | Picker | `addFeed.picker.found` (plural, always ≥ 2) | {count} feeds found on {site} |
 | Picker | `addFeed.picker.typeRss` / `typeAtom` / `typeRdf` / `typeJson` / `typeUnknown` | RSS / Atom / RDF / JSON Feed / Feed |
 | Picker | `addFeed.picker.untitled` | Untitled feed |
+| Picker | `addFeed.picker.add` / `addFeed.picker.changeUrl` | Add feed / Change URL |
 | Feed settings | `feedSettings.title` | Feed settings |
 | Feed settings | `feedSettings.nameLabel` / `nameHelper` | Name / Leave empty to use the name from the feed. |
 | Feed settings | `feedSettings.urlLabel` | Feed URL |
@@ -209,10 +218,10 @@ Every string goes into `src/ui/strings/en.ts`. Placeholders use `{name}` with `f
 | Feed settings | `feedSettings.lastChecked` / `lastNewArticle` / `lastError` | Last checked / Last new article / Last error |
 | Feed settings | `feedSettings.never` / `feedSettings.none` | Never / None |
 | Feed settings | `feedSettings.stale` | No new articles in {days} days. The site may have stopped publishing or moved its feed. |
-| Feed settings | `feedSettings.remove` / `removeHeader` / `removeMessage` / `removeConfirm` / `removed` | Remove feed / Remove feed? / Remove {feed}? Its articles will be deleted; saved articles are kept. / Remove / {feed} removed |
+| Feed settings | `feedSettings.remove` / `removeHeader` / `removeMessage` / `removeConfirm` / `keepFeed` / `removed` | Remove feed / Remove feed? / Remove {feed}? Its articles will be deleted; saved articles are kept. / Remove feed / Keep feed / {feed} removed |
 | Fetch errors (health) | `feedErrors.network` / `notFound` / `http` / `unparseable` / `tooLarge` | Couldn't reach the site. / Feed not found (404). / The server returned an error ({status}). / The feed couldn't be read. / The feed is too large (over 5 MB). |
 | OPML | `opml.importing` | Importing feeds… |
-| OPML | `opml.summaryHeader` | Import finished |
+| OPML | `opml.summaryHeader` / `opml.done` | Import finished / Done importing |
 | OPML | `opml.imported` (plural) | 1 feed added / {count} feeds added |
 | OPML | `opml.duplicates` (plural) | 1 already followed / {count} already followed |
 | OPML | `opml.invalid` (plural) | 1 skipped (not a valid feed address) / {count} skipped (not a valid feed address) |
@@ -341,11 +350,11 @@ This is the same reading-list component, parameterised with `feedId`, with the s
    - Last new article (relative, or "Never");
    - Last error (the mapped `feedErrors.*` text in danger, or "None").
    - When stale, the `feedSettings.stale` text follows as a 14px medium paragraph.
-4. **Remove:** `IonButton expand="block" fill="outline" color="danger"` "Remove feed" with `trashOutline`, 48px from the last section. It opens the confirm `IonAlert`. On confirm: delete, navigate back to `/feeds` (root direction), then toast "{feed} removed".
+4. **Remove:** `IonButton expand="block" fill="outline" color="danger"` "Remove feed" with `trashOutline`, 48px from the last section. It opens the confirm `IonAlert`. On **Remove feed**: delete, navigate back to `/feeds` (root direction), then toast "{feed} removed".
 
 ### Add-feed sheet with autodiscovery (FEED-02, D-23)
 
-- **Step 1** (existing sheet, breakpoint 0.5): the label and placeholder change, as listed in the strings table. The flow is unchanged otherwise.
+- **Step 1** (existing sheet, breakpoint 0.5): the label, placeholder and button labels change ("Add feed" / "Close"), as listed in the strings table. The flow is unchanged otherwise.
 - **One feed found:** same as a direct feed URL (lands on the Feeds tab).
 - **Nothing found:** inline error `autodiscovery found nothing`.
 - **Step 2, picker** (only when ≥ 2 feeds are found). The same modal moves to breakpoint **0.75**, and the content is replaced:
@@ -355,7 +364,7 @@ This is the same reading-list component, parameterised with `feedId`, with the s
     - line 1 = feed title, or "Untitled feed";
     - line 2 = `{type} · {url}` (14px medium, 1 line, ellipsis);
     - first `<link rel="alternate">` preselected.
-  - Actions row (existing `.add-feed-actions`): "Back" (clear, returns to step 1 with the URL kept) and "Add" (primary).
+  - Actions row (existing `.add-feed-actions`): "Change URL" (clear, returns to step 1 with the URL kept) and "Add feed" (primary).
   - Adding runs the normal validate-and-save with its progress and errors.
 
 ### First-run and empty states (LIST-11)
@@ -382,7 +391,7 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
 **Content column:** max-width 680px, centred; padding 24px top, 16px sides, 48px bottom. In order:
 
 1. **Source line:** favicon 16px + source name (14/400 medium), 8px gap.
-2. **Title:** Display role, `1.333em` of the reader size, weight 500, 8px below the source line.
+2. **Title:** Display role, `1.5em` of the reader size (24px at default), weight 500, 8px below the source line.
 3. **Byline and date:** "By {author}" · absolute date (`dateStyle: 'medium', timeStyle: 'short'`), 14px medium. If there is no author, show the date only. 8px below the title.
 4. **Status slot**, 24px below, only when needed, as one of:
    - **Extracting:** `IonSpinner` 16px + "Loading full article…" (14px medium, `role="status"`). The body below shows the feed summary meanwhile (D-10).
@@ -394,7 +403,7 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
    - `blockquote` has a 4px start border `--ion-color-step-200` with 16px padding.
    - `a` uses primary and is underlined.
    - `img` max-width 100%, height auto, radius 8px.
-   - `figcaption` 14px medium.
+   - `figcaption` `0.875em` (14px at default), medium colour.
    - `pre` and `table` sit in their own horizontal scroll (`overflow-x: auto`).
    - `overflow-wrap: anywhere` on the body.
    - Allow-listed elements carry no `style`, `class`, `width`/`height` CSS or event attributes after DOMPurify. The `width`/`height` **attributes** are kept on `img` only, to reserve aspect ratio.
@@ -414,7 +423,7 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
 **Links (D-11):** a tap on any `<a href>` never navigates the WebView. It opens an `IonActionSheet` whose header is the URL (the sheet truncates it), with buttons:
 - "Share link" (`shareSocialOutline`): the `@capacitor/share` sheet;
 - "Copy link" (`copyOutline`): `navigator.clipboard.writeText`, then the toast "Link copied" or "Couldn't copy the link.";
-- Cancel (role `cancel`).
+- no Cancel row: tapping the backdrop or pressing Android back dismisses the sheet (Ionic default).
 
 **Footer toolbar (D-07):** an `IonFooter` > `IonToolbar` on the secondary surface with five icon-only buttons, equally distributed, each with a 48×48 target and an `aria-label`:
 
@@ -444,6 +453,15 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
 2. **Images**
    - `IonToggle` "Load images automatically" (default **off**), helper text below (14px medium). Turning it on makes thumbnails and reader images load automatically from then on (D-02).
 
+### Visual anchors (one primary focal point per main screen)
+
+| Screen | Primary anchor | How it wins attention | What stays secondary |
+|--------|----------------|-----------------------|----------------------|
+| Reading list (All, per-feed, Saved) | The **row title** | 16px weight 500 at full text colour for unread rows, the only 500-weight text in the row | Meta line (14px, medium colour), thumbnail (right edge, 72px), and read rows (title drops to 400 and dims) |
+| Reader | The **article title** | Display role (24px at default, weight 500), first heavy element below the 14px source line | Source line and byline (14px, medium colour), status and "Load images" bars (secondary surface, 14px), and the footer toolbar (icon-only) |
+| First run (List and Feeds tabs) | The **Add feed** button | The only filled-primary (accent) element on the screen, full width | The 64px muted icon, the heading/body copy, and the outline "Import OPML" button below it |
+| Feeds tab | The **feed name** in each row | 16px at full text colour, the first text after the 24px favicon | Health line (14px, medium colour; danger only on failure), unread count (`IonNote`), the ⋮ button, and the FAB (accent, fixed bottom-end, used for adding, not reading) |
+
 ---
 
 ## Interaction Contracts
@@ -459,7 +477,7 @@ Empty states sit inside `IonContent`, so the refresher still works on them. The 
 | I-7 | **Scroll anchoring after refresh.** If the list is scrolled (`scrollTop > 0`) when new rows are inserted above the viewport, adjust `scrollTop` by `insertedAbove × 112px`, so the first visible article does not move. At `scrollTop = 0`, new rows simply appear at the top. | D-13 (nothing reflows under the finger) |
 | I-8 | **Toasts.** One at a time (dismiss the previous one before presenting). Info toasts last 2500ms, and toasts with an action last 5000ms. On tab pages they anchor to `TAB_BAR_ID`, and in the reader to the footer toolbar id. Toast actions use the md default toast button colour. | P1 pattern |
 | I-9 | **Feed removal.** Confirm alert → delete → `router.navigate('/feeds', 'root')` → toast. Saved articles from that feed stay in Saved with their source name and favicon kept (D-19). Opening one of them shows the reader normally. | D-19 |
-| I-10 | **OPML import.** Feeds ⋮ or the first-run state → file picker (`.opml`, `.xml`; MIME `text/x-opml`, `application/xml`, `text/xml`). Cancelling the picker does nothing. While parsing and saving, an `IonLoading` "Importing feeds…" shows. Then an `IonAlert` "Import finished" lists the three plural lines (imported / already followed / skipped) and an **OK** button. Zero-count lines are omitted, except "feeds added", which always shows. After OK, one all-feeds refresh runs with the header progress bar (I-6 rules for toasts). The user stays on the current tab. | DATA-01, D-21, D-22 |
+| I-10 | **OPML import.** Feeds ⋮ or the first-run state → file picker (`.opml`, `.xml`; MIME `text/x-opml`, `application/xml`, `text/xml`). Cancelling the picker does nothing. While parsing and saving, an `IonLoading` "Importing feeds…" shows. Then an `IonAlert` "Import finished" lists the three plural lines (imported / already followed / skipped) and a single button **Done importing** (`opml.done`). Zero-count lines are omitted, except "feeds added", which always shows. After Done importing, one all-feeds refresh runs with the header progress bar (I-6 rules for toasts). The user stays on the current tab. | DATA-01, D-21, D-22 |
 | I-11 | **OPML export.** Feeds ⋮ → write `feed-reader-feeds-YYYY-MM-DD.opml` to the cache dir → `@capacitor/share` with dialogTitle "Export feeds". Dismissing the share sheet is silent. Failures show a toast. | DATA-02, D-22 |
 | I-12 | **Images.** Nothing contacts an image host unless "Load images automatically" is on or the user taps a placeholder or the "Load images" bar. All image bytes come through native HTTP with no Referer and render from `data:`/`blob:` (D-03). Loaded images render offline. | D-01..D-05 |
 | I-13 | **Theme.** Changing the theme in Settings or in the Aa sheet re-themes the whole app immediately, including the status- and navigation-bar icon style (device check). Text size affects the reader and the Settings preview only. | D-09 |
@@ -539,7 +557,7 @@ No new UI component dependencies. Every library this phase touches (`@mozilla/re
 2. Saved view: no Unread only and no Mark all as read. Its menu has the sort order only.
 3. Settings is a full-screen page above the tabs (no tab bar), and so is the reader.
 4. Feeds are listed alphabetically by display name.
-5. Reader default text size is 18px (step 3 of 14/16/18/20/24).
+5. Reader default text size is 16px (slider step 2 of 5, ×1), so the reader stays on the declared 14/16/20/24 scale at the default. The other steps are a uniform zoom (×0.875 / ×1.125 / ×1.25 / ×1.5) of that set.
 6. Read rows are distinguished by weight (500 → 400) and a dimmed colour, with no unread dot, which keeps the accent scarce.
 7. Pull-to-refresh on a per-feed list refreshes **all** feeds, as LIST-08 says.
 8. The light-mode tab bar and reader footer move to `#f2f2f2` to separate chrome from content. Dark mode is unchanged.
