@@ -6,9 +6,15 @@ import {
   IonItemSliding,
   useIonRouter,
 } from '@ionic/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { bookmark, bookmarkOutline, mailOpenOutline, mailUnreadOutline } from 'ionicons/icons';
+import {
+  bookmark,
+  bookmarkOutline,
+  logoRss,
+  mailOpenOutline,
+  mailUnreadOutline,
+} from 'ionicons/icons';
 import {
   type MouseEvent,
   type ReactElement,
@@ -25,6 +31,8 @@ import {
   setArticleRead,
   setArticleSaved,
 } from '../../services/articles';
+import { loadThumbnail } from '../../services/images';
+import { useLoadImages } from '../appearanceQuery';
 import { startsInEdgeZone } from '../gestures/edgeDeadZone';
 import { setReaderContext } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
@@ -39,6 +47,8 @@ const ROW_HEIGHT = 112;
 // Load the next page while this many loaded rows are still below the viewport.
 const PREFETCH_ROWS = 20;
 const { swipe } = strings.readingList;
+// The empty alt of the row's images: the favicon and thumbnail add nothing to the row's name.
+const DECORATIVE = '';
 
 type Props = {
   // The list's articles; the reader opens over the view's page.
@@ -56,6 +66,33 @@ type Props = {
   // the previous cutoff's rows stand in for it.
   emptyState: (rowCount: number) => ReactElement | null;
 };
+
+// The row's thumbnail as a data: URI, loaded only while enabled: for a rendered row with an image
+// URL, while Load images automatically is on. null when it could not be loaded.
+function useThumbnail(imageUrl: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['thumb', imageUrl],
+    queryFn: enabled && imageUrl !== null ? () => loadThumbnail(imageUrl) : skipToken,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+// The thumbnail slot at the row's end: nothing while images do not load automatically or the
+// article has none, a box on the secondary surface while it loads, then the image, or nothing again
+// when it failed.
+function RowThumbnail({ imageUrl, autoLoad }: { imageUrl: string | null; autoLoad: boolean }) {
+  const { data, isError } = useThumbnail(imageUrl, autoLoad);
+  if (!autoLoad || imageUrl === null || isError || data === null) {
+    return null;
+  }
+  return (
+    <span className="reading-row-thumb">
+      {data?.startsWith('data:image/') && (
+        <img className="reading-row-thumb-image" src={data} alt={DECORATIVE} />
+      )}
+    </span>
+  );
+}
 
 // The row an event happened in, whose options a swipe reveals.
 function slidingRow(target: EventTarget): HTMLIonItemSlidingElement | null {
@@ -99,6 +136,8 @@ export function ReadingList({
     overscan: 5,
   });
   const items = virtualizer.getVirtualItems();
+  // Off while the setting is read: no thumbnail loads before it is known to be on.
+  const autoLoad = useLoadImages().data === true;
   const lastIndex = items.at(-1)?.index ?? -1;
   const previousRows = useRef(rows);
 
@@ -218,21 +257,41 @@ export function ReadingList({
                   }}
                 >
                   {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
-                  <span className="reading-row-title">{row.title}</span>
-                  <span className="reading-row-meta">
-                    <span className="reading-row-source">{row.feedTitle}</span>
-                    {row.publishedAt !== null && (
-                      <time
-                        className="reading-row-time"
-                        dateTime={new Date(row.publishedAt).toISOString()}
-                      >
-                        {formatRelativeTime(row.publishedAt, now)}
-                      </time>
-                    )}
-                    {row.isStarred && (
-                      <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
-                    )}
+                  <span className="reading-row-text">
+                    <span className="reading-row-title">{row.title}</span>
+                    <span className="reading-row-meta">
+                      {row.feedFavicon?.startsWith('data:image/') ? (
+                        <img
+                          className="reading-row-favicon"
+                          src={row.feedFavicon}
+                          alt={DECORATIVE}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <IonIcon
+                          className="reading-row-favicon"
+                          icon={logoRss}
+                          color="medium"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="reading-row-source">{row.feedTitle}</span>
+                      {row.publishedAt !== null && (
+                        <time
+                          className="reading-row-time"
+                          dateTime={new Date(row.publishedAt).toISOString()}
+                        >
+                          {formatRelativeTime(row.publishedAt, now)}
+                        </time>
+                      )}
+                      {row.isStarred && (
+                        <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
+                      )}
+                      {/* Reserved for the category chip (AI-01); empty until articles are categorized. */}
+                      <span className="reading-row-category" data-slot="category" />
+                    </span>
                   </span>
+                  <RowThumbnail imageUrl={row.imageUrl} autoLoad={autoLoad} />
                   {row.isStarred && (
                     <span className="reading-row-hidden">{strings.readingList.row.saved}</span>
                   )}

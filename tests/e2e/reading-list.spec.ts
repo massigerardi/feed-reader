@@ -81,6 +81,51 @@ test('shows the articles newest first, with their feed and a relative time', asy
   }
 });
 
+test('starts each meta line with the feed favicon, or the RSS icon for a site without one', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  // Its site, example.com, is not a fixture host, so it has no favicon.
+  await addFeed(page, 'https://fixtures.local/atom-xml-base.xml');
+  await page.goto('/list');
+
+  const daily = rows(page).filter({ hasText: 'Example Daily' });
+  await expect(daily).toHaveCount(2);
+  for (const meta of await daily.locator('.reading-row-meta').all()) {
+    const favicon = meta.locator('> img.reading-row-favicon');
+    await expect(favicon).toHaveAttribute('src', /^data:image\//);
+    await expect(favicon).toHaveAttribute('aria-hidden', 'true');
+    await expect(favicon).toHaveAttribute('alt', '');
+    await expect(favicon).toHaveCSS('border-radius', '4px');
+    const box = await favicon.boundingBox();
+    expect(box && { width: box.width, height: box.height }).toEqual({ width: 16, height: 16 });
+    expect(
+      await meta.evaluate((element) => element.firstElementChild?.nextElementSibling?.className),
+    ).toBe('reading-row-source');
+  }
+  const blog = rows(page).filter({ hasText: 'Example Blog' }).locator('.reading-row-meta');
+  await expect(blog.first().locator('> ion-icon.reading-row-favicon')).toHaveCount(1);
+  await expect(blog.locator('img')).toHaveCount(0);
+});
+
+test('shows no time and no dot for an undated article', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, 'https://fixtures.local/rss2-missing-dates.xml');
+  await page.goto('/list');
+  const undated = rows(page).filter({ hasText: 'No date at all' });
+  await expect(undated).toHaveCount(1);
+  await expect(undated.locator('.reading-row-time')).toHaveCount(0);
+  await expect(undated.locator('.reading-row-meta')).toHaveText('Undated Bulletin');
+  const dated = rows(page).filter({ hasText: 'Valid date' });
+  await expect(dated.locator('.reading-row-time')).toHaveCount(1);
+  expect(
+    await dated
+      .locator('.reading-row-time')
+      .evaluate((element) => getComputedStyle(element, '::before').content),
+  ).toBe('"·"');
+});
+
 test('switches to oldest first from the overflow menu and remembers it', async ({ page }) => {
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);
