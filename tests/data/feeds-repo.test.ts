@@ -108,6 +108,100 @@ describe('feed repository', () => {
     expect(count(sqlite, 'articles')).toBe(0);
   });
 
+  describe('health', () => {
+    type Sqlite = Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'];
+
+    function health(sqlite: Sqlite, id: number) {
+      return sqlite
+        .prepare(
+          'SELECT last_fetched_at, last_error, last_error_status, last_new_article_at FROM feeds WHERE id = ?',
+        )
+        .get(id);
+    }
+
+    it('records a new feed as fetched, and as having new articles only when it added some', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const withItems = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 10);
+      const empty = await repo.insertWithArticles(newFeed('Two'), [], 20);
+      expect(health(sqlite, withItems.id)).toEqual({
+        last_fetched_at: 10,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: 10,
+      });
+      expect(withItems).toMatchObject({ lastFetchedAt: 10, lastNewArticleAt: 10 });
+      expect(health(sqlite, empty.id)).toEqual({
+        last_fetched_at: 20,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: null,
+      });
+      expect(empty).toMatchObject({ lastFetchedAt: 20, lastNewArticleAt: null });
+    });
+
+    it('records a failure with its code and status and keeps last_new_article_at', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 10);
+      await repo.recordFetchResult(feed.id, { ok: false, error: 'http-error', status: 500 }, 20);
+      expect(health(sqlite, feed.id)).toEqual({
+        last_fetched_at: 20,
+        last_error: 'http-error',
+        last_error_status: 500,
+        last_new_article_at: 10,
+      });
+      await repo.recordFetchResult(feed.id, { ok: false, error: 'network', status: null }, 30);
+      expect(health(sqlite, feed.id)).toEqual({
+        last_fetched_at: 30,
+        last_error: 'network',
+        last_error_status: null,
+        last_new_article_at: 10,
+      });
+    });
+
+    it('clears the error on success and moves last_new_article_at only when articles were added', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 10);
+      await repo.recordFetchResult(feed.id, { ok: false, error: 'http-error', status: 503 }, 20);
+
+      await repo.recordFetchResult(feed.id, { ok: true, added: 0 }, 30);
+      expect(health(sqlite, feed.id)).toEqual({
+        last_fetched_at: 30,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: 10,
+      });
+
+      await repo.recordFetchResult(feed.id, { ok: true, added: 2 }, 40);
+      expect(health(sqlite, feed.id)).toEqual({
+        last_fetched_at: 40,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: 40,
+      });
+    });
+
+    it("writes one UPDATE of that feed's row, leaving other feeds and articles unchanged", async () => {
+      const { db, sqlite, queries } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const a = await repo.insertWithArticles(newFeed('A'), [article('guid:a')], 10);
+      const b = await repo.insertWithArticles(newFeed('B'), [article('guid:b')], 10);
+      const feedB = () => sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(b.id);
+      const allArticles = () => sqlite.prepare('SELECT * FROM articles ORDER BY id').all();
+      const before = { feedB: feedB(), articles: allArticles() };
+      queries.length = 0;
+
+      await repo.recordFetchResult(a.id, { ok: false, error: 'not-found', status: null }, 20);
+
+      expect(queries).toHaveLength(1);
+      expect(queries[0].query).toMatch(/^update "feeds" set .* where "feeds"\."id" = \?$/);
+      expect(health(sqlite, a.id)).toMatchObject({ last_error: 'not-found' });
+      expect({ feedB: feedB(), articles: allArticles() }).toEqual(before);
+    });
+  });
+
   describe('insertNewArticles', () => {
     type Sqlite = Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'];
 

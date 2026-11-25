@@ -24,6 +24,12 @@ export type NewArticle = {
   publishedAt: number | null;
 };
 
+// What a fetch of a saved feed came to: success with the number of articles it added, or a result
+// code (never server text) with the HTTP status for an http-error.
+export type FetchOutcome =
+  | { ok: true; added: number }
+  | { ok: false; error: string; status: number | null };
+
 // Rows per INSERT, so the bound parameters stay under SQLite's historical limit of 999.
 const ROWS_PER_INSERT = 50;
 
@@ -117,18 +123,23 @@ export function createFeedRepo(db: AppDatabase) {
       return db.select().from(feeds).where(eq(feeds.urlKey, urlKey)).get();
     },
 
-    // Saves the feed, its articles and their content in one transaction: all or nothing.
+    // Saves the feed, its articles and their content in one transaction: all or nothing. The add
+    // is the feed's first fetch, so it counts for its health.
     insertWithArticles(feed: NewFeed, items: NewArticle[], now: number): Promise<Feed> {
       return serialized(db, () =>
         db.transaction(async (tx) => {
-          await tx.insert(feeds).values({ ...feed, createdAt: now });
+          await tx.insert(feeds).values({ ...feed, createdAt: now, lastFetchedAt: now });
           const saved = await tx.select().from(feeds).where(eq(feeds.urlKey, feed.urlKey)).get();
           if (saved === undefined) {
             throw new Error('The inserted feed was not found');
           }
 
-          await insertArticles(tx, saved.id, items, now);
-          return saved;
+          const added = await insertArticles(tx, saved.id, items, now);
+          if (added === 0) {
+            return saved;
+          }
+          await tx.update(feeds).set({ lastNewArticleAt: now }).where(eq(feeds.id, saved.id));
+          return { ...saved, lastNewArticleAt: now };
         }),
       );
     },
@@ -137,6 +148,22 @@ export function createFeedRepo(db: AppDatabase) {
     // Returns how many were added.
     insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number> {
       return serialized(db, () => db.transaction((tx) => insertArticles(tx, feedId, items, now)));
+    },
+
+    // Records a fetch's outcome on the feed's health columns, and nothing else. A success clears
+    // the error and moves last_new_article_at only when it added articles; a failure keeps it.
+    recordFetchResult(feedId: number, outcome: FetchOutcome, now: number): Promise<void> {
+      const health = outcome.ok
+        ? {
+            lastFetchedAt: now,
+            lastError: null,
+            lastErrorStatus: null,
+            ...(outcome.added > 0 && { lastNewArticleAt: now }),
+          }
+        : { lastFetchedAt: now, lastError: outcome.error, lastErrorStatus: outcome.status };
+      return serialized(db, async () => {
+        await db.update(feeds).set(health).where(eq(feeds.id, feedId));
+      });
     },
   };
 }
