@@ -42,7 +42,7 @@ function base64ToBytes(base64: string): Uint8Array | null {
   return bytes;
 }
 
-// Sends only the Accept header: no User-Agent, Referer or cookies of its own.
+// Sends only the Accept header: no client identity, referring page or cookies of its own.
 async function nativeGet(url: string, maxBytes: number, accept: string): Promise<HttpResult> {
   let current = url;
   for (let redirects = 0; ; redirects++) {

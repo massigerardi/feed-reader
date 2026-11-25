@@ -1,7 +1,8 @@
 // Fetches a summary-only article's page and extracts its text with Readability, once (D-10). The
 // outcome is cached in article_content as extracted or failed, so a page is never fetched twice
 // and the text stays available offline. The request is a plain GET of the article link with only
-// an Accept header: no User-Agent spoofing, no paywall-markup stripping, no archive or cache mirrors.
+// an Accept header: no spoofed client identity, no paywall-markup stripping, no archive or cache
+// mirrors.
 // Returns result kinds; the UI maps them to catalog strings.
 import { decodeHtmlBody, isUsableExtraction } from '../../core';
 import type { ArticleRepo } from '../../data/repos/articles';
