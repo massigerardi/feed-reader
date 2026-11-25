@@ -296,6 +296,30 @@ views: `listVisible`, `neighbor`, `countUnread`, `markAllRead`, `unreadCountsByF
 primary-key `NOT EXISTS` on `removed_feeds` (an alias of `feeds`), so the lists keep their index order;
 Saved does not. `pruneRemovedFeeds()` runs at the start of every `refreshAllFeeds` (a failure is swallowed):
 it deletes articles unsaved since their feed was removed, then tombstones with no articles left.
+Full-text extraction exists (READ-02). The reader's body follows a fallback chain, decided by the pure
+`resolveReaderBody` in `src/services/reader/readerBody.ts`: complete feed content
+(`isCompleteFeedContent`: at least 1,500 plain-text characters, not ending in a truncation marker such
+as "…" or "Read more"), else the extracted page (shown first once cached), else the feed's own text (its content, else the summary) with a
+notice, and an extraction when the article has a link, the device is online and this view has not
+started one. Extraction runs when an article is opened (D-10), through `extractArticleById` in
+`src/services/reader/` (`extractArticle.ts`, with injected deps): a plain GET of the article link with
+`ACCEPT_HTML` (`HttpGetOptions.accept`, 5 MB limit), the body decoded by `decodeHtmlBody` in
+`src/core/feed/decode.ts` (Content-Type charset, else a meta charset in the first 1024 bytes, else a BOM,
+else UTF-8), parsed with `DOMParser` with a `<base>` set only in that detached document, checked with
+`isProbablyReaderable`, then `Readability` (`charThreshold` 500) and `isUsableExtraction` from
+`src/core/feed/contentQuality.ts` (at least 500 characters and not a cookie-consent or subscription wall:
+under 3,000 characters with a phrase from `CONSENT_WALL_PHRASES`). The outcome is cached in
+`article_content`: `source` `extracted` with the page's raw HTML, or `failed`, with `extracted_at`
+(migration `0009_extracted_at`), written by the article repository's `saveExtraction` (one upsert on the
+write queue that keeps the feed's html when a failure has none), so a page is never fetched twice and the
+text stays available offline. Offline returns `offline` without a request or a save. Calls are
+single-flight per article id. `getArticle` returns `contentSource` and `extractedAt`. The reader shows a
+status slot 24px below the byline: "Loading full article…" with a 16px spinner (`role="status"`) while
+extracting, or a notice on the secondary surface (radius 8px, padding 16px): extraction failed with Try
+again (`extractArticleById(id, { retry: true })`), or offline with no button. The extracted text replaces
+the feed's text with a 150ms fade (none with reduced motion), keeping the scroll position. The article
+query and the reader's `['online']` query (`isOnline`, re-read on every open) use `networkMode:
+'always'`, so TanStack Query does not pause them offline.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -362,6 +386,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   fixture route a Playwright test answers with another error status keeps that
   status, and `https://fixtures.local/favicon.ico` serves the favicon fixture.
   Every other URL fails as a network error.
+- `rss2-summary-only.xml` links its items to the `article-*.html` fixtures for full-text extraction:
+  `article-full.html` (an article page with navigation and a footer), `article-windows-1251.html`
+  (windows-1251, declared only by its meta charset), `article-consent-wall.html` (a cookie wall, which
+  must count as failed) and `article-missing.html`, which does not exist (a 404).
 - The `site-*.html` fixtures exercise feed autodiscovery: one feed, two feeds (the
   picker), many feeds (picker overflow) and no feed. No common feed path (`/feed`,
   `/rss.xml`, …) exists as a fixture, so every common-path probe on
@@ -429,6 +457,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   by hand, keeping the snapshot in step with the schema (see `0002_*`).
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
+- Article pages are fetched only from `src/services/reader/`, when the reader opens an article or Try
+  again is tapped: a plain GET of the article link with only the Accept header (`ACCEPT_HTML`), never a
+  User-Agent override, Referer, cookies, paywall-markup stripping, AMP, archive or cache mirrors.
+  `article_content` is written only by ingest (insert) and the article repository's `saveExtraction`.
 - Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`
   (DOMPurify on a detached `DOMParser` document) into `ReaderNode`s, which
   `ArticleBody` renders as React elements; never `innerHTML` or
