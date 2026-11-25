@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isSameView } from '../../src/ui/readerContext';
 import {
   feedPath,
+  feedSettingsPath,
   isFullScreenRoute,
   isTabRoot,
   parseFeedId,
@@ -20,6 +21,12 @@ describe('routes', () => {
     expect(isTabRoot(feedPath(3))).toBe(false);
     expect(isFullScreenRoute(feedPath(3))).toBe(false);
     expect(isFullScreenRoute(readerPath({ kind: 'feed', feedId: 3 }, 7))).toBe(true);
+  });
+
+  it("opens a feed's settings inside the Feeds tab, which shows the tab bar", () => {
+    expect(feedSettingsPath(3)).toBe('/feeds/3/settings');
+    expect(isTabRoot(feedSettingsPath(3))).toBe(false);
+    expect(isFullScreenRoute(feedSettingsPath(3))).toBe(false);
   });
 
   it('reads a feed id only when it is a positive integer', () => {
