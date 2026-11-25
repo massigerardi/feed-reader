@@ -1,6 +1,12 @@
 // Adds a feed by URL: validate by fetching and parsing, then save it with its articles at once.
 // Returns result codes; the UI maps them to catalog strings.
-import { type FeedCandidate, feedUrlKey, normalizeFeedInput, sniffFaviconType } from '../../core';
+import {
+  type FeedCandidate,
+  feedUrlKey,
+  type NormalizedFeed,
+  normalizeFeedInput,
+  sniffFaviconType,
+} from '../../core';
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
@@ -56,17 +62,41 @@ async function fetchFavicon(http: HttpPort, pageUrl: string): Promise<string | n
   return type === null ? null : `data:${type};base64,${bytesToBase64(response.body)}`;
 }
 
-// A web page instead of a feed: none found is an error, one is added as if typed, several are
-// returned for the user to choose from.
-async function addFromPage(page: FetchedPage, deps: AddFeedDeps): Promise<AddFeedResult> {
-  const feeds = await deps.discover(page);
-  if (feeds.length === 0) {
-    return { kind: 'no-feed-found' };
+// What fetching a URL that should be a feed came to: a feed, one feed found on a web page (to be
+// used as if its URL had been typed), several for the user to choose from, or an error.
+export type ValidatedFeedUrl =
+  | { kind: 'feed'; feed: NormalizedFeed; url: string }
+  | { kind: 'one-feed'; url: string }
+  | { kind: 'candidates'; site: string; feeds: FeedCandidate[] }
+  | { kind: 'http-error'; status: number }
+  | { kind: 'network' | 'not-found' | 'too-large' | 'no-feed-found' | 'unparseable' };
+
+// Fetches and parses the URL. A web page instead of a feed goes to discovery, unless `discover` is
+// false: none found is an error, one is returned to use instead, several are returned to choose
+// from. Shared by adding a feed and changing a feed's URL.
+export async function validateFeedUrl(
+  url: string,
+  deps: Pick<AddFeedDeps, 'http' | 'discover'>,
+  options: AddFeedOptions,
+): Promise<ValidatedFeedUrl> {
+  const fetched = await fetchFeed(deps.http, url);
+  if (fetched.kind === 'html-page') {
+    if (!options.discover) {
+      return { kind: 'no-feed-found' };
+    }
+    const feeds = await deps.discover(fetched.page);
+    if (feeds.length === 0) {
+      return { kind: 'no-feed-found' };
+    }
+    if (feeds.length === 1) {
+      return { kind: 'one-feed', url: feeds[0].url };
+    }
+    return { kind: 'candidates', site: new URL(fetched.page.url).host, feeds };
   }
-  if (feeds.length === 1) {
-    return addFeed(feeds[0].url, deps, { discover: false });
+  if (fetched.kind !== 'fetched') {
+    return fetched;
   }
-  return { kind: 'candidates', site: new URL(page.url).host, feeds };
+  return { kind: 'feed', feed: fetched.feed, url: fetched.url };
 }
 
 export async function addFeed(
@@ -84,15 +114,15 @@ export async function addFeed(
     return { kind: 'already-following', feedId: existing.id };
   }
 
-  const fetched = await fetchFeed(deps.http, url);
-  if (fetched.kind === 'html-page') {
-    return options.discover ? addFromPage(fetched.page, deps) : { kind: 'no-feed-found' };
+  const validated = await validateFeedUrl(url, deps, options);
+  if (validated.kind === 'one-feed') {
+    return addFeed(validated.url, deps, { discover: false });
   }
-  if (fetched.kind !== 'fetched') {
-    return fetched;
+  if (validated.kind !== 'feed') {
+    return validated;
   }
-  const { feed } = fetched;
-  const favicon = await fetchFavicon(deps.http, feed.siteUrl ?? fetched.url);
+  const { feed } = validated;
+  const favicon = await fetchFavicon(deps.http, feed.siteUrl ?? validated.url);
 
   try {
     const saved = await deps.feeds.insertWithArticles(
