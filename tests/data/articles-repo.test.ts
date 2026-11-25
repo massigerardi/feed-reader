@@ -1051,6 +1051,8 @@ describe('article repository', () => {
         feedUrl: 'https://example.com/feed',
         feedFavicon: 'data:image/png;base64,AA',
         contentHtml: '<p>Content</p>',
+        contentSource: 'feed',
+        extractedAt: null,
         isStarred: false,
       });
     });
@@ -1066,6 +1068,8 @@ describe('article repository', () => {
         sortKey: 1000,
         feedFavicon: null,
         contentHtml: null,
+        contentSource: null,
+        extractedAt: null,
       });
     });
 
@@ -1088,6 +1092,106 @@ describe('article repository', () => {
         .columns()
         .map((column) => column.name);
       expect(new Set(names).size).toBe(names.length);
+    });
+  });
+
+  describe('saveExtraction', () => {
+    function contentRow(sqlite: TestDatabase['sqlite'], title: string) {
+      return sqlite
+        .prepare(
+          'SELECT source, html, extracted_at FROM article_content WHERE article_id = (SELECT id FROM articles WHERE title = ?)',
+        )
+        .get(title);
+    }
+
+    function withContent() {
+      return withFeed([{ ...article('Fed', 1), content: '<p>Teaser</p>' }, article('Bare', 2)]);
+    }
+
+    it('inserts an extracted row for an article without feed content', async () => {
+      const { repo, sqlite } = await withContent();
+      const id = idOf(sqlite, 'Bare');
+      await repo.saveExtraction(id, { source: 'extracted', html: '<p>Page</p>', extractedAt: 500 });
+      expect(contentRow(sqlite, 'Bare')).toEqual({
+        source: 'extracted',
+        html: '<p>Page</p>',
+        extracted_at: 500,
+      });
+      expect(await repo.getArticle(id)).toMatchObject({
+        contentHtml: '<p>Page</p>',
+        contentSource: 'extracted',
+        extractedAt: 500,
+      });
+    });
+
+    it('replaces feed content with the extracted page', async () => {
+      const { repo, sqlite } = await withContent();
+      await repo.saveExtraction(idOf(sqlite, 'Fed'), {
+        source: 'extracted',
+        html: '<p>Page</p>',
+        extractedAt: 500,
+      });
+      expect(contentRow(sqlite, 'Fed')).toEqual({
+        source: 'extracted',
+        html: '<p>Page</p>',
+        extracted_at: 500,
+      });
+    });
+
+    it('keeps the feed html when a failure is saved with null html', async () => {
+      const { repo, sqlite } = await withContent();
+      const id = idOf(sqlite, 'Fed');
+      await repo.saveExtraction(id, { source: 'failed', html: null, extractedAt: 700 });
+      expect(contentRow(sqlite, 'Fed')).toEqual({
+        source: 'failed',
+        html: '<p>Teaser</p>',
+        extracted_at: 700,
+      });
+      expect(await repo.getArticle(id)).toMatchObject({
+        contentHtml: '<p>Teaser</p>',
+        contentSource: 'failed',
+        extractedAt: 700,
+      });
+    });
+
+    it('inserts a failed row with null html for an article without feed content', async () => {
+      const { repo, sqlite } = await withContent();
+      await repo.saveExtraction(idOf(sqlite, 'Bare'), {
+        source: 'failed',
+        html: null,
+        extractedAt: 700,
+      });
+      expect(contentRow(sqlite, 'Bare')).toEqual({
+        source: 'failed',
+        html: null,
+        extracted_at: 700,
+      });
+    });
+
+    it('turns a failed row into an extracted one on a later success', async () => {
+      const { repo, sqlite } = await withContent();
+      const id = idOf(sqlite, 'Fed');
+      await repo.saveExtraction(id, { source: 'failed', html: null, extractedAt: 700 });
+      await repo.saveExtraction(id, { source: 'extracted', html: '<p>Page</p>', extractedAt: 900 });
+      expect(contentRow(sqlite, 'Fed')).toEqual({
+        source: 'extracted',
+        html: '<p>Page</p>',
+        extracted_at: 900,
+      });
+    });
+
+    it('runs as one statement and leaves the article row alone', async () => {
+      const { repo, sqlite, queries } = await withContent();
+      const id = idOf(sqlite, 'Fed');
+      const before = sqlite.prepare('SELECT * FROM articles WHERE id = ?').get(id);
+      const start = queries.length;
+      await repo.saveExtraction(id, { source: 'failed', html: null, extractedAt: 700 });
+      expect(queries.slice(start).map((query) => query.query)).toEqual([
+        expect.stringMatching(
+          /^insert into "article_content" .* on conflict \("article_content"\."article_id"\) do update set /,
+        ),
+      ]);
+      expect(sqlite.prepare('SELECT * FROM articles WHERE id = ?').get(id)).toEqual(before);
     });
   });
 
