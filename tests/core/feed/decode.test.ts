@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFeedBody } from '../../../src/core';
+import { decodeFeedBody, decodeHtmlBody } from '../../../src/core';
 
 const encoder = new TextEncoder();
 
@@ -69,5 +69,68 @@ describe('decodeFeedBody', () => {
       '<t>\uFFFD\uFFFD\uFFFD</t>',
     );
     expect(decodeFeedBody(new Uint8Array())).toBe('');
+  });
+});
+
+describe('decodeHtmlBody', () => {
+  const page = (head: string) =>
+    bytes(
+      `<!doctype html><html><head>${head}</head><body><p>`,
+      CP1251_PRIVET,
+      '</p></body></html>',
+    );
+
+  it('uses a meta charset', () => {
+    expect(decodeHtmlBody(page('<meta charset="windows-1251">'), 'text/html')).toContain(
+      '<p>Привет</p>',
+    );
+    expect(decodeHtmlBody(page('<META CHARSET=Windows-1251>'), null)).toContain('<p>Привет</p>');
+  });
+
+  it('uses the charset of an http-equiv Content-Type meta', () => {
+    const body = page('<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">');
+    expect(decodeHtmlBody(body, null)).toContain('<p>Привет</p>');
+  });
+
+  it('lets the Content-Type charset beat a conflicting meta charset', () => {
+    const body = page('<meta charset="utf-8">');
+    expect(decodeHtmlBody(body, 'text/html; charset=windows-1251')).toContain('<p>Привет</p>');
+  });
+
+  it('decodes a UTF-8 BOM with no meta as UTF-8', () => {
+    const body = bytes([0xef, 0xbb, 0xbf], '<p>Привет</p>');
+    expect(decodeHtmlBody(body, 'text/html')).toBe('<p>Привет</p>');
+  });
+
+  it('decodes UTF-16 with a BOM and no meta', () => {
+    const units = [...'<p>Ж</p>'].map((char) => char.charCodeAt(0));
+    const le = new Uint8Array([0xff, 0xfe, ...units.flatMap((unit) => [unit & 0xff, unit >> 8])]);
+    expect(decodeHtmlBody(le, null)).toBe('<p>Ж</p>');
+  });
+
+  it('ignores a meta charset after the first 1024 bytes', () => {
+    const body = page(`<title>${'x'.repeat(1024)}</title><meta charset="windows-1251">`);
+    const text = decodeHtmlBody(body, 'text/html');
+    expect(text).not.toContain('Привет');
+    expect(text).toContain('\uFFFD');
+  });
+
+  it('falls back to UTF-8 for an unknown label without throwing', () => {
+    const utf8 = bytes('<meta charset="x-bogus"><p>Café</p>');
+    expect(decodeHtmlBody(utf8, 'text/html; charset=x-bogus')).toBe(
+      '<meta charset="x-bogus"><p>Café</p>',
+    );
+    expect(decodeHtmlBody(utf8, null)).toContain('<p>Café</p>');
+  });
+
+  it('falls through an unknown Content-Type label to the meta charset', () => {
+    const body = page('<meta charset="windows-1251">');
+    expect(decodeHtmlBody(body, 'text/html; charset=x-bogus')).toContain('<p>Привет</p>');
+  });
+
+  it('defaults to UTF-8 and replaces invalid bytes instead of throwing', () => {
+    expect(decodeHtmlBody(bytes('<p>Café</p>'), null)).toBe('<p>Café</p>');
+    expect(decodeHtmlBody(bytes('<p>', [0xff], '</p>'), null)).toBe('<p>\uFFFD</p>');
+    expect(decodeHtmlBody(new Uint8Array(), null)).toBe('');
   });
 });

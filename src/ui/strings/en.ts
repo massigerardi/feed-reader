@@ -8,6 +8,7 @@ export const en = {
     back: 'Back',
     view: 'View',
     undo: 'Undo',
+    tryAgain: 'Try again',
   },
   tabs: {
     list: 'List',
@@ -172,6 +173,9 @@ export const en = {
     previous: 'Previous article',
     next: 'Next article',
     nextFailed: "Couldn't load the next article.",
+    loadingFull: 'Loading full article…',
+    extractionFailed: "Couldn't load the full article. Showing the summary from the feed.",
+    offlineSummary: "You're offline. Showing the summary from the feed.",
   },
   linkSheet: {
     share: 'Share link',

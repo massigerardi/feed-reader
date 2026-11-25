@@ -92,10 +92,14 @@ export const articleContent = sqliteTable('article_content', {
   articleId: integer('article_id')
     .primaryKey()
     .references(() => articles.id, { onDelete: 'cascade' }),
-  source: text('source', { enum: ['feed'] }).notNull(),
-  // Untrusted raw HTML from the feed. Any render path (the reader view, READ-01) must
-  // sanitize it with DOMPurify first.
+  // feed: inserted by ingest from the feed's content. extracted: the article page's text, found by
+  // Readability. failed: the page could not be extracted; html keeps the feed's content, if any.
+  source: text('source', { enum: ['feed', 'extracted', 'failed'] }).notNull(),
+  // Untrusted raw HTML from the feed or the article page. Any render path (the reader view,
+  // READ-01) must sanitize it with DOMPurify first.
   html: text('html'),
+  // When the page was extracted or failed to be (ms epoch), null for feed content.
+  extractedAt: integer('extracted_at'),
 });
 
 // The AI category result for an article, stamped with the provider, model and versions that made it.

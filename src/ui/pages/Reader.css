@@ -104,6 +104,82 @@
   margin-top: 24px;
 }
 
+/* The status slot (UI-SPEC Reader item 4), 24px below the byline. */
+.reader-status {
+  margin: 24px 0 0;
+}
+
+.reader-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+}
+
+.reader-loading-spinner {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--ion-color-medium);
+}
+
+/* The extraction-failed and offline notices. */
+.reader-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--reader-surface);
+}
+
+.reader-notice-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+.reader-notice-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.reader-notice-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* A text button whose label lines up with the text above it. */
+.reader-notice-button {
+  margin: 8px 0 -8px;
+  --padding-start: 0;
+  --padding-end: 0;
+}
+
+/* The extracted text fades in over the feed's text it replaces. */
+.reader-body-enter {
+  animation: reader-fade-in 150ms ease-out;
+}
+
+@keyframes reader-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-body-enter {
+    animation: none;
+  }
+}
+
 .reader-body {
   font-size: 1em;
   line-height: 1.6;

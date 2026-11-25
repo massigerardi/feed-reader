@@ -1,5 +1,15 @@
 // Pure-TS entry point. Must bundle and run without DOM globals (npm run check:core).
-export { decodeFeedBody } from './feed/decode';
+export {
+  COMPLETE_CONTENT_MIN_CHARS,
+  CONSENT_WALL_MAX_CHARS,
+  CONSENT_WALL_PHRASES,
+  EXTRACTION_MIN_CHARS,
+  isCompleteFeedContent,
+  isUsableExtraction,
+  looksLikeConsentWall,
+  TRUNCATION_MARKERS,
+} from './feed/contentQuality';
+export { decodeFeedBody, decodeHtmlBody } from './feed/decode';
 export {
   COMMON_FEED_PATHS,
   dedupeCandidates,

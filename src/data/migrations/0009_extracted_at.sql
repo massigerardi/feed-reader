@@ -1,0 +1,1 @@
+ALTER TABLE `article_content` ADD `extracted_at` integer;

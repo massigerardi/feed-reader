@@ -1,5 +1,6 @@
 // `entities` (used by feedsmith) calls atob while loading, and the Background Runner has no atob.
-// feed/parse.ts imports this before feedsmith; it is a no-op where atob exists.
+// feed/parse.ts and feed/contentQuality.ts import this before entities; it is a no-op where atob
+// exists.
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 // Decodes base64 to a binary string, like atob for valid input.

@@ -127,6 +127,25 @@ describe('migration runner', () => {
     ]);
   });
 
+  it('adds the nullable extracted_at column to article_content, without rebuilding a table', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare(
+        'SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'article_content\')',
+      )
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'extracted_at', type: 'INTEGER', notnull: 0, dflt_value: null },
+      ]),
+    );
+    const migration = migrations.find((candidate) => candidate.tag === '0009_extracted_at');
+    expect(migration?.statements).toEqual([
+      'ALTER TABLE `article_content` ADD `extracted_at` integer;',
+    ]);
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

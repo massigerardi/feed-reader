@@ -67,9 +67,23 @@ export type ReaderArticle = {
   feedTitle: string;
   feedUrl: string;
   feedFavicon: string | null;
-  // Feed content (content:encoded / Atom content), null when the feed carried none.
+  // The stored body: feed content (content:encoded / Atom content), or the article page's text once
+  // extracted. Null when there is neither; a failed extraction keeps the feed content.
   contentHtml: string | null;
+  // Where contentHtml came from, null when the article has no content row.
+  contentSource: ContentSource | null;
+  // When the page was extracted or failed to be (ms epoch), else null.
+  extractedAt: number | null;
   isStarred: boolean;
+};
+
+export type ContentSource = 'feed' | 'extracted' | 'failed';
+
+// The outcome of fetching and extracting an article's page. html is null when nothing was extracted.
+export type Extraction = {
+  source: 'extracted' | 'failed';
+  html: string | null;
+  extractedAt: number;
 };
 
 // Next is the article after the current one in the list order, Previous the one before it.
@@ -298,6 +312,8 @@ export function createArticleRepo(db: AppDatabase) {
           feedUrl: sql<string>`${feeds.url}`.as('feed_url'),
           feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
           contentHtml: sql<string | null>`${articleContent.html}`.as('content_html'),
+          contentSource: sql<ContentSource | null>`${articleContent.source}`.as('content_source'),
+          extractedAt: sql<number | null>`${articleContent.extractedAt}`.as('extracted_at'),
           isStarred: sql<boolean>`${articles.isStarred}`
             .mapWith(articles.isStarred)
             .as('is_starred'),
@@ -308,6 +324,25 @@ export function createArticleRepo(db: AppDatabase) {
         .where(eq(articles.id, id))
         .limit(1);
       return row;
+    },
+
+    // Stores the outcome of an extraction in the article's content row, inserting one when the feed
+    // carried no content. A null html keeps the html the row had, so a failure leaves the feed
+    // content in place. One statement on the write queue, so it never lands inside a transaction.
+    saveExtraction(articleId: number, { source, html, extractedAt }: Extraction): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .insert(articleContent)
+          .values({ articleId, source, html, extractedAt })
+          .onConflictDoUpdate({
+            target: articleContent.articleId,
+            set: {
+              source: sql`excluded.source`,
+              html: sql`COALESCE(excluded.html, ${articleContent.html})`,
+              extractedAt: sql`excluded.extracted_at`,
+            },
+          });
+      });
     },
 
     // Marks one article read or unread. read_at is set only when it becomes read, so re-reading
