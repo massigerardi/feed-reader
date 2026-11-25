@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Picture Desk</title>
+    <link>https://fixtures.local/pictures/</link>
+    <description>Synthetic RSS 2.0 feed whose items carry their image in every way a feed can.</description>
+    <item>
+      <title>Thumbnail from media:thumbnail</title>
+      <link>https://fixtures.local/pictures/thumbnail</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/thumbnail</guid>
+      <pubDate>Mon, 12 Jan 2026 09:00:00 +0000</pubDate>
+      <description>The image is a relative media thumbnail.</description>
+      <media:thumbnail url="/pictures/thumbnail.jpg" width="320" height="180"/>
+    </item>
+    <item>
+      <title>Image from media:content</title>
+      <link>https://fixtures.local/pictures/content</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/content</guid>
+      <pubDate>Mon, 12 Jan 2026 08:00:00 +0000</pubDate>
+      <description>The image is a media content entry.</description>
+      <media:content url="https://fixtures.local/pictures/content.jpg" medium="image" width="640" height="360"/>
+    </item>
+    <item>
+      <title>Image from an enclosure</title>
+      <link>https://fixtures.local/pictures/enclosure</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/enclosure</guid>
+      <pubDate>Mon, 12 Jan 2026 07:00:00 +0000</pubDate>
+      <description>The image is an enclosure.</description>
+      <enclosure url="https://fixtures.local/pictures/enclosure.jpg" length="12345" type="image/jpeg"/>
+    </item>
+    <item>
+      <title>Image from the content after a tracker</title>
+      <link>https://fixtures.local/pictures/inline</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/inline</guid>
+      <pubDate>Mon, 12 Jan 2026 06:00:00 +0000</pubDate>
+      <description>The image is in the content, after a tracking pixel.</description>
+      <content:encoded><![CDATA[<img src="https://fixtures.local/pictures/open.gif" width="1" height="1"><p>The photo:</p><img src="/pictures/inline.jpg" width="640" height="360" alt="A photo">]]></content:encoded>
+    </item>
+    <item>
+      <title>Only a data image in the content</title>
+      <link>https://fixtures.local/pictures/data</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/data</guid>
+      <pubDate>Mon, 12 Jan 2026 05:00:00 +0000</pubDate>
+      <description>The only image is a data: URI, which gives no image.</description>
+      <content:encoded><![CDATA[<p>Inline:</p><img src="data:image/png;base64,iVBORw0KGgo=" alt="Inline">]]></content:encoded>
+    </item>
+    <item>
+      <title>No image at all</title>
+      <link>https://fixtures.local/pictures/none</link>
+      <guid isPermaLink="true">https://fixtures.local/pictures/none</guid>
+      <pubDate>Mon, 12 Jan 2026 04:00:00 +0000</pubDate>
+      <description>This item has no image.</description>
+    </item>
+  </channel>
+</rss>

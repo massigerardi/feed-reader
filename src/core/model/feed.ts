@@ -11,6 +11,8 @@ export type NormalizedItem = {
   content: string | null;
   // Epoch milliseconds UTC.
   publishedAt: number | null;
+  // The article's image: a media thumbnail, media image, image enclosure or the first content image.
+  imageUrl: string | null;
 };
 
 export type NormalizedFeed = {
