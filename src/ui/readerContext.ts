@@ -2,7 +2,6 @@
 // order, Unread only and when the list was loaded. Held in memory only; a reload or a deep link
 // starts the reader without one.
 import type { ArticleView, ReadingOrder } from '../services/articles';
-import type { ReaderTab } from './tabBar';
 
 export type ReaderContext = {
   view: ArticleView;
@@ -11,11 +10,10 @@ export type ReaderContext = {
   since: number;
 };
 
-// The view each reader route belongs to.
-export const READER_TAB_VIEWS: Record<ReaderTab, ArticleView> = {
-  list: { kind: 'all' },
-  saved: { kind: 'saved' },
-};
+// Whether two views list the same articles: the same kind and, for feeds, the same feed.
+export function isSameView(a: ArticleView, b: ArticleView): boolean {
+  return a.kind === 'feed' && b.kind === 'feed' ? a.feedId === b.feedId : a.kind === b.kind;
+}
 
 let current: ReaderContext | null = null;
 

@@ -15,9 +15,10 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { logoRss, mailUnreadOutline } from 'ionicons/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { shareLink } from '../../platform/share';
 import {
+  type ArticleView,
   findNeighbor,
   markArticleUnread,
   type NeighborDirection,
@@ -32,14 +33,14 @@ import { ArticleBody } from '../reader/ArticleBody';
 import { type PageButton, READER_FOOTER_ID, ReaderFooter } from '../reader/ReaderFooter';
 import {
   getReaderContext,
-  READER_TAB_VIEWS,
+  isSameView,
   type ReaderContext,
   setReaderContext,
 } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingOrder, useUnreadOnly } from '../readingListQuery';
 import { format, strings } from '../strings';
-import { type ReaderTab, readerPath, TAB_PATHS } from '../tabBar';
+import { listPath, parseFeedId, readerPath, TAB_PATHS } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import './Reader.css';
 
@@ -89,12 +90,11 @@ const PAGING_ANIMATIONS: Record<NeighborDirection, AnimationBuilder> = {
   prev: slideIn('start'),
 };
 
-// The list the reader walks: the one it was opened from when that list is this route's view.
-// Otherwise (after a reload or a deep link) the route's view in the stored order and Unread only,
-// loaded from when this reader opened, which then stays the context while it pages. Null until the
-// stored settings are read.
-function useReaderContext(tab: ReaderTab): ReaderContext | null {
-  const view = READER_TAB_VIEWS[tab];
+// The list the reader walks: the one it was opened from when that list is this route's view (the
+// same feed, for a feed's list). Otherwise (after a reload or a deep link) the route's view in the
+// stored order and Unread only, loaded from when this reader opened, which then stays the context
+// while it pages. Null until the stored settings are read.
+function useReaderContext(view: ArticleView): ReaderContext | null {
   // Before the article is marked read, so it stays in its own list under Unread only.
   const [openedAt] = useState(Date.now);
   const { data: order } = useReadingOrder();
@@ -107,7 +107,7 @@ function useReaderContext(tab: ReaderTab): ReaderContext | null {
         : { view, order, unreadOnly: view.kind === 'saved' ? false : unreadOnly, since: openedAt },
     [view, order, unreadOnly, openedAt],
   );
-  const matches = stored !== null && stored.view.kind === view.kind;
+  const matches = stored !== null && isSameView(stored.view, view);
   useEffect(() => {
     if (!matches && fallback !== null) {
       setReaderContext(fallback);
@@ -195,9 +195,10 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
 // Opening it marks the article read; the header's Mark as unread undoes that. The footer's Share
 // opens the share sheet with the article's title and link, its Save toggles the saved state, and
 // its Previous and Next (or a swipe) page through the list the reader was opened from, replacing
-// the reader in history so Back returns to that list. `tab` is the tab its route is pushed in,
-// which Back returns to when the reader was opened directly.
-export function Reader({ tab }: { tab: ReaderTab }) {
+// the reader in history so Back returns to that list. `view` is the list its route is pushed over
+// (All, Saved or one feed's), which Back returns to when the reader was opened directly. It must be
+// a stable object.
+export function Reader({ view }: { view: ArticleView }) {
   const { articleId } = useParams();
   const id = Number(articleId);
   const { data: article, isError } = useReaderArticle(id);
@@ -205,7 +206,7 @@ export function Reader({ tab }: { tab: ReaderTab }) {
   const toast = useAppToast();
   const router = useIonRouter();
   const contentRef = useRef<HTMLIonContentElement>(null);
-  const context = useReaderContext(tab);
+  const context = useReaderContext(view);
   const current = article !== null && !isError ? article : undefined;
   const neighbors = {
     prev: useNeighbor(current, context, 'prev'),
@@ -246,10 +247,10 @@ export function Reader({ tab }: { tab: ReaderTab }) {
     pagedFrom.current = id;
     // An instant swap with reduced motion (UI-SPEC I-14).
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      router.push(readerPath(tab, target), 'none', 'replace');
+      router.push(readerPath(view, target), 'none', 'replace');
     } else {
       router.push(
-        readerPath(tab, target),
+        readerPath(view, target),
         direction === 'next' ? 'forward' : 'back',
         'replace',
         undefined,
@@ -310,7 +311,7 @@ export function Reader({ tab }: { tab: ReaderTab }) {
       <IonHeader>
         <IonToolbar>
           <IonButtons slot="start">
-            <IonBackButton text={strings.common.back} defaultHref={TAB_PATHS[tab]} />
+            <IonBackButton text={strings.common.back} defaultHref={listPath(view)} />
           </IonButtons>
           {loaded && (
             <IonButtons slot="end">
@@ -341,5 +342,21 @@ export function Reader({ tab }: { tab: ReaderTab }) {
         />
       )}
     </IonPage>
+  );
+}
+
+// The reader over one feed's list (/feeds/:feedId/article/:articleId). A feed id that is not a
+// positive integer goes to that feed's page, which says the feed was not found.
+export function FeedReader() {
+  const { feedId: param } = useParams();
+  const feedId = parseFeedId(param);
+  const view = useMemo<ArticleView | null>(
+    () => (feedId === null ? null : { kind: 'feed', feedId }),
+    [feedId],
+  );
+  return view === null ? (
+    <Navigate to={`${TAB_PATHS.feeds}/${param}`} replace />
+  ) : (
+    <Reader view={view} />
   );
 }

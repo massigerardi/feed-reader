@@ -25,11 +25,24 @@ export function useUnreadOnly() {
   return useQuery({ queryKey: UNREAD_ONLY_QUERY_KEY, queryFn: getUnreadOnly });
 }
 
+// The view's part of a list's key: nothing for All, its own prefix for Saved and for each feed, so
+// no list shares another's cache.
+function viewKey(view: ArticleView): (string | number)[] {
+  switch (view.kind) {
+    case 'all':
+      return [];
+    case 'saved':
+      return ['saved'];
+    case 'feed':
+      return ['feed', view.feedId];
+  }
+}
+
 // The view's list in the given order. With unreadOnly, `since` (when the list was loaded) is part
 // of the key, so a new cutoff loads the list again; while it loads, the rows for the previous
-// cutoff stay on screen. Without it, the cutoff plays no part and the key never changes with it.
-// The saved view has its own keys, always with `since`, so a new load time loads it again; it has
-// no Unread only.
+// cutoff of the same view and order stay on screen. Without it, the cutoff plays no part and the
+// key never changes with it. The saved view always has `since` in its key, so a new load time loads
+// it again; it has no Unread only.
 export function useReadingList(
   view: ArticleView,
   order: ReadingOrder,
@@ -37,24 +50,21 @@ export function useReadingList(
   since: number,
 ) {
   const saved = view.kind === 'saved';
+  const withSince = saved || unreadOnly;
+  const base = [...READING_LIST_QUERY_KEY, ...viewKey(view), order];
+  const queryKey = withSince ? [...base, since] : base;
   return useInfiniteQuery({
-    queryKey: saved
-      ? [...READING_LIST_QUERY_KEY, 'saved', order, since]
-      : unreadOnly
-        ? [...READING_LIST_QUERY_KEY, order, since]
-        : [...READING_LIST_QUERY_KEY, order],
+    queryKey,
     queryFn: ({ pageParam }) =>
       listReadingList({ view, order, unreadOnly: unreadOnly && !saved, since }, pageParam),
     initialPageParam: null as ReadingCursor | null,
     getNextPageParam: (page) => page.next,
     placeholderData: (previous, previousQuery) =>
-      saved
-        ? previousQuery?.queryKey[1] === 'saved' && previousQuery.queryKey[2] === order
-          ? previous
-          : undefined
-        : unreadOnly && previousQuery?.queryKey.length === 3 && previousQuery.queryKey[1] === order
-          ? previous
-          : undefined,
+      withSince &&
+      previousQuery?.queryKey.length === queryKey.length &&
+      base.every((part, i) => previousQuery.queryKey[i] === part)
+        ? previous
+        : undefined,
   });
 }
 

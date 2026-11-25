@@ -72,6 +72,12 @@ export const articles = sqliteTable(
     index('idx_articles_starred_sort_key')
       .on(sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`, table.id)
       .where(sql`${table.isStarred} = 1`),
+    // The same sort key within one feed, for a feed's list (LIST-07). Hand-written (0007).
+    index('idx_articles_feed_sort_key').on(
+      table.feedId,
+      sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`,
+      table.id,
+    ),
   ],
 );
 
