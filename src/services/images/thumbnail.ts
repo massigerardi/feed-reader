@@ -26,6 +26,10 @@ export async function makeThumbnail(dataUri: string): Promise<string | null> {
     if (context === null || side === 0) {
       return null;
     }
+    // JPEG has no alpha: transparent pixels would turn black, so they sit on white. The thumbnail is
+    // cached once for both themes, hence a fixed matte rather than a theme colour.
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, THUMBNAIL_PX, THUMBNAIL_PX);
     // The largest centred square of the image, scaled to cover the canvas.
     context.drawImage(
       image,
