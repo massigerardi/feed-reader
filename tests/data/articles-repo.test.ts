@@ -40,6 +40,23 @@ async function withFeed(items: NewArticle[], fetchedAt = 1000) {
   return { ...test, feed, repo: createArticleRepo(test.db) };
 }
 
+function newFeed(title: string) {
+  return {
+    url: `https://example.com/${title}`,
+    urlKey: `example.com/${title}`,
+    title,
+    siteUrl: null,
+    favicon: null,
+  };
+}
+
+// Feed A from withFeed, plus feed B with its own articles.
+async function withTwoFeeds(a: NewArticle[], b: NewArticle[]) {
+  const test = await withFeed(a);
+  const feedB = await createFeedRepo(test.db).insertWithArticles(newFeed('B'), b, 1000);
+  return { ...test, feedA: test.feed, feedB };
+}
+
 const ALL_VIEW: ArticleView = { kind: 'all' };
 const SAVED_VIEW: ArticleView = { kind: 'saved' };
 
@@ -498,6 +515,43 @@ describe('article repository', () => {
     });
   });
 
+  describe('feed view', () => {
+    it.each(['newest', 'oldest'] as const)(
+      "lists only the feed's articles %s first, keyset-paged across pages",
+      async (order) => {
+        // Interleaved sort keys, so a page of feed B spans rows of feed A, plus a shared sort key.
+        const { repo, feedA, feedB } = await withTwoFeeds(
+          Array.from({ length: 6 }, (_, i) => article(`A${i}`, i * 2)),
+          [...Array.from({ length: 6 }, (_, i) => article(`B${i}`, i * 2 + 1)), article('B6', 5)],
+        );
+        const filter = {
+          view: { kind: 'feed', feedId: feedB.id } as const,
+          unreadOnly: false,
+          since: 0,
+        };
+        const rows = await allPages(repo, order, 2, filter);
+        const expected = ['B0', 'B1', 'B2', 'B6', 'B3', 'B4', 'B5'];
+        // B2 and B6 share sort key 5; the id breaks the tie (B6 was inserted last).
+        expect(rows.map((row) => row.title)).toEqual(
+          order === 'oldest' ? expected : expected.toReversed(),
+        );
+        expect(new Set(rows.map((row) => row.feedTitle))).toEqual(new Set(['B']));
+        const feedARows = await allPages(repo, order, 4, {
+          ...filter,
+          view: { kind: 'feed', feedId: feedA.id },
+        });
+        expect(feedARows.map((row) => row.title).toSorted()).toEqual([
+          'A0',
+          'A1',
+          'A2',
+          'A3',
+          'A4',
+          'A5',
+        ]);
+      },
+    );
+  });
+
   describe('saved view', () => {
     const SAVED = { view: SAVED_VIEW, unreadOnly: false, since: 0 };
 
@@ -633,23 +687,6 @@ describe('article repository', () => {
         is_read: number;
         read_at: number | null;
       };
-    }
-
-    function newFeed(title: string) {
-      return {
-        url: `https://example.com/${title}`,
-        urlKey: `example.com/${title}`,
-        title,
-        siteUrl: null,
-        favicon: null,
-      };
-    }
-
-    // Feed A from withFeed, plus feed B with its own articles.
-    async function withTwoFeeds(a: NewArticle[], b: NewArticle[]) {
-      const test = await withFeed(a);
-      const feedB = await createFeedRepo(test.db).insertWithArticles(newFeed('B'), b, 1000);
-      return { ...test, feedA: test.feed, feedB };
     }
 
     it('marks exactly the unread articles of the All view and returns their ids', async () => {
@@ -797,16 +834,6 @@ describe('article repository', () => {
   });
 
   describe('unreadCountsByFeed', () => {
-    function newFeed(title: string) {
-      return {
-        url: `https://example.com/${title}`,
-        urlKey: `example.com/${title}`,
-        title,
-        siteUrl: null,
-        favicon: null,
-      };
-    }
-
     // Each count must add up to the reading list's own unread count.
     async function expectSumMatches(repo: ReturnType<typeof createArticleRepo>) {
       const counts = await repo.unreadCountsByFeed();
@@ -1256,6 +1283,80 @@ describe('article repository', () => {
       for (const text of [firstPage, nextPage]) {
         expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
       }
+    },
+  );
+
+  // Two feeds with interleaved articles; the feed view lists feed B's.
+  async function withFeedPlanData() {
+    const test = await withTwoFeeds(
+      Array.from({ length: 8 }, (_, i) => article(`A${i}`, i * 2)),
+      Array.from({ length: 8 }, (_, i) => article(`P${i}`, i * 2 + 1)),
+    );
+    const plan = ({ query, params }: LoggedQuery) =>
+      (test.sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
+        .map((row) => row.detail)
+        .join('\n');
+    return { ...test, view: { kind: 'feed', feedId: test.feedB.id } as const, plan };
+  }
+
+  it.each([
+    ['newest', false],
+    ['oldest', false],
+    ['newest', true],
+    ['oldest', true],
+  ] as const)(
+    'reads the feed view %s first (unread only: %s) from idx_articles_feed_sort_key without a temporary sort',
+    async (order, unreadOnly) => {
+      const { repo, queries, view, plan } = await withFeedPlanData();
+      const filter = { view, unreadOnly, since: 1000 };
+      const first = await repo.listVisible({ order, cursor: null, limit: 2, ...filter });
+      expect(first.next).not.toBeNull();
+      await repo.listVisible({ order, cursor: first.next, limit: 2, ...filter });
+      const [firstPage, nextPage] = queries.slice(-2).map(plan);
+      expect(firstPage).toMatch(
+        /SEARCH articles USING INDEX idx_articles_feed_sort_key \(feed_id=\?\)/,
+      );
+      // A later page seeks into the feed's part of the index at the cursor.
+      expect(nextPage).toMatch(
+        /SEARCH articles USING INDEX idx_articles_feed_sort_key \(feed_id=\? AND <expr>[<>]\?\)/,
+      );
+      for (const text of [firstPage, nextPage]) {
+        expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+      }
+    },
+  );
+
+  it.each([
+    ['newest', 'next', false],
+    ['newest', 'prev', false],
+    ['oldest', 'next', false],
+    ['oldest', 'prev', false],
+    ['newest', 'next', true],
+    ['newest', 'prev', true],
+    ['oldest', 'next', true],
+    ['oldest', 'prev', true],
+  ] as const)(
+    'finds the feed view %s-first %s neighbour (unread only: %s) in idx_articles_feed_sort_key without a temporary sort',
+    async (order, direction, unreadOnly) => {
+      const { repo, sqlite, queries, view, plan } = await withFeedPlanData();
+      const from = await repo.getArticle(idOf(sqlite, 'P4'));
+      if (from === undefined) {
+        throw new Error('No anchor');
+      }
+      queries.length = 0;
+      await repo.neighbor({
+        view,
+        order,
+        unreadOnly,
+        since: 1000,
+        from: { sortKey: from.sortKey, id: from.id },
+        direction,
+      });
+      const text = plan(queries[0]);
+      expect(text).toMatch(
+        /SEARCH articles USING (?:COVERING )?INDEX idx_articles_feed_sort_key \(feed_id=\? AND <expr>[<>]\?\)/,
+      );
+      expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
     },
   );
 });

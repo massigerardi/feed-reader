@@ -93,6 +93,21 @@ describe('migration runner', () => {
     expect(migrations.map((migration) => migration.tag)).toContain('0006_feed_health');
   });
 
+  it('adds the per-feed sort index, led by feed_id', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT seqno, name FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno')
+      .all('idx_articles_feed_sort_key') as { seqno: number; name: string | null }[];
+    // The middle column is the COALESCE expression, which has no name.
+    expect(columns.map((column) => column.name)).toEqual(['feed_id', null, 'id']);
+    const index = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+      .get('idx_articles_feed_sort_key') as { sql: string } | undefined;
+    expect(index?.sql).toContain('COALESCE(`published_at`, `fetched_at`)');
+    expect(migrations.map((migration) => migration.tag)).toContain('0007_feed_sort_key');
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);
