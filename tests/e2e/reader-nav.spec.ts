@@ -6,6 +6,7 @@ test.use({ viewport: { width: 412, height: 915 } });
 const MANY_ITEMS = 'https://fixtures.local/rss2-many-items.xml';
 const WIDE_BLOCKS = 'https://fixtures.local/rss2-wide-blocks.xml';
 const WIDE = 'Release notes with wide blocks';
+const GUID_LINK = 'https://fixtures.local/rss2-guid-link.xml';
 const READ = /\breading-row--read\b/;
 const ROW_HEIGHT = 112;
 
@@ -30,11 +31,11 @@ const articleRow = (page: Page, title: string) =>
 const titles = (page: Page) => page.locator('.reading-row-title').filter({ visible: true });
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
-const footerHost = (page: Page, name: 'previous' | 'next' | 'save') =>
+type FooterName = 'previous' | 'share' | 'save' | 'next';
+const footerHost = (page: Page, name: FooterName) =>
   page.locator(`.reader-footer-${name}`).filter({ visible: true });
 // The native button inside IonButton, which carries the disabled state.
-const footerButton = (page: Page, name: 'previous' | 'next' | 'save') =>
-  footerHost(page, name).locator('button');
+const footerButton = (page: Page, name: FooterName) => footerHost(page, name).locator('button');
 const menuButton = (page: Page) =>
   page.getByRole('button', { name: strings.readingList.moreOptions }).filter({ visible: true });
 const popover = (page: Page) => page.locator('ion-popover:not(.overlay-hidden)');
@@ -257,7 +258,7 @@ test('pages instantly with reduced motion', async ({ page }) => {
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`lays out the footer: Previous, two empty positions, Save and Next (${colorScheme})`, async ({
+  test(`lays out the footer: Previous, Share, an empty position, Save and Next (${colorScheme})`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -272,12 +273,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     );
     await expect(footerButton(page, 'next')).toHaveAttribute('aria-label', strings.reader.next);
     await expect(footerButton(page, 'save')).toHaveAttribute('aria-label', strings.reader.save);
+    await expect(footerButton(page, 'share')).toHaveAttribute('aria-label', strings.reader.share);
     await expect(footerHost(page, 'next').locator('ion-spinner')).toHaveCount(0);
 
-    // Five equal positions across 412px: centres at 41.2, 123.6, 206, 288.4 and 370.8.
-    const centres: Record<string, number> = { previous: 41.2, save: 288.4, next: 370.8 };
+    // Five equal positions across 412px: centres at 41.2, 123.6, 206, 288.4 and 370.8; Aa (206) is
+    // still empty.
+    const centres: Record<string, number> = {
+      previous: 41.2,
+      share: 123.6,
+      save: 288.4,
+      next: 370.8,
+    };
     for (const [name, centre] of Object.entries(centres)) {
-      const box = await footerHost(page, name as 'previous' | 'next' | 'save').boundingBox();
+      const box = await footerHost(page, name as FooterName).boundingBox();
       expect(box).not.toBeNull();
       if (box !== null) {
         expect(box.width).toBeGreaterThanOrEqual(48);
@@ -285,9 +293,43 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(Math.abs(box.x + box.width / 2 - centre)).toBeLessThan(2);
       }
     }
-    await expect(toolbar.locator('ion-button')).toHaveCount(3);
+    await expect(toolbar.locator('ion-button')).toHaveCount(4);
   });
 }
+
+test('Share is enabled for an article with a link and changes nothing in the browser', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await withFeed(page);
+  await open(page, 'Item 1998');
+  const url = page.url();
+  await expect(footerButton(page, 'save')).toHaveAttribute('aria-pressed', 'false');
+  await expect(footerButton(page, 'share')).toBeEnabled();
+  await expect(footerHost(page, 'share')).toHaveCSS('opacity', '1');
+
+  // shareLink is a no-op in the browser: the reader stays on the same article, with no toast.
+  await footerHost(page, 'share').click();
+  await expect(page).toHaveURL(url);
+  await expect(readerTitle(page)).toHaveText(['Item 1998']);
+  await expect(footerButton(page, 'save')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('ion-toast')).toHaveCount(0);
+
+  // The row keeps its read state: read, from opening the article, and still not saved.
+  await leaveReader(page, 'list');
+  await expect(articleRow(page, 'Item 1998')).toHaveClass(READ);
+  await expect(articleRow(page, 'Item 1998')).not.toContainText(strings.readingList.row.saved);
+  expect(errors).toEqual([]);
+});
+
+test('Share is disabled for an article with no link', async ({ page }) => {
+  await withFeed(page, GUID_LINK);
+  await open(page, 'Opaque guid, no link');
+  await expect(footerButton(page, 'share')).toBeDisabled();
+  await expect(footerHost(page, 'share')).toHaveClass(/\bbutton-disabled\b/);
+  await expect(footerHost(page, 'share')).toHaveCSS('opacity', '0.38');
+});
 
 test.describe('swipe paging', () => {
   test.use({ hasTouch: true });
