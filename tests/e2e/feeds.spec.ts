@@ -96,10 +96,9 @@ async function openFeeds(page: Page) {
   await expect(page).toHaveURL(/\/feeds$/);
 }
 
-// Pulls the Feeds tab's content down with the mouse, far enough to start a refresh, and waits for
-// the refresher to complete (as in refresh.spec.ts).
-async function pull(page: Page) {
-  const content = feedsContent(page);
+// Pulls the Feeds tab's content (or the given one) down with the mouse, far enough to start a
+// refresh, and waits for the refresher to complete (as in refresh.spec.ts).
+async function pull(page: Page, content = feedsContent(page)) {
   const refresher = content.locator('ion-refresher');
   await expect(content.locator('xpath=..')).not.toHaveClass(/ion-page-(hidden|invisible)/);
   await expect(refresher).toHaveClass(/refresher-native/);
@@ -343,4 +342,332 @@ test('a feed with no new articles for 31 days says so', async ({ page }) => {
   await expect(icon).toHaveClass(/\bion-color-medium\b/);
   await expect(icon).toHaveAttribute('aria-hidden', 'true');
   await expect(count(page, 'Example Daily')).toHaveText('2');
+});
+
+// Browsing by feed (LIST-07). Ionic keeps the pages it has shown in the DOM; only the one on screen
+// is visible.
+const BLOG_HELLO = 'Hello world & friends';
+const BLOG_UPDATED = 'Updated only';
+const CUP = 'Local team wins the cup';
+const READ = /\breading-row--read\b/;
+const FEED_PATH = /\/feeds\/\d+$/;
+const FEED_READER_PATH = /\/feeds\/\d+\/article\/\d+$/;
+const rowButton = (page: Page, title: string) => row(page, title).locator('button.feed-row-hit');
+const shownPage = (page: Page) =>
+  page.locator('ion-router-outlet > .ion-page:not(.ion-page-hidden)');
+const pageTitle = (page: Page) => shownPage(page).locator('ion-header ion-title');
+const listRows = (page: Page) => page.locator('.reading-row').filter({ visible: true });
+const listRow = (page: Page, title: string) =>
+  listRows(page).filter({ has: page.getByText(title, { exact: true }) });
+const listTitles = (page: Page) => page.locator('.reading-row-title').filter({ visible: true });
+const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
+const visibleMenuButton = (page: Page) => menuButton(page).filter({ visible: true });
+const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
+const footerHost = (page: Page, name: 'previous' | 'next') =>
+  page.locator(`.reader-footer-${name}`).filter({ visible: true });
+const footerButton = (page: Page, name: 'previous' | 'next') =>
+  footerHost(page, name).locator('button');
+const tabBar = (page: Page) => page.locator('ion-tab-bar');
+const emptyState = (page: Page) => page.locator('.empty-state').filter({ visible: true });
+const unreadOnlySwitch = (page: Page) =>
+  popover(page).getByRole('switch', { name: strings.readingList.unreadOnly });
+
+// Adds Example Daily and Example Blog, then opens the feed's list from the Feeds tab.
+async function withTwoFeeds(page: Page, title: string) {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await addFeed(page, EXAMPLE_BLOG);
+  await openFeed(page, title);
+}
+
+async function openFeed(page: Page, title: string) {
+  await rowButton(page, title).click();
+  await expect(page).toHaveURL(FEED_PATH);
+  await expect(pageTitle(page)).toHaveText([title]);
+}
+
+// Opens the article from its row in the feed's list.
+async function openArticle(page: Page, title: string) {
+  await listRow(page, title).locator('button.reading-row-hit').click();
+  await expect(page).toHaveURL(FEED_READER_PATH);
+  await expect(readerTitle(page)).toHaveText([title]);
+  // The transition is over once the list's page is hidden.
+  await expect(backButton(page)).toHaveCount(1);
+}
+
+// Taps Next or Previous once its neighbour is known, and waits for the new article.
+async function tapPage(page: Page, name: 'previous' | 'next', title: string) {
+  await expect(footerHost(page, name).locator('ion-spinner')).toHaveCount(0);
+  await expect(footerButton(page, name)).toBeEnabled();
+  await footerHost(page, name).click();
+  await expect(page).toHaveURL(FEED_READER_PATH);
+  await expect(readerTitle(page)).toHaveText([title]);
+}
+
+async function expectAtEnd(page: Page, name: 'previous' | 'next') {
+  await expect(footerHost(page, name).locator('ion-spinner')).toHaveCount(0);
+  await expect(footerButton(page, name)).toBeDisabled();
+}
+
+// Opens ⋮, flips Unread only to `on` and closes the menu, which the switch leaves open.
+async function setUnreadOnlyFromMenu(page: Page, on: boolean) {
+  await visibleMenuButton(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked({ checked: !on });
+  await unreadOnlySwitch(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked({ checked: on });
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toHaveCount(0);
+}
+
+test('a tap on a feed opens its own articles under its title, with the tab bar', async ({
+  page,
+}) => {
+  await withTwoFeeds(page, 'Example Blog');
+  await expect(backButton(page)).toHaveCount(1);
+  await expect(backButton(page)).toHaveAttribute('text', strings.common.back);
+  await expect(visibleMenuButton(page)).toBeVisible();
+  await expect(listTitles(page)).toHaveText([BLOG_HELLO, BLOG_UPDATED]);
+  await expect(listRows(page).locator('.reading-row-source')).toHaveText([
+    'Example Blog',
+    'Example Blog',
+  ]);
+  await expect(tabBar(page)).toBeVisible();
+  await expect(page.locator('ion-tab-button[tab="feeds"]')).toHaveClass(/\btab-selected\b/);
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await openFeed(page, 'Example Daily');
+  await expect(listTitles(page)).toHaveText([CUP, PARK]);
+  await expect(listRows(page).locator('.reading-row-source')).toHaveText([
+    'Example Daily',
+    'Example Daily',
+  ]);
+});
+
+test('the reader opens over the feed list, and Back returns to it, then to the Feeds tab', async ({
+  page,
+}) => {
+  await withTwoFeeds(page, 'Example Blog');
+  const feedUrl = page.url();
+  await openArticle(page, BLOG_HELLO);
+  expect(page.url().startsWith(`${feedUrl}/article/`)).toBe(true);
+  await expect(tabBar(page)).toBeHidden();
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(feedUrl);
+  await expect(page.locator('.reader-page')).toHaveCount(0);
+  await expect(listTitles(page)).toHaveText([BLOG_HELLO, BLOG_UPDATED]);
+  await expect(listRow(page, BLOG_HELLO)).toHaveClass(READ);
+  await expect(tabBar(page)).toBeVisible();
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(pageTitle(page)).toHaveText([strings.feeds.title]);
+  await expect(count(page, 'Example Blog')).toHaveText('1');
+});
+
+test('Next and Previous walk only the feed, and stop at its ends', async ({ page }) => {
+  await withTwoFeeds(page, 'Example Blog');
+  const feedUrl = page.url();
+  await openArticle(page, BLOG_HELLO);
+  await expectAtEnd(page, 'previous');
+  await tapPage(page, 'next', BLOG_UPDATED);
+  expect(page.url().startsWith(`${feedUrl}/article/`)).toBe(true);
+  // Example Daily's articles come next in All, but not in this feed's list.
+  await expectAtEnd(page, 'next');
+  await tapPage(page, 'previous', BLOG_HELLO);
+  expect(page.url().startsWith(`${feedUrl}/article/`)).toBe(true);
+
+  // Paging replaced the reader in history: one Back returns to the feed list.
+  await backButton(page).click();
+  await expect(page).toHaveURL(feedUrl);
+  await expect(page.locator('.reader-page')).toHaveCount(0);
+});
+
+test('Mark all as read in a feed list marks only that feed, with Undo', async ({ page }) => {
+  await withTwoFeeds(page, 'Example Blog');
+  await visibleMenuButton(page).click();
+  await expect(popover(page).getByRole('radio')).toHaveText([
+    strings.readingList.newestFirst,
+    strings.readingList.oldestFirst,
+  ]);
+  await expect(unreadOnlySwitch(page)).toHaveCount(1);
+  await expect(markAllItem(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await markAllItem(page).click();
+  await expect(popover(page)).toHaveCount(0);
+  for (const title of [BLOG_HELLO, BLOG_UPDATED]) {
+    await expect(listRow(page, title)).toHaveClass(READ);
+  }
+  await expect(toast(page)).toContainText(plural(strings.readingList.markedAllRead, 2));
+  await expect(toast(page).getByRole('button', { name: strings.common.undo })).toBeVisible();
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(row(page, 'Example Blog').locator('ion-note')).toHaveCount(0);
+  await expect(hiddenCount(page, 'Example Blog')).toHaveCount(0);
+  await expect(count(page, 'Example Daily')).toHaveText('2');
+
+  // The List tab still shows Example Daily's articles unread.
+  await openList(page);
+  await expect(pageTitle(page)).toHaveText([strings.app.name]);
+  await expect(listRow(page, CUP)).not.toHaveClass(READ);
+  await expect(listRow(page, PARK)).not.toHaveClass(READ);
+  await expect(listRow(page, BLOG_HELLO)).toHaveClass(READ);
+});
+
+test('Undo in a feed list marks its articles unread again', async ({ page }) => {
+  await withTwoFeeds(page, 'Example Blog');
+  await visibleMenuButton(page).click();
+  await expect(markAllItem(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await markAllItem(page).click();
+  await expect(listRow(page, BLOG_HELLO)).toHaveClass(READ);
+  await toast(page).getByRole('button', { name: strings.common.undo }).click();
+  for (const title of [BLOG_HELLO, BLOG_UPDATED]) {
+    await expect(listRow(page, title)).not.toHaveClass(READ);
+  }
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(count(page, 'Example Blog')).toHaveText('2');
+});
+
+test('Unread only is shared with the List tab, and a read feed is All caught up', async ({
+  page,
+}) => {
+  await withTwoFeeds(page, 'Example Blog');
+  await setUnreadOnlyFromMenu(page, true);
+  await visibleMenuButton(page).click();
+  await expect(markAllItem(page)).not.toHaveAttribute('aria-disabled', 'true');
+  await markAllItem(page).click();
+  // Rows read in place stay, dimmed, until the list loads again (D-13).
+  await expect(listRow(page, BLOG_HELLO)).toHaveClass(READ);
+  await expect(page.locator('.empty-state')).toHaveCount(0);
+
+  await openList(page);
+  await expect(pageTitle(page)).toHaveText([strings.app.name]);
+  await visibleMenuButton(page).click();
+  await expect(unreadOnlySwitch(page)).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(popover(page)).toHaveCount(0);
+  await expect(listTitles(page)).toHaveText([CUP, PARK]);
+
+  // The Feeds tab returns to the feed list, which loads again on entry from another tab.
+  await page.locator('ion-tab-button[tab="feeds"]').click();
+  await expect(page).toHaveURL(FEED_PATH);
+  await expect(pageTitle(page)).toHaveText(['Example Blog']);
+  await expect(listRows(page)).toHaveCount(0);
+  const { allCaughtUp } = strings.emptyStates;
+  await expect(emptyState(page).locator('h2')).toHaveText(allCaughtUp.heading);
+  await expect(visibleMenuButton(page)).toBeVisible();
+  await emptyState(page).getByRole('button', { name: allCaughtUp.showRead }).click();
+  await expect(listTitles(page)).toHaveText([BLOG_HELLO, BLOG_UPDATED]);
+  await visibleMenuButton(page).click();
+  await expect(unreadOnlySwitch(page)).not.toBeChecked();
+});
+
+test('a pull in a feed list refreshes every feed', async ({ page }) => {
+  await withTwoFeeds(page, 'Example Blog');
+  await page.route(EXAMPLE_DAILY_ROUTE, (route) =>
+    route.fulfill({ body: FIXTURE_WITH_BRIDGE, contentType: 'application/xml' }),
+  );
+  await pull(page, page.locator('ion-content:has(.reading-list)').filter({ visible: true }));
+  await expect(page).toHaveURL(FEED_PATH);
+  // The feed list still shows only its own articles.
+  await expect(listTitles(page)).toHaveText([BLOG_HELLO, BLOG_UPDATED]);
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(count(page, 'Example Daily')).toHaveText('3');
+  await expect(count(page, 'Example Blog')).toHaveText('2');
+});
+
+for (const path of ['/feeds/999999', '/feeds/abc']) {
+  test(`${path} shows Feed not found with Back, and no menu or rows`, async ({ page }) => {
+    await page.goto('/feeds');
+    await addFeed(page, EXAMPLE_DAILY);
+    await page.goto(path);
+    const { feedNotFound } = strings.emptyStates;
+    await expect(emptyState(page).locator('h2')).toHaveText(feedNotFound.heading);
+    await expect(emptyState(page).locator('p')).toHaveText(feedNotFound.body);
+    await expect(backButton(page)).toHaveCount(1);
+    await expect(menuButton(page)).toHaveCount(0);
+    await expect(page.locator('.reading-row')).toHaveCount(0);
+    await expect(page.getByText(strings.emptyStates.firstRun.heading)).toHaveCount(0);
+
+    await backButton(page).click();
+    await expect(page).toHaveURL(/\/feeds$/);
+    await expect(rowTitles(page)).toHaveText(['Example Daily']);
+  });
+}
+
+test('a reload in the reader keeps walking the feed in the stored order, and Back opens the feed', async ({
+  page,
+}) => {
+  await withTwoFeeds(page, 'Example Daily');
+  const feedUrl = page.url();
+  await visibleMenuButton(page).click();
+  await popover(page).getByRole('radio', { name: strings.readingList.oldestFirst }).click();
+  await expect(popover(page)).toHaveCount(0);
+  await expect(listTitles(page)).toHaveText([PARK, CUP]);
+  await openArticle(page, PARK);
+  const readerUrl = page.url();
+
+  await page.reload();
+  await expect(page).toHaveURL(readerUrl);
+  await expect(readerTitle(page)).toHaveText([PARK]);
+  await tapPage(page, 'next', CUP);
+  expect(page.url().startsWith(`${feedUrl}/article/`)).toBe(true);
+  // Example Blog's newer articles follow in All, oldest first, but not in this feed's list.
+  await expectAtEnd(page, 'next');
+
+  await backButton(page).click();
+  await expect(page).toHaveURL(feedUrl);
+  await expect(pageTitle(page)).toHaveText(['Example Daily']);
+  await expect(listTitles(page)).toHaveText([PARK, CUP]);
+});
+
+test('a long feed title stays on one line with an ellipsis in the feed list header', async ({
+  page,
+}) => {
+  const long =
+    'An extraordinarily long feed title that cannot possibly fit in the header of a phone screen';
+  await serve(page, 'long.xml', titled(long));
+  await page.goto('/feeds');
+  await addFeed(page, 'https://fixtures.local/long.xml');
+  await openFeed(page, long);
+  const title = pageTitle(page).locator('.toolbar-title');
+  await expect(title).toHaveCSS('white-space', 'nowrap');
+  await expect(title).toHaveCSS('text-overflow', 'ellipsis');
+  expect(await title.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  const box = await title.boundingBox();
+  expect(box?.height).toBeLessThan(30);
+});
+
+test('a feed row is a native button inside the item, with a focus outline, and Enter opens it', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  const item = row(page, 'Example Daily');
+  await expect(item).not.toHaveAttribute('button');
+  const button = rowButton(page, 'Example Daily');
+  await expect(button).toHaveAttribute('type', 'button');
+  await expect(button).toHaveAccessibleName(/^Example Daily\b.*\b2 unread$/);
+  for (const part of ['.feed-favicon', '.feed-title', '.feed-health', '.feed-unread-count']) {
+    await expect(button.locator(part)).toHaveCount(1);
+  }
+
+  // Keyboard focus: Tab from the start of the page until the row's button has it.
+  await page.locator('body').click({ position: { x: 1, y: 1 } });
+  const focused = () => button.evaluate((element) => element === document.activeElement);
+  for (let i = 0; i < 10 && !(await focused()); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(button).toBeFocused();
+  expect(await button.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+  await expect(button).toHaveCSS('outline-style', 'solid');
+  await expect(button).toHaveCSS('outline-width', '2px');
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(FEED_PATH);
+  await expect(pageTitle(page)).toHaveText(['Example Daily']);
 });
