@@ -31,7 +31,7 @@ const articleRow = (page: Page, title: string) =>
 const titles = (page: Page) => page.locator('.reading-row-title').filter({ visible: true });
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
-type FooterName = 'previous' | 'share' | 'save' | 'next';
+type FooterName = 'previous' | 'share' | 'text' | 'save' | 'next';
 const footerHost = (page: Page, name: FooterName) =>
   page.locator(`.reader-footer-${name}`).filter({ visible: true });
 // The native button inside IonButton, which carries the disabled state.
@@ -258,7 +258,7 @@ test('pages instantly with reduced motion', async ({ page }) => {
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`lays out the footer: Previous, Share, an empty position, Save and Next (${colorScheme})`, async ({
+  test(`lays out the footer: Previous, Share, Aa, Save and Next (${colorScheme})`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -274,13 +274,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(footerButton(page, 'next')).toHaveAttribute('aria-label', strings.reader.next);
     await expect(footerButton(page, 'save')).toHaveAttribute('aria-label', strings.reader.save);
     await expect(footerButton(page, 'share')).toHaveAttribute('aria-label', strings.reader.share);
+    await expect(footerButton(page, 'text')).toHaveAttribute(
+      'aria-label',
+      strings.reader.textSettings,
+    );
     await expect(footerHost(page, 'next').locator('ion-spinner')).toHaveCount(0);
 
-    // Five equal positions across 412px: centres at 41.2, 123.6, 206, 288.4 and 370.8; Aa (206) is
-    // still empty.
+    // Five equal positions across 412px: centres at 41.2, 123.6, 206, 288.4 and 370.8.
     const centres: Record<string, number> = {
       previous: 41.2,
       share: 123.6,
+      text: 206,
       save: 288.4,
       next: 370.8,
     };
@@ -293,7 +297,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(Math.abs(box.x + box.width / 2 - centre)).toBeLessThan(2);
       }
     }
-    await expect(toolbar.locator('ion-button')).toHaveCount(4);
+    await expect(toolbar.locator('ion-button')).toHaveCount(5);
   });
 }
 

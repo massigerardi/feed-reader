@@ -1,0 +1,27 @@
+.text-sheet-content {
+  padding: 0 16px 16px;
+}
+
+/* Heading role (20/500), with the sheet's 16px padding. */
+.text-sheet-title {
+  margin: 0;
+  padding: 16px 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.text-sheet-label {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+}
+
+.text-sheet-smaller {
+  font-size: 16px;
+}
+
+.text-sheet-larger {
+  font-size: 24px;
+}
