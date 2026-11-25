@@ -37,7 +37,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **READ-02**: For summary-only articles the app extracts the full text from the web page (Readability-style), falling back feed content → extracted page → summary plus an "extraction failed" notice
 - [ ] **READ-03**: User can set a feed to "always fetch full article"
 - [ ] **READ-04**: User can choose light/dark/system theme and reader text size
-- [ ] **READ-05**: User can move to the next/previous article within the current list context
+- [x] **READ-05**: User can move to the next/previous article within the current list context
 - [ ] **READ-06**: Reader header shows title, source, author, date and category, plus the filter reason when the article was filtered
 - [ ] **READ-07**: User can share an article's link via the Android share sheet
 - [ ] **READ-08**: User can read previously fetched articles (feed content and extracted text) while offline
@@ -179,7 +179,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | READ-02 | Phase 2 | Pending |
 | READ-03 | Phase 2 | Pending |
 | READ-04 | Phase 2 | Pending |
-| READ-05 | Phase 2 | Pending |
+| READ-05 | Phase 2 | Complete |
 | READ-06 | Phase 4 | Pending |
 | READ-07 | Phase 2 | Pending |
 | READ-08 | Phase 2 | Pending |
