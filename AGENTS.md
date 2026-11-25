@@ -50,8 +50,8 @@ The reader exists (READ-01): a tap on a list row pushes `/list/article/:id` (`re
 full-screen page that reads the article with `getReaderArticle` and renders its
 body (feed content, else the summary) through `sanitizeArticleHtml` in
 `src/services/reader/sanitize.ts`, which turns the HTML into a `ReaderNode` tree
-that `src/ui/reader/ArticleBody.tsx` maps to React elements. Images are inert
-placeholders that load nothing, tracking pixels are dropped, embedded media become
+that `src/ui/reader/ArticleBody.tsx` maps to React elements. Images are placeholders
+that load only on request (READ-08), tracking pixels are dropped, embedded media become
 placeholders, and a link or media tap opens the Share link / Copy link sheet
 (`src/ui/reader/LinkSheet.tsx`, over `src/platform/share.ts`).
 `fixtures/feeds/rss2-hostile-content.xml` holds the hostile cases that
@@ -362,6 +362,41 @@ have none. The reader's footer Aa (`textOutline`, "Text and theme", `.reader-foo
 segment and a Text size range. The reader sets `--reader-font-size` (`readerFontSizePx(step)`) inline on its
 `.reader-column`, so only the em-based reader sizes scale; the source line, byline, notices and footer keep
 their fixed sizes.
+Offline reading and reader images exist (READ-08). Previously fetched text reads offline from SQLite: complete
+feed content and a cached extraction open with no notice and no request after a reload, and only an article with
+neither shows the offline notice (`tests/e2e/offline.spec.ts`). Images load only on request (D-01): the DOM-free
+`sniffImageType` in `src/core/feed/imageType.ts` accepts PNG, JPEG, GIF, WebP and AVIF by magic bytes (never SVG
+or ICO), and `loadImage(url, deps, { retry })` in `src/services/images/loadImages.ts` calls `http.get(url, {
+maxBytes: IMAGE_MAX_BYTES (5 MB), accept: ACCEPT_IMAGE })` and nothing else (no Referer, nothing naming the
+article), at most `IMAGE_CONCURRENCY` (4) requests in flight across callers, one request per URL at a time
+(single-flight), and returns a `data:<type>;base64,…` URI (through `bytesToBase64`, now in
+`src/services/bytes.ts`, shared with the favicon fetch) or null. Only `src` values starting with `data:image/`
+are rendered on an `img`; the CSP stays `img-src 'self' data:`. Outcomes are cached in `image_cache` (migration
+`0011_images`: `url`, `kind` `full | thumb`, `data_uri`, `bytes` = the data: URI's length, `status` `ok | failed`,
+`fetched_at`, `last_used_at`; primary key `(url, kind)`, index `idx_image_cache_last_used`; the reader uses
+`full` only), written only by `createImageCacheRepo` in `src/data/repos/imageCache.ts` (`getMany` in chunked
+`IN`, `put` as one upsert, `touch`, and `evictToFit(maxBytes)`, which deletes the least recently used rows until
+the total is at most `IMAGE_CACHE_MAX_BYTES`, 50 MB; writes on the shared write queue). `loadImage` returns a
+cached `ok` row (touched) with no request, a cached `failed` row as null with no request unless `retry`, and
+otherwise fetches: success stores `ok` and then calls `evictToFit`; an HTTP error, `too-large` or unsniffable
+bytes store `failed`; a `network` error stores nothing; a failed cache write never loses a loaded image.
+`src/services/images/index.ts` wires it as `loadArticleImages(urls, { retry })` and the cache-only
+`cachedArticleImages(urls)`, which never makes a request and touches the loaded rows it finds. The reader's
+`useArticleImages` (`src/ui/reader/useArticleImages.ts`) holds each image's state by URL for the article id it
+shows (reset when paging to another id, kept across the summary-to-extracted swap): on open it looks the URLs up
+with `cachedArticleImages`, so cached images are loaded or failed before any is idle, and until then the box
+shows only its icon and takes no tap. `src/ui/reader/ImagePlaceholder.tsx` renders idle ("Tap to load images",
+a tap loads every idle image, D-04), loading (`IonSpinner` in place of the icon), failed ("Image unavailable", a
+tap retries that image alone with `retry: true`) and loaded (`img` with its `alt` and width/height attributes,
+max-width 100%, radius 8px, a 150ms fade, none with reduced motion); the box keeps the image's aspect ratio
+(else 16:9) up to 240px tall, buttons are named from the catalog with the alt as `aria-description`, and a tap
+inside a link never opens the link sheet. The "Load images" bar (`.reader-images-bar`, 48px, 24px under the
+status slot or the byline) shows while an image is idle and the setting is off, and loads every idle image.
+Load images automatically (D-02) is the Preferences key `images.autoLoad` (`getLoadImages`/`setLoadImages`;
+only `'true'` reads as on), held in `LOAD_IMAGES_QUERY_KEY` (`useLoadImages`/`useSetLoadImages` in
+`src/ui/appearanceQuery.ts`, optimistic like the theme) and shown as the Images section's toggle in Settings,
+off by default: with it on, the reader loads every image still idle after the cache lookup, with no bar; while
+it is read it counts as off. Loaded images render offline from the cache.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -508,6 +543,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   article: a plain GET of the article link with only the Accept header (`ACCEPT_HTML`), never a
   User-Agent override, Referer, cookies, paywall-markup stripping, AMP, archive or cache mirrors.
   `article_content` is written only by ingest (insert) and the article repository's `saveExtraction`.
+- Article images are fetched only through `src/services/images/`, when the user taps the reader's "Load
+  images" bar or an image placeholder, or when the reader opens an article with Load images automatically
+  on: a plain GET with only the Accept header (`ACCEPT_IMAGE`), never a Referer, cookies or anything that
+  identifies the article. Tracking pixels are never fetched. Only `data:image/` URIs from sniffed raster
+  bytes are rendered on an `img`. `image_cache` is written only by `createImageCacheRepo`.
 - Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`
   (DOMPurify on a detached `DOMParser` document) into `ReaderNode`s, which
   `ArticleBody` renders as React elements; never `innerHTML` or
@@ -544,8 +584,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   variables; no hard-coded colours.
 - Dependencies: only packages from `STACK.md`, within its version ranges.
   `react-router-dom` stays on `~6.30` (Ionic 9 breaks on 7+).
-- No analytics, trackers or network calls other than feeds, article pages and
-  the AI provider the user chose.
+- No analytics, trackers or network calls other than feeds, article pages,
+  article images (as above) and the AI provider the user chose.
 - New logic in `core` and `data` gets Vitest tests. Repositories are tested
   against `better-sqlite3` with the same Drizzle schema.
 

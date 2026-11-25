@@ -64,3 +64,15 @@ export async function getTextSize(): Promise<number> {
 export async function setTextSize(step: number): Promise<void> {
   await Preferences.set({ key: TEXT_SIZE_KEY, value: String(step) });
 }
+
+const LOAD_IMAGES_KEY = 'images.autoLoad';
+
+// Load images automatically: off unless the stored value is exactly 'true'.
+export async function getLoadImages(): Promise<boolean> {
+  const { value } = await Preferences.get({ key: LOAD_IMAGES_KEY });
+  return value === 'true';
+}
+
+export async function setLoadImages(on: boolean): Promise<void> {
+  await Preferences.set({ key: LOAD_IMAGES_KEY, value: on ? 'true' : 'false' });
+}

@@ -28,6 +28,7 @@ describe('migration runner', () => {
       'criteria',
       'criterion_matches',
       'feeds',
+      'image_cache',
       'schema_migrations',
     ]);
   });
@@ -165,6 +166,33 @@ describe('migration runner', () => {
     expect(migration?.statements).toEqual([
       'ALTER TABLE `feeds` ADD `full_article` integer DEFAULT false NOT NULL;',
     ]);
+  });
+
+  it('adds the image cache with its LRU index, after full_article and without a DROP', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare(
+        'SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(\'image_cache\')',
+      )
+      .all();
+    expect(columns).toEqual([
+      { name: 'url', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
+      { name: 'kind', type: 'TEXT', notnull: 1, dflt_value: null, pk: 2 },
+      { name: 'data_uri', type: 'TEXT', notnull: 0, dflt_value: null, pk: 0 },
+      { name: 'bytes', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+      { name: 'status', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'fetched_at', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 0 },
+      { name: 'last_used_at', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 0 },
+    ]);
+    const index = sqlite
+      .prepare('SELECT name FROM pragma_index_info(?)')
+      .all('idx_image_cache_last_used') as { name: string }[];
+    expect(index.map((column) => column.name)).toEqual(['last_used_at']);
+    const tags = migrations.map((migration) => migration.tag);
+    expect(tags.indexOf('0011_images')).toBe(tags.indexOf('0010_full_article') + 1);
+    const migration = migrations.find((candidate) => candidate.tag === '0011_images');
+    expect(migration?.statements.join('\n')).not.toMatch(/DROP TABLE/i);
   });
 
   it('is a no-op when run twice', async () => {

@@ -12,10 +12,18 @@ import {
   IonRadioGroup,
   IonRange,
   IonTitle,
+  IonToggle,
   IonToolbar,
 } from '@ionic/react';
 import type { CSSProperties } from 'react';
-import { useSetTextSize, useSetTheme, useTextSize, useTheme } from '../appearanceQuery';
+import {
+  useLoadImages,
+  useSetLoadImages,
+  useSetTextSize,
+  useSetTheme,
+  useTextSize,
+  useTheme,
+} from '../appearanceQuery';
 import { strings } from '../strings';
 import { TAB_PATHS } from '../tabBar';
 import {
@@ -29,13 +37,16 @@ import './Settings.css';
 const THEME_LABEL_ID = 'settings-theme-label';
 
 // The app's Settings (UI-SPEC "Settings page"), full screen above the tabs: the Appearance
-// section with the theme for the whole app and the reader text size, with a preview at that size.
-// Both apply at once and are the same values the reader's Aa sheet changes.
+// section with the theme for the whole app and the reader text size, with a preview at that size,
+// which are the same values the reader's Aa sheet changes; and the Images section with Load images
+// automatically (D-02). Each applies at once.
 export function Settings() {
   const { data: theme } = useTheme();
   const setTheme = useSetTheme();
   const { data: textSize } = useTextSize();
   const setTextSize = useSetTextSize();
+  const { data: loadImages } = useLoadImages();
+  const setLoadImages = useSetLoadImages();
   const step = textSize ?? DEFAULT_TEXT_STEP;
   const previewStyle = { '--reader-font-size': `${readerFontSizePx(step)}px` } as CSSProperties;
 
@@ -50,7 +61,7 @@ export function Settings() {
         </IonToolbar>
       </IonHeader>
       <IonContent>
-        <IonList className="settings-list" lines="none">
+        <IonList lines="none">
           <IonListHeader>
             <IonLabel>{strings.settings.appearance}</IonLabel>
           </IonListHeader>
@@ -97,6 +108,22 @@ export function Settings() {
           <p className="settings-preview" style={previewStyle}>
             {strings.settings.textPreview}
           </p>
+        </IonList>
+        <IonList className="settings-list" lines="none">
+          <IonListHeader>
+            <IonLabel>{strings.settings.images}</IonLabel>
+          </IonListHeader>
+          <IonItem>
+            <IonToggle
+              className="settings-toggle"
+              checked={loadImages === true}
+              justify="space-between"
+              onIonChange={(event) => void setLoadImages(event.detail.checked)}
+            >
+              {strings.settings.loadImages}
+            </IonToggle>
+          </IonItem>
+          <p className="settings-helper">{strings.settings.loadImagesHelper}</p>
         </IonList>
       </IonContent>
     </IonPage>

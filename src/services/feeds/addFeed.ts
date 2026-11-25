@@ -10,6 +10,7 @@ import {
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
+import { bytesToBase64 } from '../bytes';
 import { FEED_MAX_BYTES, type FetchedPage, fetchFeed, isSuccess, toNewArticles } from './fetchFeed';
 
 export { FEED_MAX_BYTES };
@@ -41,14 +42,6 @@ export type AddFeedDeps = {
 
 // `discover: false` adds the URL only as a feed, so a picked candidate never starts another round.
 export type AddFeedOptions = { discover: boolean };
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-}
 
 // /favicon.ico on the page's origin as a data: URI, or null. Never blocks adding the feed.
 async function fetchFavicon(http: HttpPort, pageUrl: string): Promise<string | null> {

@@ -171,4 +171,27 @@ export const articleOverride = sqliteTable('article_override', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Article images fetched on request, kept so they render offline. Shared by every article that
+// shows the same URL; least-recently-used rows are evicted beyond a size cap.
+export const imageCache = sqliteTable(
+  'image_cache',
+  {
+    url: text('url').notNull(),
+    // full: a reader image. thumb: a list thumbnail (LIST-02).
+    kind: text('kind', { enum: ['full', 'thumb'] }).notNull(),
+    // A data:image/... URI, null when the image failed.
+    dataUri: text('data_uri'),
+    // The data: URI's length, which the size cap counts; 0 for a failure.
+    bytes: integer('bytes').notNull().default(0),
+    // failed: an HTTP error, too large or not a supported image; tried again only on request.
+    status: text('status', { enum: ['ok', 'failed'] }).notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+    lastUsedAt: integer('last_used_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.url, table.kind] }),
+    index('idx_image_cache_last_used').on(table.lastUsedAt),
+  ],
+);
+
 export type Feed = typeof feeds.$inferSelect;

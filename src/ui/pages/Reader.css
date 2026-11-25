@@ -260,15 +260,27 @@
   vertical-align: top;
 }
 
-/* Inert image placeholder: the canvas gives the aspect ratio, capped at 240px tall. */
+/*
+ * Image placeholder (UI-SPEC "Image placeholder"): the canvas gives the aspect ratio, capped at
+ * 240px tall; the icon and label sit over it, and grow the box when it is shorter than they are.
+ * An atomic inline box, so the underline of a link around it does not reach its label; inside a
+ * paragraph, the paragraph gives the spacing.
+ */
 .reader-image {
-  display: grid;
+  box-sizing: border-box;
+  display: inline-grid;
+  vertical-align: top;
   place-items: center;
+  width: 100%;
   max-width: 100%;
-  margin: 0 0 1em;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
+  border: 0;
   border-radius: 8px;
   background: var(--reader-surface);
+  color: var(--ion-color-medium);
+  font: inherit;
 }
 
 .reader-image > * {
@@ -282,10 +294,104 @@
   max-height: 240px;
 }
 
+.reader-image-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+
 .reader-image ion-icon,
 .reader-media ion-icon {
   font-size: 32px;
   color: var(--ion-color-medium);
+}
+
+.reader-image-spinner {
+  width: 32px;
+  height: 32px;
+  color: var(--ion-color-medium);
+}
+
+button.reader-image:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
+}
+
+/*
+ * A loaded image: its width and height attributes reserve the shape, scaled to the column. It stays
+ * inline, so an emoji or icon image keeps its place in the sentence.
+ */
+.reader-image-loaded {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+  border-radius: 8px;
+  animation: reader-fade-in 150ms ease-out;
+}
+
+/* An image directly in the body, outside any paragraph, keeps the paragraph spacing. */
+.reader-body > :is(.reader-image, .reader-image-loaded) {
+  margin-bottom: 1em;
+}
+
+.reader-body > .reader-image-loaded {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-image-loaded {
+    animation: none;
+  }
+}
+
+/*
+ * The "Load images" bar (UI-SPEC Reader item 5), right under the status slot or the byline. At large
+ * text sizes the button wraps to its own line at the end instead of squeezing the text.
+ */
+.reader-images-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 48px;
+  margin-top: 24px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--reader-surface);
+}
+
+.reader-images-bar-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  color: var(--ion-color-medium);
+}
+
+.reader-images-bar-text {
+  flex: 1 1 8em;
+  min-width: 0;
+  margin: 0;
+  padding: 14px 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: break-word;
+}
+
+/* A text button with a 48px touch target, whose label ends where the bar's padding starts. */
+.reader-images-bar-button {
+  flex-shrink: 0;
+  height: 48px;
+  margin: 0;
+  margin-inline: auto -8px;
+  --padding-start: 8px;
+  --padding-end: 8px;
 }
 
 /* Embedded media placeholder (D-06). */
