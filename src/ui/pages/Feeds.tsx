@@ -15,6 +15,7 @@ import {
   IonTitle,
   IonToolbar,
   type RefresherCustomEvent,
+  useIonRouter,
   useIonViewWillEnter,
 } from '@ionic/react';
 import { add, alertCircle, logoRss, timeOutline } from 'ionicons/icons';
@@ -26,18 +27,20 @@ import { useFeeds } from '../feedsQuery';
 import { useAutoRefreshing } from '../refreshStatus';
 import { formatRelativeTime } from '../relativeTime';
 import { format, locale, plural, strings } from '../strings';
+import { feedPath } from '../tabBar';
 import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
 
 const countFormat = new Intl.NumberFormat(locale);
 
-// Line 2 of a feed row: its one health hint (UI-SPEC "Feeds tab", E4).
+// Line 2 of a feed row: its one health hint (UI-SPEC "Feeds tab", E4). Spans, as the row's button
+// holds only phrasing content; the CSS lays them out as blocks.
 function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
   const hint = feedHealthHint(feed, now);
   switch (hint.kind) {
     case 'failed':
       return (
-        <div className="feed-health feed-health--failed">
+        <span className="feed-health feed-health--failed">
           <IonIcon
             className="feed-health-icon"
             icon={alertCircle}
@@ -45,11 +48,11 @@ function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
             aria-hidden="true"
           />
           {strings.feeds.row.failed}
-        </div>
+        </span>
       );
     case 'stale':
       return (
-        <div className="feed-health">
+        <span className="feed-health">
           <IonIcon
             className="feed-health-icon"
             icon={timeOutline}
@@ -57,23 +60,25 @@ function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
             aria-hidden="true"
           />
           {plural(strings.feeds.row.stale, hint.days)}
-        </div>
+        </span>
       );
     case 'updated':
       return (
-        <div className="feed-health">
+        <span className="feed-health">
           {format(strings.feeds.row.updated, { time: formatRelativeTime(hint.at, now) })}
-        </div>
+        </span>
       );
     case 'never':
-      return <div className="feed-health">{strings.feeds.row.neverUpdated}</div>;
+      return <span className="feed-health">{strings.feeds.row.neverUpdated}</span>;
   }
 }
 
 // The Feeds tab: the saved feeds with their health and unread counts, or the first-run state
-// without any, and the add button. Pulling down refreshes every feed. The feeds are read again each
-// time the tab is entered, since reading elsewhere changes the counts while the tab stays mounted.
+// without any, and the add button. A tap on a feed opens its articles. Pulling down refreshes every
+// feed. The feeds are read again each time the tab is entered, since reading elsewhere changes the
+// counts while the tab stays mounted.
 export function Feeds() {
+  const router = useIonRouter();
   const [adding, setAdding] = useState(false);
   const { data: feeds, refetch } = useFeeds();
   const refresh = useRefreshAll();
@@ -106,38 +111,52 @@ export function Feeds() {
         {feeds !== undefined && feeds.length > 0 && (
           <IonList>
             {feeds.map((feed) => (
-              <IonItem key={feed.id} className="feed-row">
-                {feed.favicon !== null ? (
-                  // Decorative next to the title, so hidden from screen readers.
-                  <img
-                    className="feed-favicon"
-                    slot="start"
-                    src={feed.favicon}
-                    alt={feed.title}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <IonIcon icon={logoRss} slot="start" color="medium" aria-hidden="true" />
-                )}
-                <IonLabel>
-                  <div className="feed-title">{feed.title}</div>
-                  <FeedHealth feed={feed} now={now} />
-                </IonLabel>
-                {feed.unreadCount > 0 && (
-                  <>
-                    <span className="feed-row-hidden">
-                      {plural(strings.feeds.row.unread, feed.unreadCount)}
-                    </span>
-                    <IonNote
-                      className="feed-unread-count"
-                      slot="end"
+              <IonItem key={feed.id} className="feed-row" lines="none">
+                {/* One native button opens the feed. The slots no longer place its parts, which
+                    sit inside it; they name each part's side of the row. */}
+                <button
+                  type="button"
+                  className="feed-row-hit"
+                  onClick={() => router.push(feedPath(feed.id))}
+                >
+                  {feed.favicon !== null ? (
+                    // Decorative next to the title, so hidden from screen readers.
+                    <img
+                      className="feed-favicon"
+                      slot="start"
+                      src={feed.favicon}
+                      alt={feed.title}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <IonIcon
+                      className="feed-icon"
+                      icon={logoRss}
+                      slot="start"
                       color="medium"
                       aria-hidden="true"
-                    >
-                      {countFormat.format(feed.unreadCount)}
-                    </IonNote>
-                  </>
-                )}
+                    />
+                  )}
+                  <IonLabel className="feed-text">
+                    <span className="feed-title">{feed.title}</span>
+                    <FeedHealth feed={feed} now={now} />
+                  </IonLabel>
+                  {feed.unreadCount > 0 && (
+                    <>
+                      <span className="feed-row-hidden">
+                        {plural(strings.feeds.row.unread, feed.unreadCount)}
+                      </span>
+                      <IonNote
+                        className="feed-unread-count"
+                        slot="end"
+                        color="medium"
+                        aria-hidden="true"
+                      >
+                        {countFormat.format(feed.unreadCount)}
+                      </IonNote>
+                    </>
+                  )}
+                </button>
               </IonItem>
             ))}
           </IonList>

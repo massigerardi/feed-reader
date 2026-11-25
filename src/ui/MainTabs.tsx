@@ -1,26 +1,38 @@
 import { IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } from '@ionic/react';
 import { bookmarkOutline, logoRss, newspaperOutline } from 'ionicons/icons';
 import { Navigate, Route, useLocation } from 'react-router-dom';
+import type { ArticleView } from '../services/articles';
+import { FeedArticles } from './pages/FeedArticles';
 import { Feeds } from './pages/Feeds';
 import { Home } from './pages/Home';
-import { Reader } from './pages/Reader';
+import { FeedReader, Reader } from './pages/Reader';
 import { Saved } from './pages/Saved';
 import { strings } from './strings';
 import { isFullScreenRoute, TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import './MainTabs.css';
 
-// Bottom tabs: List, Saved and Feeds; later tabs appear when their feature exists.
-// Full-screen pages pushed inside a tab, such as the reader, hide the tab bar.
+// The views the List and Saved tabs' readers walk.
+const ALL_VIEW: ArticleView = { kind: 'all' };
+const SAVED_VIEW: ArticleView = { kind: 'saved' };
+
+// Bottom tabs: List, Saved and Feeds; later tabs appear when their feature exists. The Feeds tab
+// pushes a feed's article list. Full-screen pages pushed inside a tab, such as the reader, hide the
+// tab bar.
 export function MainTabs() {
   const { pathname } = useLocation();
   return (
     <IonTabs>
       <IonRouterOutlet>
         <Route path={TAB_PATHS.list} element={<Home />} />
-        <Route path={`${TAB_PATHS.list}/article/:articleId`} element={<Reader tab="list" />} />
+        <Route path={`${TAB_PATHS.list}/article/:articleId`} element={<Reader view={ALL_VIEW} />} />
         <Route path={TAB_PATHS.saved} element={<Saved />} />
-        <Route path={`${TAB_PATHS.saved}/article/:articleId`} element={<Reader tab="saved" />} />
+        <Route
+          path={`${TAB_PATHS.saved}/article/:articleId`}
+          element={<Reader view={SAVED_VIEW} />}
+        />
         <Route path={TAB_PATHS.feeds} element={<Feeds />} />
+        <Route path={`${TAB_PATHS.feeds}/:feedId`} element={<FeedArticles />} />
+        <Route path={`${TAB_PATHS.feeds}/:feedId/article/:articleId`} element={<FeedReader />} />
         <Route path="/" element={<Navigate to={TAB_PATHS.list} replace />} />
       </IonRouterOutlet>
       <IonTabBar

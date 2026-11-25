@@ -71,7 +71,6 @@ export function Saved() {
         {order !== undefined && (
           <ReadingList
             view={VIEW}
-            tab="saved"
             order={order}
             unreadOnly={false}
             since={since}

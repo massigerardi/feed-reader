@@ -1,17 +1,67 @@
+/* Two lines: the title and one health hint. The item only holds the row's button: no padding and
+   no line of its own, as the button draws both. */
+.feed-row {
+  --min-height: 72px;
+  --padding-start: 0;
+  --inner-padding-end: 0;
+}
+
+/* The whole row is one native button that opens the feed, without the button's own chrome, laid
+   out as the md item laid out its slots: 16px sides, the start icon, the text and the end count. */
+.feed-row-hit {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 72px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* The item's inset line, from the text keyline to the end, in the item's own border colour. */
+.feed-row-hit::after {
+  content: "";
+  position: absolute;
+  inset-inline: 72px 0;
+  bottom: 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.feed-row-hit:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: -2px;
+}
+
 /* Same size and text keyline as the generic ion-icon in md mode, so titles line up. */
-.feed-favicon {
+.feed-favicon,
+.feed-icon {
+  flex: none;
   width: 24px;
   height: 24px;
   margin-inline-end: 32px;
 }
 
-/* Two lines: the title and one health hint. */
-.feed-row {
-  --min-height: 72px;
+.feed-icon {
+  font-size: 24px;
+}
+
+/* The label's md item margins; it takes the room the count leaves. */
+.feed-text {
+  flex: 1;
+  min-width: 0;
+  margin: 10px 0;
 }
 
 /* One line: a long title ends in an ellipsis and leaves room for the count. */
 .feed-title {
+  display: block;
   overflow: hidden;
   font-size: 16px;
   font-weight: 400;
@@ -21,6 +71,7 @@
 
 /* One line under the title, never wrapping. */
 .feed-health {
+  display: block;
   overflow: hidden;
   color: var(--ion-color-medium);
   font-size: 14px;
@@ -38,7 +89,12 @@
   vertical-align: text-bottom;
 }
 
+/* At the top end, as the md item placed its end-slot note. */
 .feed-unread-count {
+  flex: none;
+  align-self: flex-start;
+  margin-inline-start: 16px;
+  padding-top: 18px;
   font-size: 14px;
 }
 

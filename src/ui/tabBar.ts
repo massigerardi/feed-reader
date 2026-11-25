@@ -1,19 +1,43 @@
+import type { ArticleView } from '../services/articles';
+
 // The bottom tab bar's id. Toasts anchor to it so they never cover it.
 export const TAB_BAR_ID = 'main-tab-bar';
 
 // The root path of each tab. Back on one of them sends the app to the background.
 export const TAB_PATHS = { list: '/list', saved: '/saved', feeds: '/feeds' } as const;
 
-// The tabs whose lists open articles in the reader.
-export type ReaderTab = 'list' | 'saved';
-
 export function isTabRoot(pathname: string): boolean {
   return Object.values<string>(TAB_PATHS).includes(pathname);
 }
 
-// The reader for one article, pushed inside the tab it was opened from.
-export function readerPath(tab: ReaderTab, articleId: number): string {
-  return `${TAB_PATHS[tab]}/article/${articleId}`;
+// One feed's article list, pushed inside the Feeds tab.
+export function feedPath(feedId: number): string {
+  return `${TAB_PATHS.feeds}/${feedId}`;
+}
+
+// The page that lists the view: All on the List tab, Saved on the Saved tab, a feed's list on the
+// Feeds tab.
+export function listPath(view: ArticleView): string {
+  switch (view.kind) {
+    case 'all':
+      return TAB_PATHS.list;
+    case 'saved':
+      return TAB_PATHS.saved;
+    case 'feed':
+      return feedPath(view.feedId);
+  }
+}
+
+// The reader for one article, pushed over the list of the view it was opened from.
+export function readerPath(view: ArticleView, articleId: number): string {
+  return `${listPath(view)}/article/${articleId}`;
+}
+
+// A feed id from a route, or null when it is not a positive integer.
+export function parseFeedId(param: string | undefined): number | null {
+  return param !== undefined && /^[1-9]\d*$/.test(param) && Number.isSafeInteger(Number(param))
+    ? Number(param)
+    : null;
 }
 
 // Full-screen pages, such as the reader, hide the tab bar.

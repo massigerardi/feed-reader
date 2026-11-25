@@ -73,6 +73,10 @@ export const en = {
       heading: 'Nothing saved yet',
       body: 'Swipe right on an article, or tap Save while reading, to keep it here.',
     },
+    feedNotFound: {
+      heading: 'Feed not found',
+      body: 'This feed is no longer in your list.',
+    },
   },
   addFeed: {
     title: 'Add a feed',

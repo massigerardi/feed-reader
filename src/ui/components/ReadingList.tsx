@@ -31,7 +31,7 @@ import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
 import { formatRelativeTime } from '../relativeTime';
 import { strings } from '../strings';
-import { type ReaderTab, readerPath } from '../tabBar';
+import { readerPath } from '../tabBar';
 import './ReadingList.css';
 
 // Keep in sync with .reading-row's height in ReadingList.css: about 7 rows on a 412×915 screen.
@@ -41,9 +41,8 @@ const PREFETCH_ROWS = 20;
 const { swipe } = strings.readingList;
 
 type Props = {
+  // The list's articles; the reader opens over the view's page.
   view: ArticleView;
-  // The tab the list is on, which the reader opens inside.
-  tab: ReaderTab;
   order: ReadingOrder;
   // Only unread articles and those read since `since`, when the list was loaded.
   unreadOnly: boolean;
@@ -80,7 +79,6 @@ function guardEdgeZone(target: EventTarget, clientX: number): void {
 // saved state, in place, without refetching the list either (D-12, D-13).
 export function ReadingList({
   view,
-  tab,
   order,
   unreadOnly,
   since,
@@ -216,7 +214,7 @@ export function ReadingList({
                       since,
                     });
                     onOpenArticle();
-                    router.push(readerPath(tab, row.id));
+                    router.push(readerPath(view, row.id));
                   }}
                 >
                   {/* Spans, as a button holds only phrasing content; the CSS lays them out as blocks. */}
