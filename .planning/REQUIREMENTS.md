@@ -25,7 +25,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [x] **LIST-04**: User can mark all articles in the current view (all / category / feed) as read, with an undo
 - [x] **LIST-05**: User can toggle "unread only" and the choice persists
 - [ ] **LIST-06**: User can browse articles by category, with unread counts per category
-- [ ] **LIST-07**: User can browse articles by feed (source)
+- [x] **LIST-07**: User can browse articles by feed (source)
 - [x] **LIST-08**: User can pull to refresh, which fetches all feeds and analyzes new articles in the foreground
 - [x] **LIST-09**: User can star/save an article and see all saved articles in a Saved view
 - [x] **LIST-10**: User can swipe an article row to mark read/unread or save it, without conflicting with the system back gesture
@@ -170,7 +170,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LIST-04 | Phase 2 | Complete |
 | LIST-05 | Phase 2 | Complete |
 | LIST-06 | Phase 3 | Pending |
-| LIST-07 | Phase 2 | Pending |
+| LIST-07 | Phase 2 | Complete |
 | LIST-08 | Phase 2 | Complete |
 | LIST-09 | Phase 2 | Complete |
 | LIST-10 | Phase 2 | Complete |
