@@ -35,7 +35,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 - [x] **READ-01**: User can open an article in a reader view with clean typography; all feed and page HTML is sanitized (no scripts, event handlers or tracking pixels) and relative URLs are rewritten
 - [x] **READ-02**: For summary-only articles the app extracts the full text from the web page (Readability-style), falling back feed content → extracted page → summary plus an "extraction failed" notice
-- [ ] **READ-03**: User can set a feed to "always fetch full article"
+- [x] **READ-03**: User can set a feed to "always fetch full article"
 - [ ] **READ-04**: User can choose light/dark/system theme and reader text size
 - [x] **READ-05**: User can move to the next/previous article within the current list context
 - [ ] **READ-06**: Reader header shows title, source, author, date and category, plus the filter reason when the article was filtered
@@ -177,7 +177,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LIST-11 | Phase 2 | Complete |
 | READ-01 | Phase 2 | Complete |
 | READ-02 | Phase 2 | Complete |
-| READ-03 | Phase 2 | Pending |
+| READ-03 | Phase 2 | Complete |
 | READ-04 | Phase 2 | Pending |
 | READ-05 | Phase 2 | Complete |
 | READ-06 | Phase 4 | Pending |
