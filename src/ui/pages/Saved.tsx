@@ -14,6 +14,7 @@ import { type ArticleView, type ReadingOrder, setReadingOrder } from '../../serv
 import { EmptyState } from '../components/EmptyState';
 import { ReadingList } from '../components/ReadingList';
 import { ReadingOrderMenu } from '../components/ReadingOrderMenu';
+import { SettingsButton } from '../components/SettingsButton';
 import { READING_ORDER_QUERY_KEY, useReadingOrder } from '../readingListQuery';
 import { useAutoRefreshing } from '../refreshStatus';
 import { strings } from '../strings';
@@ -63,6 +64,7 @@ export function Saved() {
       <IonHeader>
         <IonToolbar>
           <IonTitle>{strings.tabs.saved}</IonTitle>
+          <SettingsButton />
           {order !== undefined && <ReadingOrderMenu order={order} onChange={changeOrder} />}
           {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>

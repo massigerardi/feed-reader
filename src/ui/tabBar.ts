@@ -45,7 +45,10 @@ export function parseFeedId(param: string | undefined): number | null {
     : null;
 }
 
-// Full-screen pages, such as the reader, hide the tab bar.
+// The app's Settings, opened from the gear on every tab root.
+export const SETTINGS_PATH = '/settings';
+
+// Full-screen pages, the reader and Settings, hide the tab bar.
 export function isFullScreenRoute(pathname: string): boolean {
-  return pathname.includes('/article/');
+  return pathname === SETTINGS_PATH || pathname.includes('/article/');
 }

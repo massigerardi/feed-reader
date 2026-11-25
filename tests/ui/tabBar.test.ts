@@ -7,6 +7,7 @@ import {
   isTabRoot,
   parseFeedId,
   readerPath,
+  SETTINGS_PATH,
 } from '../../src/ui/tabBar';
 
 describe('routes', () => {
@@ -27,6 +28,12 @@ describe('routes', () => {
     expect(feedSettingsPath(3)).toBe('/feeds/3/settings');
     expect(isTabRoot(feedSettingsPath(3))).toBe(false);
     expect(isFullScreenRoute(feedSettingsPath(3))).toBe(false);
+  });
+
+  it('opens Settings full screen, outside the tabs', () => {
+    expect(SETTINGS_PATH).toBe('/settings');
+    expect(isFullScreenRoute('/settings')).toBe(true);
+    expect(isTabRoot('/settings')).toBe(false);
   });
 
   it('reads a feed id only when it is a positive integer', () => {

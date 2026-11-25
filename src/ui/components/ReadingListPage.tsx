@@ -43,6 +43,7 @@ import { EmptyState } from './EmptyState';
 import { FirstRunEmptyState } from './FirstRunEmptyState';
 import { ReadingList } from './ReadingList';
 import { ReadingOrderMenu } from './ReadingOrderMenu';
+import { SettingsButton } from './SettingsButton';
 
 type MenuProps = {
   view: ArticleView;
@@ -250,6 +251,7 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
             </IonButtons>
           )}
           {title !== undefined && <IonTitle>{title}</IonTitle>}
+          {backHref === undefined && <SettingsButton />}
           {listed && (
             <ListMenu
               view={view}
