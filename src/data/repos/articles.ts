@@ -49,6 +49,10 @@ export type ReadingListRow = {
   sortKey: number;
   isRead: boolean;
   isStarred: boolean;
+  // The feed's favicon, a data: URI or null.
+  feedFavicon: string | null;
+  // The thumbnail's source URL, or null when the article has no image.
+  imageUrl: string | null;
 };
 
 // One article with what the reader shows around it. summary and contentHtml are untrusted raw
@@ -248,6 +252,8 @@ export function createArticleRepo(db: AppDatabase) {
           isStarred: sql<boolean>`${articles.isStarred}`
             .mapWith(articles.isStarred)
             .as('is_starred'),
+          feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
+          imageUrl: sql<string | null>`${articles.imageUrl}`.as('image_url'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))

@@ -23,6 +23,8 @@ export type NewArticle = {
   summary: string | null;
   content: string | null;
   publishedAt: number | null;
+  // The article's image (absolute http(s)), stored once at insert and never updated.
+  imageUrl: string | null;
 };
 
 // What a fetch of a saved feed came to: success with the number of articles it added, or a result

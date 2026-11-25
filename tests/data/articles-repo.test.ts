@@ -21,6 +21,7 @@ function article(title: string, publishedAt: number | null): NewArticle {
     summary: null,
     content: null,
     publishedAt,
+    imageUrl: null,
   };
 }
 
@@ -147,7 +148,43 @@ describe('article repository', () => {
       sortKey: 300,
       isRead: false,
       isStarred: false,
+      feedFavicon: null,
+      imageUrl: null,
     });
+  });
+
+  it("returns each row's image URL and its feed's favicon", async () => {
+    const test = await createMigratedDatabase();
+    await createFeedRepo(test.db).insertWithArticles(
+      {
+        url: 'https://example.com/feed',
+        urlKey: 'example.com/feed',
+        title: 'Example',
+        siteUrl: null,
+        favicon: 'data:image/png;base64,AAAA',
+      },
+      [
+        { ...article('Pictured', 200), imageUrl: 'https://example.com/a.jpg' },
+        article('Plain', 100),
+      ],
+      1000,
+    );
+    const { rows } = await createArticleRepo(test.db).listVisible({
+      order: 'newest',
+      cursor: null,
+      limit: 10,
+      ...ALL,
+    });
+    expect(
+      rows.map(({ title, imageUrl, feedFavicon }) => ({ title, imageUrl, feedFavicon })),
+    ).toEqual([
+      {
+        title: 'Pictured',
+        imageUrl: 'https://example.com/a.jpg',
+        feedFavicon: 'data:image/png;base64,AAAA',
+      },
+      { title: 'Plain', imageUrl: null, feedFavicon: 'data:image/png;base64,AAAA' },
+    ]);
   });
 
   it('sorts an undated article by its fetch time and keeps its publish time null', async () => {

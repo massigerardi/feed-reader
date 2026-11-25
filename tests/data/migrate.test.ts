@@ -195,6 +195,21 @@ describe('migration runner', () => {
     expect(migration?.statements.join('\n')).not.toMatch(/DROP TABLE/i);
   });
 
+  it('adds the nullable image_url to articles after the image cache, without rebuilding a table', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'articles\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([{ name: 'image_url', type: 'TEXT', notnull: 0, dflt_value: null }]),
+    );
+    const tags = migrations.map((migration) => migration.tag);
+    expect(tags.indexOf('0012_article_image')).toBe(tags.indexOf('0011_images') + 1);
+    const migration = migrations.find((candidate) => candidate.tag === '0012_article_image');
+    expect(migration?.statements).toEqual(['ALTER TABLE `articles` ADD `image_url` text;']);
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

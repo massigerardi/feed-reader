@@ -77,6 +77,7 @@ async function setup(n: number) {
           summary: null,
           content: null,
           publishedAt: null,
+          imageUrl: null,
         },
       ],
       ADDED_AT,
