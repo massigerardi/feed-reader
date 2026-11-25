@@ -186,9 +186,10 @@ row tap from its own props (Unread only off for Saved). The reader uses it when 
 route's (`READER_TAB_VIEWS`: `list` is All, `saved` is Saved); otherwise (a reload or a deep link) it builds
 one from the route's view, the stored order and Unread only and `since` = when the reader opened, and
 stores it, so paging keeps it. The footer (`ReaderFooter`) has five equal positions, `‹ Prev · Share · Aa
-· Save · Next ›`, with Share (READ-07) and Aa (READ-04) still empty; Previous (`chevronBack`) and Next
+· Save · Next ›`, with Aa (READ-04) still empty; Previous (`chevronBack`) and Next
 (`chevronForward`) are icon-only 48×48 `.reader-footer-button`s (`.reader-footer-previous`,
-`.reader-footer-next`; Save adds `.reader-footer-save`), disabled at 0.38 opacity at the ends. The
+`.reader-footer-next`; Share adds `.reader-footer-share` and Save `.reader-footer-save`), disabled at 0.38
+opacity at the ends. The
 toolbar's id is `READER_FOOTER_ID` (`reader-footer`), which every reader toast anchors to. Each direction
 is a TanStack query keyed `['neighbor', id, direction, …context]` (no retry): a spinner replaces the icon
 while it is pending, and a tap after a failure refetches it, then shows "Couldn't load the next article."
@@ -203,6 +204,11 @@ one when the travel is at least 30% of the viewport width or the average speed a
 passive single-touch `touchstart`/`touchend` listeners on the reader's `IonContent`, ignores gestures that
 start in a `pre` or `.reader-scroll-x` block, and moves nothing with the finger.
 `fixtures/feeds/rss2-wide-blocks.xml` has an article with a code line and a table wider than a phone.
+Sharing an article's link exists (READ-07): the footer's Share (`shareSocialOutline`) calls `shareLink`
+from `src/platform/share.ts` with the article's title, its link and the dialog title "Share article", and
+nothing else (no body text, summary or feed URL). It is disabled at 0.38 opacity when the article has no
+link, with no fallback URL. Cancel is silent, any other failure is dropped without a toast, and sharing
+changes no article state.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
