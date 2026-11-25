@@ -27,7 +27,9 @@ const HTML_PREFIX_CHARS = 4096;
 const TAG = /<\/?[a-z][^<>]*>/gi;
 const HTTP_URL = /^https?:\/\//i;
 // An img start tag in raw HTML, and one of its attributes (a leading space, so data-src is not src).
-const IMG_TAG = /<img\b[^>]*>/gi;
+// The tag body excludes `<`, so an unterminated `<img` stops at the next tag instead of scanning to
+// the end of the HTML for every start.
+const IMG_TAG = /<img\b[^<>]*>/gi;
 const IMG_ATTRIBUTE = /\s(src|width|height)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
 // Returns the first value that is a non-empty string after trimming.
@@ -80,15 +82,16 @@ function httpUrlOrNull(value: string | undefined): string | undefined {
   return value && HTTP_URL.test(value.trim()) ? value : undefined;
 }
 
-// The URLs of the first img tags in raw HTML that are not tracking pixels, in document order.
-function htmlImages(html: string | null): string[] {
+// The absolute http(s) URLs of the img tags in raw HTML that are not tracking pixels, in document
+// order. Each src is resolved before the tracker check, so a protocol-relative tracker is caught too.
+function htmlImages(html: string | null, base: string): string[] {
   const urls: string[] = [];
   for (const [tag] of (html ?? '').matchAll(IMG_TAG)) {
     const attrs: Record<string, string> = {};
     for (const match of tag.matchAll(IMG_ATTRIBUTE)) {
       attrs[match[1].toLowerCase()] ??= decodeHTMLStrict(match[2] ?? match[3] ?? match[4]);
     }
-    const src = first(attrs.src);
+    const src = resolveUrl(first(attrs.src), base);
     if (src !== null && !isTrackingImage(attrs.width ?? null, attrs.height ?? null, src)) {
       urls.push(src);
     }
@@ -114,8 +117,8 @@ function itemImage(
       .filter((entry) => entry.medium?.trim().toLowerCase() === 'image' || isImage(entry.type))
       .map((entry) => entry.url),
     ...enclosures.filter((enclosure) => isImage(enclosure.type)).map((enclosure) => enclosure.url),
-    ...htmlImages(content),
-    ...htmlImages(summary),
+    ...htmlImages(content, base),
+    ...htmlImages(summary, base),
   ];
   for (const candidate of candidates) {
     const url = resolveUrl(first(candidate), base);

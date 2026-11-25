@@ -326,6 +326,17 @@ describe('non-feeds', () => {
 });
 
 describe('hostile prologs', () => {
+  it('scans many unterminated img starts in linear time', () => {
+    const html = '<img '.repeat(200_000);
+    const body = new TextEncoder().encode(
+      `<rss version="2.0"><channel><title>x</title><item><title>y</title><description><![CDATA[${html}]]></description></item></channel></rss>`,
+    );
+    const started = performance.now();
+    const result = parseFeedBody({ body, url: 'https://fixtures.local/x' });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok && result.feed.items[0].imageUrl).toBeNull();
+  });
+
   it('parses a feed behind a long run of comments without backtracking', () => {
     const started = performance.now();
     const feed = feedOf('rss2-leading-comments.xml');
@@ -418,6 +429,16 @@ describe('article images', () => {
     expect(
       rssImage(
         encoded('<img src="https://pixel.wp.com/g.gif"><img data-src="/x.jpg" src="/n.jpg">'),
+      ),
+    ).toBe('https://ex.com/n.jpg');
+  });
+
+  it('skips a protocol-relative tracker, checked once resolved, for the next image', () => {
+    expect(
+      rssImage(
+        encoded(
+          '<img src="//pixel.wp.com/g.gif"><img src="//stats.wordpress.com/s.gif"><img src="/n.jpg">',
+        ),
       ),
     ).toBe('https://ex.com/n.jpg');
   });
