@@ -412,7 +412,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `src/platform/` imports Capacitor plugins.
 - Native HTTP goes through the `CapacitorHttp` direct API in `src/platform/http.ts`.
   Global fetch patching stays off. It follows redirects only to http/https targets
-  and refuses an https→http downgrade with a network error.
+  and refuses an https→http downgrade with a network error. Native requests store and send no
+  cookies: `MainActivity` replaces the cookie handler that Capacitor's always-loaded
+  `CapacitorCookies` plugin installs with a `CookiePolicy.ACCEPT_NONE` one, and clears the
+  WebView cookie store on start.
 - Feed bodies are decoded from bytes through `src/core/feed/decode.ts`, never read
   as response text. Every parser fix adds a fixture to `fixtures/feeds/`: `.xml` for
   feeds that must parse, other extensions for negative cases.

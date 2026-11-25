@@ -7,6 +7,9 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import java.net.CookieHandler;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 
 public class MainActivity extends BridgeActivity {
 
@@ -17,6 +20,13 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(DynamicColorPlugin.class);
         super.onCreate(savedInstanceState);
+        // Capacitor's CapacitorCookies plugin, loaded in super.onCreate whatever the config says, makes
+        // the WebView's persistent cookie store the cookie handler of every native HTTP request. Feed
+        // and article page fetches must neither store nor send cookies (publishers would get a stable
+        // ID for the user's reading), and the app uses none, so the handler stores nothing, and any
+        // cookies an earlier version collected are dropped.
+        CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_NONE));
+        android.webkit.CookieManager.getInstance().removeAllCookies(null);
         webViewNight = isNight();
         // Android 15+ enforces edge-to-edge. This turns it on for API 26-34 too, so the WebView
         // draws behind transparent system bars and SystemBars hands the insets to CSS.
