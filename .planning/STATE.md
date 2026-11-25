@@ -91,6 +91,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-24T07:51:20.469Z
-Stopped at: LIST-11 merged (factory job 016)
+Last session: 2026-11-25
+Stopped at: Session resumed after READ-02 (job 025), proceeding to `/factory next` (READ-03)
 Resume file: factory/backlog.md
