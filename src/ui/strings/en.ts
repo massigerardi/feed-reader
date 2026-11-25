@@ -112,6 +112,7 @@ export const en = {
     noText: "There's no text for this article. Share the link to read it elsewhere.",
     notAvailable: 'This article is no longer available.',
     embeddedMedia: 'Embedded media',
+    share: 'Share',
     shareTitle: 'Share article',
     markUnread: 'Mark as unread',
     markedUnread: 'Marked as unread',

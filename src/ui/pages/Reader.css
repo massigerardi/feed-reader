@@ -46,7 +46,7 @@
   height: 48px;
 }
 
-/* Material's disabled opacity, for Previous and Next at the ends of the list. */
+/* Material's disabled opacity: Previous and Next at the ends of the list, Share with no link. */
 .reader-footer-button.button-disabled {
   opacity: 0.38;
 }
