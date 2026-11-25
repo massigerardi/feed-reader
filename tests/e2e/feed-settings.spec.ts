@@ -8,6 +8,8 @@ const EXAMPLE_DAILY_ROUTE = '**/__fixtures/rss2-utf8-content.xml';
 const RDF = 'https://fixtures.local/rdf-rss1.xml';
 const EXAMPLE_BLOG = 'https://fixtures.local/atom-xml-base.xml';
 const TWO_FEEDS_SITE = 'https://fixtures.local/site-two-feeds.html';
+const SUMMARY_ONLY = 'https://fixtures.local/rss2-summary-only.xml';
+const HARBOUR = 'Harbour Notes';
 const PARK = 'City council approves new park';
 const CUP = 'Local team wins the cup';
 const BLOG_HELLO = 'Hello world & friends';
@@ -69,6 +71,8 @@ const statusValue = (page: Page, label: string) =>
     .locator('.feed-settings-status ion-item')
     .filter({ hasText: label })
     .locator('ion-note');
+const fullArticleToggle = (page: Page) =>
+  settingsPage(page).getByRole('switch', { name: feedSettings.fullArticle });
 const removeButton = (page: Page) => settingsPage(page).locator('.feed-settings-remove ion-button');
 const alert = (page: Page) => page.locator('ion-alert');
 
@@ -321,6 +325,72 @@ test('the Status section shows when the feed was checked and its last error', as
   await expect(lastError).toHaveClass(/\bion-color-danger\b/);
   await expect(lastError).toHaveCSS('text-overflow', 'ellipsis');
   await expect(lastError).toHaveCSS('white-space', 'nowrap');
+});
+
+test('Always fetch full article sits between Feed and Status, and saves as soon as it is toggled', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, SUMMARY_ONLY);
+  await openSettings(page, HARBOUR);
+
+  // The page's sections in order: Feed, Full article, Status.
+  await expect(settingsPage(page).locator('ion-content ion-list > ion-list-header')).toHaveText([
+    HARBOUR,
+    feedSettings.fullArticleHeader,
+    feedSettings.statusHeader,
+  ]);
+  const section = settingsPage(page)
+    .locator('ion-list')
+    .filter({ has: page.locator('ion-list-header', { hasText: feedSettings.fullArticleHeader }) });
+  await expect(section.locator('ion-item ion-toggle')).toHaveText(feedSettings.fullArticle);
+  const helper = section.locator('.feed-settings-full-article-helper');
+  await expect(helper).toHaveText(feedSettings.fullArticleHelper);
+  await expect(helper).toHaveCSS('font-size', '14px');
+  await expect(fullArticleToggle(page)).not.toBeChecked();
+  await expect(saveButton(page)).toBeDisabled();
+
+  // At a large text size on a narrow screen the label wraps instead of ending in an ellipsis, and
+  // the switch stays at the end of a row at least 48px high.
+  await page.setViewportSize({ width: 360, height: 915 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const toggle = section.locator('ion-toggle');
+  const label = toggle.locator('[part="label"]');
+  await expect(label).toHaveCSS('white-space', 'normal');
+  expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const row = await section.locator('ion-item').boundingBox();
+  const track = await toggle.locator('[part="track"]').boundingBox();
+  expect(row && row.height >= 48).toBe(true);
+  expect(row && track && row.x + row.width - (track.x + track.width) <= 24).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize({ width: 412, height: 915 });
+
+  // On at once, without Save changes, which stays disabled.
+  await fullArticleToggle(page).click();
+  await expect(fullArticleToggle(page)).toBeChecked();
+  await expect(saveButton(page)).toBeDisabled();
+  await expect(toast(page, feedSettings.saved)).toHaveCount(0);
+
+  // Still on when the page opens again, and after a reload.
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await openSettings(page, HARBOUR);
+  await expect(fullArticleToggle(page)).toBeChecked();
+  await expect(saveButton(page)).toBeDisabled();
+  await page.reload();
+  await expect(fullArticleToggle(page)).toBeChecked();
+  await expect(saveButton(page)).toBeDisabled();
+
+  // And off again the same way.
+  await fullArticleToggle(page).click();
+  await expect(fullArticleToggle(page)).not.toBeChecked();
+  await page.reload();
+  await expect(fullArticleToggle(page)).not.toBeChecked();
+  await expect(saveButton(page)).toBeDisabled();
 });
 
 test('Remove feed asks first, then removes the feed and its articles', async ({ page }) => {

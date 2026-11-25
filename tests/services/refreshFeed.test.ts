@@ -204,7 +204,7 @@ describe('refreshFeed', () => {
     serve(ok(FEED_URL, rss('<item><title>A</title></item><item><title>B</title></item>')));
     const feeds = {
       ...deps.feeds,
-      insertNewArticles: async () => {
+      insertNewArticleIds: async () => {
         throw new Error('boom');
       },
     };
@@ -235,6 +235,88 @@ describe('refreshFeed', () => {
     expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 1 });
     expect(feedRow()).toEqual(before);
     expect(calls).toEqual([{ url: FEED_URL, maxBytes: FEED_MAX_BYTES }]);
+  });
+
+  describe('prefetch', () => {
+    const known = '<item><title>Known</title><guid>known</guid></item>';
+    const item = (guid: string, date?: string) =>
+      `<item><title>${guid}</title><guid>${guid}</guid>${date === undefined ? '' : `<pubDate>${date}</pubDate>`}</item>`;
+    const MONDAY = 'Mon, 05 Jan 2026 08:30:00 GMT';
+    const TUESDAY = 'Tue, 06 Jan 2026 08:30:00 GMT';
+
+    // A feed with one known article, set to always fetch the full article unless `fullArticle` is
+    // false, then serving `items` after it. Records every prefetch call.
+    async function withPrefetch(items: string, fullArticle = true) {
+      const test = await setup(rss(known));
+      if (fullArticle) {
+        await test.feeds.setFullArticle(test.feedId, true);
+      }
+      test.serve(ok(FEED_URL, rss(known + items)));
+      const prefetched: number[][] = [];
+      const deps: RefreshFeedDeps = { ...test.deps, prefetch: (ids) => prefetched.push(ids) };
+      return { ...test, deps, prefetched };
+    }
+
+    function idOf(sqlite: Sqlite, guid: string): number {
+      return (
+        sqlite.prepare('SELECT id FROM articles WHERE identity_key = ?').get(`guid:${guid}`) as {
+          id: number;
+        }
+      ).id;
+    }
+
+    it('hands the new ids of a full-article feed to prefetch once, newest first', async () => {
+      const { sqlite, deps, feedId, prefetched } = await withPrefetch(
+        item('old', MONDAY) + item('new', TUESDAY),
+      );
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 2 });
+      expect(prefetched).toEqual([[idOf(sqlite, 'new'), idOf(sqlite, 'old')]]);
+    });
+
+    it('puts undated items last, and keeps the feed order for equal dates', async () => {
+      const { sqlite, deps, feedId, prefetched } = await withPrefetch(
+        item('undated') + item('first', MONDAY) + item('second', MONDAY) + item('newest', TUESDAY),
+      );
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 4 });
+      expect(prefetched).toEqual([
+        ['newest', 'first', 'second', 'undated'].map((guid) => idOf(sqlite, guid)),
+      ]);
+    });
+
+    it('never prefetches for a feed that is not set to always fetch the full article', async () => {
+      const { deps, feedId, prefetched } = await withPrefetch(
+        item('old', MONDAY) + item('new', TUESDAY),
+        false,
+      );
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 2 });
+      expect(prefetched).toEqual([]);
+    });
+
+    it('never prefetches when nothing is new', async () => {
+      const { deps, feedId, prefetched } = await withPrefetch('');
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 0 });
+      expect(prefetched).toEqual([]);
+    });
+
+    it('never prefetches when the refresh fails', async () => {
+      const { deps, serve, feedId, prefetched } = await withPrefetch(item('new', TUESDAY));
+      const feeds = {
+        ...deps.feeds,
+        insertNewArticleIds: async () => {
+          throw new Error('boom');
+        },
+      };
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({ kind: 'save-failed' });
+      serve({ ok: false, error: 'network' });
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'network' });
+      expect(prefetched).toEqual([]);
+    });
+
+    it('does not wait for prefetch', async () => {
+      const { deps, feedId } = await withPrefetch(item('new', TUESDAY));
+      const pending = { ...deps, prefetch: () => new Promise<void>(() => {}) };
+      expect(await refreshFeed(feedId, pending)).toEqual({ kind: 'refreshed', added: 1 });
+    });
   });
 
   describe('health', () => {
@@ -285,7 +367,7 @@ describe('refreshFeed', () => {
       serve(ok(FEED_URL, rss('<item><title>A</title></item><item><title>B</title></item>')));
       const feeds = {
         ...deps.feeds,
-        insertNewArticles: async () => {
+        insertNewArticleIds: async () => {
           throw new Error('boom');
         },
       };

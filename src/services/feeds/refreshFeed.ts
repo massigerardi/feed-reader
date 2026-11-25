@@ -1,8 +1,9 @@
 // Re-fetches a saved feed and adds only the articles it does not have yet. Known articles, their
 // content and their analysis state stay untouched. The feed's own row changes only in its health
-// columns, where every outcome is recorded as a result code, never server text.
+// columns, where every outcome is recorded as a result code, never server text. For a feed set to
+// always fetch the full article, the new articles are handed to prefetch (D-10).
 // Returns result codes; the UI maps them to catalog strings.
-import type { FeedRepo, FetchOutcome } from '../../data/repos/feeds';
+import type { FeedRepo, FetchOutcome, NewArticle } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
 import { type FetchFeedError, fetchFeed, toNewArticles } from './fetchFeed';
@@ -20,6 +21,9 @@ export type RefreshFeedDeps = {
   http: HttpPort;
   feeds: FeedRepo;
   now: () => number;
+  // Starts extracting the pages of the articles a refresh added, without being awaited. Called
+  // only for a feed set to always fetch the full article, with the new ids newest first.
+  prefetch?: (ids: number[]) => void;
 };
 
 export async function refreshFeed(
@@ -53,16 +57,45 @@ async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<Refresh
     return fetched;
   }
 
+  let ids: number[] | null;
   try {
-    const added = await deps.feeds.insertNewArticles(
+    // Inserted newest first, so the ids come back in the order prefetch wants them.
+    ids = await deps.feeds.insertNewArticleIds(
       saved.id,
-      toNewArticles(fetched.feed.items),
+      newestFirst(toNewArticles(fetched.feed.items)),
       deps.now(),
     );
-    return added === null ? { kind: 'feed-missing' } : { kind: 'refreshed', added };
   } catch {
     return { kind: 'save-failed' };
   }
+  if (ids === null) {
+    return { kind: 'feed-missing' };
+  }
+  if (saved.fullArticle && ids.length > 0) {
+    deps.prefetch?.(ids);
+  }
+  return { kind: 'refreshed', added: ids.length };
+}
+
+// The items by publishedAt, newest first, undated last; ties keep the feed's order. Items sharing
+// an identity key all take the date of the first one, so they stay together in feed order and the
+// repository still keeps the feed's first.
+function newestFirst(items: NewArticle[]): NewArticle[] {
+  const dates = new Map<string, number | null>();
+  for (const item of items) {
+    if (!dates.has(item.identityKey)) {
+      dates.set(item.identityKey, item.publishedAt);
+    }
+  }
+  const date = (item: NewArticle) => dates.get(item.identityKey) ?? null;
+  return items.toSorted((a, b) => {
+    const left = date(a);
+    const right = date(b);
+    if (left === null || right === null) {
+      return (left === null ? 1 : 0) - (right === null ? 1 : 0);
+    }
+    return right - left;
+  });
 }
 
 function toFetchOutcome(result: FetchedResult): FetchOutcome {

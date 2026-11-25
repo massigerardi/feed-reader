@@ -146,6 +146,27 @@ describe('migration runner', () => {
     ]);
   });
 
+  it('adds full_article to feeds, off by default, without rebuilding a table', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'feeds\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'full_article', type: 'INTEGER', notnull: 1, dflt_value: 'false' },
+      ]),
+    );
+    sqlite
+      .prepare("INSERT INTO feeds (url, url_key, title, created_at) VALUES ('u', 'k', 't', 0)")
+      .run();
+    expect(sqlite.prepare('SELECT full_article FROM feeds').get()).toEqual({ full_article: 0 });
+    const migration = migrations.find((candidate) => candidate.tag === '0010_full_article');
+    expect(migration?.statements).toEqual([
+      'ALTER TABLE `feeds` ADD `full_article` integer DEFAULT false NOT NULL;',
+    ]);
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

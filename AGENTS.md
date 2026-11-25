@@ -27,7 +27,7 @@ repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 `src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
 tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
 `src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`) adds only
-articles the feed does not have, through the repository's `insertNewArticles`; on
+articles the feed does not have, through the repository's `insertNewArticleIds`; on
 the feed's own row it writes only the health columns (FEED-06).
 The schema holds the analysis-state tables (`article_classification`, `criteria`,
 `criterion_matches`, `analysis_state`, `article_override`), without repositories
@@ -320,6 +320,24 @@ again (`extractArticleById(id, { retry: true })`), or offline with no button. Th
 the feed's text with a 150ms fade (none with reduced motion), keeping the scroll position. The article
 query and the reader's `['online']` query (`isOnline`, re-read on every open) use `networkMode:
 'always'`, so TanStack Query does not pause them offline.
+Always fetch full article exists (READ-03): `feeds.full_article` (migration `0010_full_article`, not null,
+default off), written only by the feed repository's `setFullArticle(id, on)` (one `UPDATE` of that column on
+the write queue, followed feeds only), which the feed service wraps as `setFeedFullArticle`. The repository's
+`insertNewArticleIds(feedId, items, now)` returns the ids of the articles it inserted, in insertion order
+(null for a feed no longer followed); `insertNewArticles` counts them. `refreshFeed` inserts the items newest
+first by `publishedAt` (undated last, ties in feed order), and for a `fullArticle` feed that added articles
+calls `RefreshFeedDeps.prefetch(ids)` once without awaiting it, so prefetch never changes the refresh result
+or its toast; add-feed and a URL change never prefetch. `src/services/feeds/index.ts` wires it to
+`enqueuePrefetchById` from `src/services/reader/`, which shares `extractArticleById`'s deps.
+`enqueuePrefetch(ids, deps)` in `extractArticle.ts` is a module-level FIFO drained by at most
+`PREFETCH_CONCURRENCY` (2) workers, each calling `extractArticle(id, deps)` without retry and swallowing
+errors per id, so a cached (`extracted` or `failed`) or link-less article makes no request, an on-open
+extraction joins a running prefetch, and a prefetched page opens with its full text, offline too. Ids still
+queued when the app closes extract on open. The Feed settings page has a Full article section between Feed
+and Status: an `IonToggle` "Always fetch full article" with its 14px medium helper
+(`.feed-settings-full-article-helper`), which saves at once, apart from Save changes, shows the new state
+optimistically and goes back to the previous one when the write fails; `FEEDS_QUERY_KEY` is invalidated
+after either.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -425,7 +443,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   on `articles`. Only the feed repository's `removeFeed` and `pruneRemovedFeeds` delete
   articles, never ingest. The feed's own row is written by a refresh only in its health
   columns, through `recordFetchResult`, and by Feed settings only in `custom_title`
-  (`setCustomTitle`), `url` / `url_key` (`updateFeedUrl`) and `removed_at` (`removeFeed`);
+  (`setCustomTitle`), `url` / `url_key` (`updateFeedUrl`), `full_article` (`setFullArticle`) and
+  `removed_at` (`removeFeed`);
   article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
 - A feed with `removed_at` set is gone for the user: every list of the All and feed views
@@ -461,7 +480,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - Only the WebView writes to SQLite. Schema changes are Drizzle migrations
   generated with `drizzle-kit generate`, forward-only; never edit a merged migration.
 - Article pages are fetched only from `src/services/reader/`, when the reader opens an article or Try
-  again is tapped: a plain GET of the article link with only the Accept header (`ACCEPT_HTML`), never a
+  again is tapped, or when a refresh prefetches the new articles of a feed set to Always fetch full
+  article: a plain GET of the article link with only the Accept header (`ACCEPT_HTML`), never a
   User-Agent override, Referer, cookies, paywall-markup stripping, AMP, archive or cache mirrors.
   `article_content` is written only by ingest (insert) and the article repository's `saveExtraction`.
 - Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`

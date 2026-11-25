@@ -1,4 +1,5 @@
-// Fetches a summary-only article's page and extracts its text with Readability, once (D-10). The
+// Fetches an article's page and extracts its text with Readability, once (D-10), when
+// the reader opens it or, for a feed set to always fetch the full article, ahead of reading. The
 // outcome is cached in article_content as extracted or failed, so a page is never fetched twice
 // and the text stays available offline. The request is a plain GET of the article link with only
 // an Accept header: no spoofed client identity, no paywall-markup stripping, no archive or cache
@@ -50,6 +51,38 @@ export function extractArticle(
   });
   inFlight.set(articleId, result);
   return result;
+}
+
+// How many prefetched pages are fetched at once.
+export const PREFETCH_CONCURRENCY = 2;
+
+// Article ids waiting to be prefetched, oldest request first, and the workers draining them.
+const prefetchQueue: { id: number; deps: ExtractArticleDeps }[] = [];
+let prefetchWorkers = 0;
+
+// Queues the articles' pages for extraction ahead of reading (D-10), through extractArticle without
+// retry: an id that is cached, has no link or is being extracted makes no new request, and an
+// on-open extraction of a queued id joins its run. Nothing is awaited or reported.
+export function enqueuePrefetch(ids: number[], deps: ExtractArticleDeps): void {
+  for (const id of ids) {
+    prefetchQueue.push({ id, deps });
+  }
+  // A worker claims its first id synchronously, so each one started here has work.
+  while (prefetchWorkers < PREFETCH_CONCURRENCY && prefetchQueue.length > 0) {
+    prefetchWorkers++;
+    void drainPrefetch();
+  }
+}
+
+async function drainPrefetch(): Promise<void> {
+  for (let next = prefetchQueue.shift(); next !== undefined; next = prefetchQueue.shift()) {
+    try {
+      await extractArticle(next.id, next.deps);
+    } catch {
+      // One article's failure never stops the others; it extracts on open as usual.
+    }
+  }
+  prefetchWorkers--;
 }
 
 async function extract(

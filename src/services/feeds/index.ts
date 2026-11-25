@@ -6,6 +6,7 @@ import { http } from '../../platform/http';
 import { isOnline } from '../../platform/network';
 import { getLastRefreshAt, setLastRefreshAt } from '../../platform/preferences';
 import { appDatabase } from '../database';
+import { enqueuePrefetchById } from '../reader';
 import { type AddFeedOptions, type AddFeedResult, addFeed } from './addFeed';
 import { shouldAutoRefresh } from './autoRefresh';
 import { discoverFeeds, extractFeedLinks } from './discoverFeeds';
@@ -96,12 +97,22 @@ export async function renameFeedById(id: number, name: string): Promise<void> {
   await renameFeed(id, name, { feeds: await feedRepo() });
 }
 
+// "Always fetch full article": new articles from the feed's later refreshes are prefetched.
+export async function setFeedFullArticle(id: number, on: boolean): Promise<void> {
+  await (await feedRepo()).setFullArticle(id, on);
+}
+
 export async function removeFeedById(id: number): Promise<'removed' | 'missing'> {
   return removeFeed(id, { feeds: await feedRepo(), now: Date.now });
 }
 
 export async function refreshFeedById(feedId: number): Promise<RefreshFeedResult> {
-  return refreshFeed(feedId, { http, feeds: await feedRepo(), now: Date.now });
+  return refreshFeed(feedId, {
+    http,
+    feeds: await feedRepo(),
+    now: Date.now,
+    prefetch: (ids) => enqueuePrefetchById(ids),
+  });
 }
 
 // Refreshes every followed feed, after clearing what removed feeds left behind. A call made while a
@@ -114,7 +125,13 @@ export const refreshAllFeeds: () => Promise<RefreshAllResult> = singleFlight(asy
   } catch {
     // A failed cleanup never stops the refresh; the next one tries again.
   }
-  const result = await refreshAll({ http, feeds, now: Date.now, isOnline });
+  const result = await refreshAll({
+    http,
+    feeds,
+    now: Date.now,
+    isOnline,
+    prefetch: (ids) => enqueuePrefetchById(ids),
+  });
   if (result.kind === 'done') {
     await setLastRefreshAt(Date.now());
   }

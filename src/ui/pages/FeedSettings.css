@@ -11,6 +11,17 @@
   margin: 0;
 }
 
+/* The label wraps at large text sizes instead of ending in an ellipsis. */
+.feed-settings-full-article-toggle::part(label) {
+  white-space: normal;
+}
+
+.feed-settings-full-article-helper {
+  margin: 0 16px;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+}
+
 /* Label at the start, value at the end; a long value ends in an ellipsis and leaves the label its
    room. */
 .feed-settings-status-label {

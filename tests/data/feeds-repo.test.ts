@@ -588,6 +588,57 @@ describe('feed repository', () => {
       });
     });
 
+    describe('insertNewArticleIds', () => {
+      it('returns the fresh ids in insertion order, [] when nothing is new, null for a removed feed', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        const items = [
+          article('guid:c', '<p>C</p>'),
+          article('guid:a'),
+          article('guid:d'),
+          article('guid:c'),
+        ];
+        const ids = await repo.insertNewArticleIds(feed.id, items, 60);
+        const byKey = (key: string) =>
+          (
+            sqlite.prepare('SELECT id FROM articles WHERE identity_key = ?').get(key) as {
+              id: number;
+            }
+          ).id;
+        expect(ids).toEqual([byKey('guid:c'), byKey('guid:d')]);
+        expect(await repo.insertNewArticleIds(feed.id, items, 61)).toEqual([]);
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b', 'guid:c', 'guid:d']);
+        await repo.removeFeed(feed.id, 70);
+        expect(await repo.insertNewArticleIds(feed.id, [article('guid:new')], 80)).toBeNull();
+        expect(identityKeys(sqlite)).toEqual(['guid:a']);
+      });
+    });
+
+    describe('setFullArticle', () => {
+      it('is off for a new feed, and changes only full_article', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        expect(feed.fullArticle).toBe(false);
+        const before = sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id) as object;
+        await repo.setFullArticle(feed.id, true);
+        expect((await repo.findById(feed.id))?.fullArticle).toBe(true);
+        expect(sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id)).toEqual({
+          ...before,
+          full_article: 1,
+        });
+        await repo.setFullArticle(feed.id, false);
+        expect(sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id)).toEqual(before);
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+      });
+
+      it('changes nothing for a removed feed', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        await repo.removeFeed(feed.id, 50);
+        await repo.setFullArticle(feed.id, true);
+        expect(sqlite.prepare('SELECT full_article FROM feeds WHERE id = ?').get(feed.id)).toEqual({
+          full_article: 0,
+        });
+      });
+    });
+
     describe('setCustomTitle', () => {
       it('stores the name and clears it with null, changing nothing else', async () => {
         const { sqlite, repo, feed } = await withFeed();

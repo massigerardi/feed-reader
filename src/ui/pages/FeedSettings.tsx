@@ -16,6 +16,7 @@ import {
   IonProgressBar,
   IonText,
   IonTitle,
+  IonToggle,
   IonToolbar,
   useIonAlert,
   useIonRouter,
@@ -31,6 +32,7 @@ import {
   type FeedWithStats,
   removeFeedById,
   renameFeedById,
+  setFeedFullArticle,
 } from '../../services/feeds';
 import { addFeedErrorMessage } from '../addFeedMessages';
 import { EmptyState } from '../components/EmptyState';
@@ -216,6 +218,46 @@ function FeedForm({ feed, saving, onSavingChange, toast }: FormProps) {
   );
 }
 
+// The Full article section: "Always fetch full article", saved as soon as it is toggled, apart from
+// the Feed section's form. The new state shows at once and goes back when the write fails.
+function FeedFullArticle({ feed }: { feed: FeedWithStats }) {
+  const queryClient = useQueryClient();
+  const { feedSettings } = strings;
+  // The state as toggled, or null to show the stored value.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const checked = toggled ?? feed.fullArticle;
+
+  const change = async (on: boolean) => {
+    const previous = checked;
+    setToggled(on);
+    try {
+      await setFeedFullArticle(feed.id, on);
+    } catch {
+      setToggled(previous);
+    }
+    await queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY });
+  };
+
+  return (
+    <IonList lines="none">
+      <IonListHeader>
+        <IonLabel>{feedSettings.fullArticleHeader}</IonLabel>
+      </IonListHeader>
+      <IonItem>
+        <IonToggle
+          className="feed-settings-full-article-toggle"
+          checked={checked}
+          justify="space-between"
+          onIonChange={(event) => void change(event.detail.checked)}
+        >
+          {feedSettings.fullArticle}
+        </IonToggle>
+      </IonItem>
+      <p className="feed-settings-full-article-helper">{feedSettings.fullArticleHelper}</p>
+    </IonList>
+  );
+}
+
 // The Status section: when the feed was last fetched, when it last brought new articles, and the
 // last fetch's error, from its health columns.
 function FeedStatus({ feed }: { feed: FeedWithStats }) {
@@ -355,6 +397,7 @@ export function FeedSettings() {
               onSavingChange={setSaving}
               toast={toast}
             />
+            <FeedFullArticle key={`full-article-${feed.id}`} feed={feed} />
             <FeedStatus feed={feed} />
             <div className="feed-settings-remove">
               <IonButton
