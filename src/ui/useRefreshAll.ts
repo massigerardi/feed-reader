@@ -1,6 +1,7 @@
 import { useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshAllFeeds } from '../services/feeds';
+import { FEEDS_QUERY_KEY } from './feedsQuery';
 import { READING_LIST_QUERY_KEY } from './readingListQuery';
 import { type RefreshTrigger, refreshToast } from './refreshMessages';
 import { markRefreshDone, setAutoRefreshing } from './refreshStatus';
@@ -8,8 +9,8 @@ import { strings } from './strings';
 import { TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import { useAppToast } from './useAppToast';
 
-// Pull-to-refresh and the automatic refresh: refreshes every feed, shows the new articles and at
-// most one toast. View on the toast opens the Feeds tab. An automatic run drives the header
+// Pull-to-refresh and the automatic refresh: refreshes every feed, shows the new articles and the
+// feeds' unread counts, and at most one toast. View on the toast opens the Feeds tab. An automatic run drives the header
 // progress bar while it lasts. Never rejects, so the refresher always completes.
 export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
   const queryClient = useQueryClient();
@@ -23,7 +24,10 @@ export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
     try {
       const result = await refreshAllFeeds();
       if (result.kind === 'done') {
-        await queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
+        ]);
         markRefreshDone();
       }
       const message = refreshToast(result, trigger);

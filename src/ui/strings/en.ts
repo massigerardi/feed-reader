@@ -17,6 +17,12 @@ export const en = {
   feeds: {
     title: 'Feeds',
     addButton: 'Add feed',
+    row: {
+      unread: {
+        one: '1 unread',
+        other: '{count} unread',
+      },
+    },
   },
   readingList: {
     moreOptions: 'More options',
