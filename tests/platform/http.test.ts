@@ -9,6 +9,7 @@ vi.mock('@capacitor/core', () => ({
 }));
 
 const { http } = await import('../../src/platform/http');
+const { ACCEPT_HTML } = await import('../../src/platform/httpPort');
 
 const MAX = 1000;
 const base64 = (text: string) => Buffer.from(text).toString('base64');
@@ -33,6 +34,33 @@ describe('native HTTP adapter', () => {
       connectTimeout: 15_000,
       readTimeout: 15_000,
     });
+  });
+
+  it('sends only the given Accept header for an article page', async () => {
+    request.mockResolvedValue(response(200, base64('<html/>'), {}, 'https://example.com/post'));
+    await http.get('https://example.com/post', { maxBytes: MAX, accept: ACCEPT_HTML });
+    expect(request).toHaveBeenCalledWith({
+      method: 'GET',
+      url: 'https://example.com/post',
+      headers: { Accept: ACCEPT_HTML },
+      responseType: 'arraybuffer',
+      connectTimeout: 15_000,
+      readTimeout: 15_000,
+    });
+    expect(Object.keys(request.mock.calls[0][0].headers)).toEqual(['Accept']);
+  });
+
+  it('keeps the page Accept header on every redirect hop', async () => {
+    request
+      .mockResolvedValueOnce(
+        response(301, '', { Location: 'https://example.com/post' }, 'http://example.com/post'),
+      )
+      .mockResolvedValueOnce(response(200, base64('<html/>'), {}, 'https://example.com/post'));
+    await http.get('http://example.com/post', { maxBytes: MAX, accept: ACCEPT_HTML });
+    expect(request.mock.calls.map((call) => call[0].headers)).toEqual([
+      { Accept: ACCEPT_HTML },
+      { Accept: ACCEPT_HTML },
+    ]);
   });
 
   it('decodes the base64 body and reports the final URL and content type', async () => {

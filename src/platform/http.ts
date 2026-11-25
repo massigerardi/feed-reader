@@ -42,7 +42,8 @@ function base64ToBytes(base64: string): Uint8Array | null {
   return bytes;
 }
 
-async function nativeGet(url: string, maxBytes: number): Promise<HttpResult> {
+// Sends only the Accept header: no User-Agent, Referer or cookies of its own.
+async function nativeGet(url: string, maxBytes: number, accept: string): Promise<HttpResult> {
   let current = url;
   for (let redirects = 0; ; redirects++) {
     let response: HttpResponse;
@@ -50,7 +51,7 @@ async function nativeGet(url: string, maxBytes: number): Promise<HttpResult> {
       response = await CapacitorHttp.request({
         method: 'GET',
         url: current,
-        headers: { Accept: ACCEPT },
+        headers: { Accept: accept },
         responseType: 'arraybuffer',
         connectTimeout: TIMEOUT_MS,
         readTimeout: TIMEOUT_MS,
@@ -92,7 +93,7 @@ async function nativeGet(url: string, maxBytes: number): Promise<HttpResult> {
 }
 
 const nativeHttp: HttpPort = {
-  get: (url, { maxBytes }) => nativeGet(url, maxBytes),
+  get: (url, { maxBytes, accept }) => nativeGet(url, maxBytes, accept ?? ACCEPT),
 };
 
 export const http: HttpPort = Capacitor.isNativePlatform() ? nativeHttp : webHttp;

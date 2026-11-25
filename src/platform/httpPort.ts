@@ -2,7 +2,12 @@
 export type HttpGetOptions = {
   // Bodies larger than this many bytes come back as `too-large`; exactly maxBytes passes.
   maxBytes: number;
+  // The Accept header, the feed types when absent.
+  accept?: string;
 };
+
+// The Accept header for article pages.
+export const ACCEPT_HTML = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8';
 
 export type HttpResult =
   | {
