@@ -543,6 +543,11 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   article: a plain GET of the article link with only the Accept header (`ACCEPT_HTML`), never a
   User-Agent override, Referer, cookies, paywall-markup stripping, AMP, archive or cache mirrors.
   `article_content` is written only by ingest (insert) and the article repository's `saveExtraction`.
+- Article images are fetched only through `src/services/images/`, when the user taps the reader's "Load
+  images" bar or an image placeholder, or when the reader opens an article with Load images automatically
+  on: a plain GET with only the Accept header (`ACCEPT_IMAGE`), never a Referer, cookies or anything that
+  identifies the article. Tracking pixels are never fetched. Only `data:image/` URIs from sniffed raster
+  bytes are rendered on an `img`. `image_cache` is written only by `createImageCacheRepo`.
 - Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`
   (DOMPurify on a detached `DOMParser` document) into `ReaderNode`s, which
   `ArticleBody` renders as React elements; never `innerHTML` or
@@ -579,8 +584,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   variables; no hard-coded colours.
 - Dependencies: only packages from `STACK.md`, within its version ranges.
   `react-router-dom` stays on `~6.30` (Ionic 9 breaks on 7+).
-- No analytics, trackers or network calls other than feeds, article pages and
-  the AI provider the user chose.
+- No analytics, trackers or network calls other than feeds, article pages,
+  article images (as above) and the AI provider the user chose.
 - New logic in `core` and `data` gets Vitest tests. Repositories are tested
   against `better-sqlite3` with the same Drizzle schema.
 
