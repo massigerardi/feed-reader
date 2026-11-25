@@ -13,7 +13,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [x] **FEED-02**: User can enter a website URL and the app autodiscovers its feed(s) (`<link rel="alternate">` then common paths), with a picker when several are found
 - [x] **FEED-03**: App parses RSS 2.0, RSS 1.0/RDF and Atom 1.0 feeds tolerantly (non-UTF-8 encodings, CDATA, relative URLs, missing dates, HTML entities in titles)
 - [ ] **FEED-04**: User can rename a feed, change its URL, or remove it
-- [ ] **FEED-05**: User sees a feed list with title, favicon and unread count per feed
+- [x] **FEED-05**: User sees a feed list with title, favicon and unread count per feed
 - [ ] **FEED-06**: User sees per-feed health: last fetch time, last error, and a "not updated in N days" indicator
 - [x] **FEED-07**: Re-fetching a feed never creates duplicate articles and never re-triggers AI analysis for already-known articles (identity by guid → link → title+date)
 
@@ -161,7 +161,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FEED-02 | Phase 2 | Complete |
 | FEED-03 | Phase 1 | Complete |
 | FEED-04 | Phase 2 | Pending |
-| FEED-05 | Phase 2 | Pending |
+| FEED-05 | Phase 2 | Complete |
 | FEED-06 | Phase 2 | Pending |
 | FEED-07 | Phase 1 | Complete |
 | LIST-01 | Phase 1 | Complete |
