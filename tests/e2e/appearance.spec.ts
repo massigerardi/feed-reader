@@ -324,6 +324,132 @@ test('a fresh profile and unknown stored values give System and 16px, each kept 
   expect(await stored(page, THEME_KEY)).toBe('light');
 });
 
+test('a choice whose write fails stays for the session, over refetches and remounts', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await addFeed(page);
+  await openTab(page, 'list');
+  await page.evaluate(
+    ([themeKey, sizeKey]) => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === themeKey || key === sizeKey) {
+          throw new Error('quota');
+        }
+        setItem.call(this, key, value);
+      };
+    },
+    [THEME_KEY, TEXT_SIZE_KEY],
+  );
+  await openSettings(page);
+  await themeRadio(page, strings.settings.themeDark).click();
+  await setStep(settingsSlider(page), 3);
+  await expect(html(page)).toHaveClass(new RegExp(DARK));
+  expect(await stored(page, THEME_KEY)).toBeNull();
+
+  // A focus change refetches stale queries, and a resume re-applies the theme.
+  const resume = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  await resume();
+  await expect(themeRadio(page, strings.settings.themeDark)).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(settingsSlider(page)).toHaveAttribute('aria-valuenow', '3');
+  await expect(html(page)).toHaveClass(new RegExp(DARK));
+
+  await backButton(page).click();
+  await openReader(page);
+  await resume();
+  await expect(readerBody(page)).toHaveCSS('font-size', '20px');
+  await expect(html(page)).toHaveClass(new RegExp(DARK));
+  await openAaSheet(page);
+  await expect(segmentButton(page, strings.textSheet.dark)).toHaveClass(/segment-button-checked/);
+  await expect(sheetSlider(page)).toHaveAttribute('aria-valuenow', '3');
+});
+
+test('the stored text size applies offline', async ({ page, context }) => {
+  await addFeed(page);
+  await page.evaluate((key) => localStorage.setItem(key, '4'), TEXT_SIZE_KEY);
+  await page.reload();
+  await openTab(page, 'list');
+  await context.setOffline(true);
+  await openReader(page);
+  await expect(readerBody(page)).toHaveCSS('font-size', '24px');
+  await backButton(page).click();
+  await openTab(page, 'list');
+  await openSettings(page);
+  await expect(settingsSlider(page)).toHaveAttribute('aria-valuenow', '4');
+  await expect(preview(page)).toHaveCSS('font-size', '24px');
+  await context.setOffline(false);
+});
+
+test('every Aa control can be reached in landscape and on a small phone', async ({ page }) => {
+  await addFeed(page);
+  await openReader(page);
+  for (const viewport of [
+    { width: 915, height: 412 },
+    { width: 360, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty('--ion-safe-area-bottom', '48px'),
+    );
+    await openAaSheet(page);
+    const slider = sheetSlider(page);
+    // Once the sheet has stopped moving at its 0.4 breakpoint.
+    const content = sheet(page).locator('ion-content');
+    await expect
+      .poll(() =>
+        content.evaluate(async (el) => {
+          const before = el.getBoundingClientRect().top;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return el.getBoundingClientRect().top - before;
+        }),
+      )
+      .toBe(0);
+    await content.evaluate((el) =>
+      (el as HTMLElement & { scrollToBottom(duration: number): Promise<void> }).scrollToBottom(0),
+    );
+    const box = await slider.boundingBox();
+    expect(box).not.toBeNull();
+    if (box !== null) {
+      // Above the navigation bar.
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 48);
+    }
+    await setStep(slider, 2);
+    await expect(readerBody(page)).toHaveCSS('font-size', '18px');
+    await setStep(slider, 1);
+    await closeSheet(page);
+  }
+});
+
+test('the Aa sheet sits on the secondary surface', async ({ page }) => {
+  for (const [scheme, surface] of [
+    ['light', 'rgb(242, 242, 242)'],
+    ['dark', 'rgb(30, 30, 30)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    if (scheme === 'light') {
+      await addFeed(page);
+      await openReader(page);
+    }
+    await openAaSheet(page);
+    const background = await sheet(page)
+      .locator('ion-content')
+      .evaluate((el) => {
+        const inner = el.shadowRoot?.querySelector('#background-content');
+        return inner ? getComputedStyle(inner).backgroundColor : '';
+      });
+    expect(background).toBe(surface);
+    await closeSheet(page);
+  }
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`the largest step never scrolls the reader sideways (${scheme})`, async ({
     page,
