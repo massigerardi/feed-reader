@@ -57,12 +57,13 @@ type Transaction = Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
 // Inserts the items whose identity key the feed does not have yet, and content for those only.
 // Known articles are never updated, replaced or deleted, so their analysis rows survive.
+// Returns the ids of the inserted articles, in insertion order.
 async function insertArticles(
   tx: Transaction,
   feedId: number,
   items: NewArticle[],
   now: number,
-): Promise<number> {
+): Promise<number[]> {
   const known = new Set(
     (
       await tx
@@ -84,36 +85,60 @@ async function insertArticles(
       )
       .onConflictDoNothing();
   }
-
-  const withContent = fresh.filter((item) => item.content !== null);
-  if (withContent.length > 0) {
-    const ids = new Map(
-      (
-        await tx
-          .select({ id: articles.id, identityKey: articles.identityKey })
-          .from(articles)
-          .where(eq(articles.feedId, feedId))
-      ).map((row) => [row.identityKey, row.id]),
-    );
-    for (const chunk of chunks(withContent)) {
-      await tx.insert(articleContent).values(
-        chunk.map((item) => {
-          const articleId = ids.get(item.identityKey);
-          if (articleId === undefined) {
-            throw new Error('The inserted article was not found');
-          }
-          return { articleId, source: 'feed' as const, html: item.content };
-        }),
-      );
-    }
+  if (fresh.length === 0) {
+    return [];
   }
-  return fresh.length;
+
+  const ids = new Map(
+    (
+      await tx
+        .select({ id: articles.id, identityKey: articles.identityKey })
+        .from(articles)
+        .where(eq(articles.feedId, feedId))
+    ).map((row) => [row.identityKey, row.id]),
+  );
+  const idOf = (item: NewArticle): number => {
+    const articleId = ids.get(item.identityKey);
+    if (articleId === undefined) {
+      throw new Error('The inserted article was not found');
+    }
+    return articleId;
+  };
+  for (const chunk of chunks(fresh.filter((item) => item.content !== null))) {
+    await tx.insert(articleContent).values(
+      chunk.map((item) => ({
+        articleId: idOf(item),
+        source: 'feed' as const,
+        html: item.content,
+      })),
+    );
+  }
+  return fresh.map(idOf);
 }
 
 // Followed feeds: not removed.
 const active = isNull(feeds.removedAt);
 
 export function createFeedRepo(db: AppDatabase) {
+  // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
+  // Returns their ids in insertion order, or null, adding nothing, when the feed is no longer
+  // followed (a refresh that raced its removal).
+  const insertNewArticleIds = (
+    feedId: number,
+    items: NewArticle[],
+    now: number,
+  ): Promise<number[] | null> =>
+    serialized(db, () =>
+      db.transaction(async (tx) => {
+        const feed = await tx
+          .select({ id: feeds.id })
+          .from(feeds)
+          .where(and(eq(feeds.id, feedId), active))
+          .get();
+        return feed === undefined ? null : insertArticles(tx, feedId, items, now);
+      }),
+    );
+
   return {
     // Followed feeds by display name.
     list(): Promise<Feed[]> {
@@ -152,7 +177,7 @@ export function createFeedRepo(db: AppDatabase) {
           }
 
           const added = await insertArticles(tx, saved.id, items, now);
-          if (added === 0) {
+          if (added.length === 0) {
             return saved;
           }
           await tx.update(feeds).set({ lastNewArticleAt: now }).where(eq(feeds.id, saved.id));
@@ -161,20 +186,15 @@ export function createFeedRepo(db: AppDatabase) {
       );
     },
 
-    // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
-    // Returns how many were added, or null, adding nothing, when the feed is no longer followed (a
-    // refresh that raced its removal).
-    insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number | null> {
-      return serialized(db, () =>
-        db.transaction(async (tx) => {
-          const feed = await tx
-            .select({ id: feeds.id })
-            .from(feeds)
-            .where(and(eq(feeds.id, feedId), active))
-            .get();
-          return feed === undefined ? null : insertArticles(tx, feedId, items, now);
-        }),
-      );
+    insertNewArticleIds,
+
+    // insertNewArticleIds, counting the articles it added.
+    async insertNewArticles(
+      feedId: number,
+      items: NewArticle[],
+      now: number,
+    ): Promise<number | null> {
+      return (await insertNewArticleIds(feedId, items, now))?.length ?? null;
     },
 
     // Records a fetch's outcome on the feed's health columns, and nothing else. A success clears
@@ -199,6 +219,16 @@ export function createFeedRepo(db: AppDatabase) {
         await db
           .update(feeds)
           .set({ customTitle: title })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
+    // "Always fetch full article" on or off. Only that column changes.
+    setFullArticle(id: number, on: boolean): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ fullArticle: on })
           .where(and(eq(feeds.id, id), active));
       });
     },

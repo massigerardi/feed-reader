@@ -36,6 +36,9 @@ export const feeds = sqliteTable('feeds', {
   // When the user removed the feed (ms epoch), null while it is followed. A removed feed's row is a
   // tombstone kept for its saved articles, with url_key '#removed:<id>'; no list but Saved shows it.
   removedAt: integer('removed_at'),
+  // "Always fetch full article", set in Feed settings: each refresh prefetches and extracts the
+  // pages of the articles it adds, so they are ready to read offline.
+  fullArticle: integer('full_article', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const articles = sqliteTable(
