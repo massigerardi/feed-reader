@@ -27,7 +27,8 @@ repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 `src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
 tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
 `src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`) adds only
-articles the feed does not have, through the repository's `insertNewArticles`.
+articles the feed does not have, through the repository's `insertNewArticles`; on
+the feed's own row it writes only the health columns (FEED-06).
 The schema holds the analysis-state tables (`article_classification`, `criteria`,
 `criterion_matches`, `analysis_state`, `article_override`), without repositories
 that write them yet. The reading list
@@ -221,6 +222,23 @@ with `Intl.NumberFormat(locale)`, plus a visually hidden `feeds.row.unread` plur
 there is neither. The counts stay fresh without read-state writers touching them: the Feeds page
 refetches `FEEDS_QUERY_KEY` in `useIonViewWillEnter`, and `useRefreshAll` invalidates it with the
 reading list after a `done` refresh.
+Feed health exists (FEED-06): `feeds.last_fetched_at`, `last_error`, `last_error_status` and
+`last_new_article_at` (migration `0006_feed_health`, all nullable), written only by the feed
+repository's `recordFetchResult(feedId, outcome, now)` (one `UPDATE` of that feed's row on the write
+queue: a success sets `last_fetched_at` and clears the error and status, and moves
+`last_new_article_at` only when it added articles; a failure sets `last_fetched_at`, the code and
+the status and keeps `last_new_article_at`) and by `insertWithArticles` (a new feed is fetched at
+`now`, with new articles at `now` when it saved any). `refreshFeed` records every outcome except
+`feed-missing`: `refreshed` as a success with its `added`, `http-error` with its status, and every
+other kind as its result code with a null status; never a response body or message. A failed health
+write is swallowed and never changes the refresh result. `feedHealthHint(feed, now)` in
+`src/ui/feedHealth.ts` gives each Feeds-tab row exactly one hint on line 2 (`.feed-health`, 14px,
+medium, one line with an ellipsis, under the `.feed-title`; rows are at least 72px), in priority
+order: `failed` (a 16px danger `alertCircle` and "Last update failed" in danger), else `stale` when
+`STALE_DAYS` (30) or more whole days have passed since `last_new_article_at` (else `created_at`) (a
+16px medium `timeOutline` and the `feeds.row.stale` plural), else `updated` ("Updated {time}" with
+`formatRelativeTime` of `last_fetched_at`), else `never` ("Not updated yet"). The hints stay fresh
+the same way as the counts.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -315,7 +333,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - Re-fetches only insert new articles. A known article's row (same feed and identity
   key) is never updated, replaced or deleted by ingest, so its analysis results and
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
-  on `articles`. The identity key format (`articleIdentityKey`) must not change without
+  on `articles`. A refresh writes the feed's own row only in its health columns, through
+  `recordFetchResult`; article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
 - Read-state writers (the reader, mark-all and its Undo, row swipes, and reader
   paging, which marks each article it opens read through `openArticle` / `setRead`)
