@@ -40,6 +40,11 @@
   margin: 48px 16px 16px;
 }
 
+/* Without the button's own margin, so its edges line up with Save changes. */
+.feed-settings-remove ion-button {
+  margin: 0;
+}
+
 /* The destructive choice of the Remove feed alert, in the danger colour. Alerts render outside the
    page, so this cannot be scoped to it. */
 ion-alert .alert-button.alert-button-danger {

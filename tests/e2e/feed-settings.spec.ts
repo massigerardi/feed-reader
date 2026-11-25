@@ -331,6 +331,11 @@ test('Remove feed asks first, then removes the feed and its articles', async ({ 
 
   await expect(removeButton(page)).toHaveText(feedSettings.remove);
   await expect(removeButton(page)).toHaveClass(/\bion-color-danger\b/);
+  // Remove feed and Save changes share the same edges.
+  const removeBox = await removeButton(page).boundingBox();
+  const saveBox = await settingsPage(page).locator('ion-button.feed-settings-save').boundingBox();
+  expect(removeBox?.x).toBe(saveBox?.x);
+  expect(removeBox?.width).toBe(saveBox?.width);
   await removeButton(page).click();
   await expect(alert(page).locator('.alert-title')).toHaveText(feedSettings.removeHeader);
   await expect(alert(page).locator('.alert-message')).toHaveText(
