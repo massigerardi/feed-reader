@@ -27,7 +27,7 @@ repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 `src/platform/`, the add-feed service in `src/services/feeds/`, and the List/Feeds
 tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
 `src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`) adds only
-articles the feed does not have, through the repository's `insertNewArticles`; on
+articles the feed does not have, through the repository's `insertNewArticleIds`; on
 the feed's own row it writes only the health columns (FEED-06).
 The schema holds the analysis-state tables (`article_classification`, `criteria`,
 `criterion_matches`, `analysis_state`, `article_override`), without repositories
