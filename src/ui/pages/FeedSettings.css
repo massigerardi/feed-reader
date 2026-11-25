@@ -11,6 +11,12 @@
   margin: 0;
 }
 
+.feed-settings-full-article-helper {
+  margin: 0 16px;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+}
+
 /* Label at the start, value at the end; a long value ends in an ellipsis and leaves the label its
    room. */
 .feed-settings-status-label {

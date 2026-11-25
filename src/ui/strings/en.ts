@@ -42,6 +42,10 @@ export const en = {
     save: 'Save changes',
     saving: 'Checking the feed…',
     saved: 'Feed updated',
+    fullArticleHeader: 'Full article',
+    fullArticle: 'Always fetch full article',
+    fullArticleHelper:
+      "Downloads the full page of new articles when feeds refresh, so they're ready to read offline. Uses more data.",
     statusHeader: 'Status',
     lastChecked: 'Last checked',
     lastNewArticle: 'Last new article',

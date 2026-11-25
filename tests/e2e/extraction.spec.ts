@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { strings } from '../../src/ui/strings';
+import { format, strings } from '../../src/ui/strings';
 
 test.use({ viewport: { width: 412, height: 915 } });
 
@@ -190,5 +191,134 @@ test('shows the summary with the offline notice and fetches nothing while offlin
   await expect(tryAgain(page)).toHaveCount(0);
   await expect(readerBody(page)).toContainText(OFFLINE_SUMMARY);
   await page.waitForTimeout(500);
+  expect(requestsFor(FULL_PAGE)).toEqual([]);
+});
+
+const FEED_ROUTE = '**/__fixtures/rss2-summary-only.xml';
+const FEED_TITLE = 'Harbour Notes';
+const PREFETCHED = 'Prefetched';
+// The summary-only feed with one newer item on top, linking to the full article page.
+const FEED_WITH_PREFETCHED = readFileSync(
+  new URL('../../fixtures/feeds/rss2-summary-only.xml', import.meta.url),
+  'utf8',
+).replace(
+  '<item>',
+  `<item>
+      <title>${PREFETCHED}</title>
+      <link>https://fixtures.local/${FULL_PAGE}</link>
+      <guid isPermaLink="false">summary-only-prefetched</guid>
+      <pubDate>Sun, 11 Jan 2026 09:00:00 +0000</pubDate>
+      <description>A short summary of the prefetched article.</description>
+    </item>
+    <item>`,
+);
+
+const feedsContent = (page: Page) => page.locator('ion-content:has(> ion-fab)');
+const fullArticleToggle = (page: Page) =>
+  page.getByRole('switch', { name: strings.feedSettings.fullArticle });
+
+// Opens the Feeds tab at its root: a second tap on the selected tab pops it.
+async function openFeedsRoot(page: Page) {
+  const button = page.locator('ion-tab-button[tab="feeds"]');
+  await button.click();
+  if (!/\/feeds$/.test(new URL(page.url()).pathname)) {
+    await button.click();
+  }
+  await expect(page).toHaveURL(/\/feeds$/);
+}
+
+// Turns Always fetch full article on from the feed's settings, then goes back to the Feeds tab.
+async function turnOnFullArticle(page: Page) {
+  await openFeedsRoot(page);
+  await page
+    .getByRole('button', { name: format(strings.feeds.row.options, { feed: FEED_TITLE }) })
+    .click();
+  await expect(page).toHaveURL(/\/feeds\/\d+\/settings$/);
+  await fullArticleToggle(page).click();
+  await expect(fullArticleToggle(page)).toBeChecked();
+  await openFeedsRoot(page);
+  // The settings page leaves with a transition, which the pull must not start during.
+  await expect(page.locator('.ion-page:has(.feed-settings-form)')).toHaveCount(0);
+}
+
+// Pulls the Feeds tab's content down far enough to refresh, and waits for the refresh to complete.
+async function pullFeeds(page: Page) {
+  const content = feedsContent(page);
+  const refresher = content.locator('ion-refresher');
+  await expect(content.locator('xpath=..')).not.toHaveClass(/ion-page-(hidden|invisible)/);
+  await expect(refresher).toHaveClass(/refresher-native/);
+  await refresher.evaluate((element) => {
+    const events: string[] = [];
+    (window as unknown as { refresherEvents: string[] }).refresherEvents = events;
+    element.addEventListener('ionRefresh', () => events.push('refresh'), { once: true });
+    element.addEventListener(
+      'ionPullEnd',
+      (event) => events.push(`end:${(event as CustomEvent<{ reason: string }>).detail.reason}`),
+      { once: true },
+    );
+  });
+  const box = await content.boundingBox();
+  if (box === null) {
+    throw new Error('The content is not on screen');
+  }
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + 440, { steps: 20 });
+  await page.mouse.up();
+  const events = () =>
+    page.evaluate(() => (window as unknown as { refresherEvents: string[] }).refresherEvents);
+  // ionPullEnd with reason "complete" follows the refresher's complete().
+  await expect.poll(events, { timeout: 15_000 }).toEqual(['refresh', 'end:complete']);
+  await expect(refresher).not.toHaveClass(/refresher-refreshing/);
+}
+
+async function serveFeedWithPrefetched(page: Page) {
+  await page.route(FEED_ROUTE, (route) =>
+    route.fulfill({ body: FEED_WITH_PREFETCHED, contentType: 'application/xml' }),
+  );
+}
+
+test('a refresh prefetches the new articles of a feed set to always fetch the full article', async ({
+  page,
+  context,
+}) => {
+  await setup(page);
+  await turnOnFullArticle(page);
+  await serveFeedWithPrefetched(page);
+  fixtureRequests = [];
+  const prefetched = page.waitForResponse((response) =>
+    response.url().endsWith(`/__fixtures/${FULL_PAGE}`),
+  );
+
+  await pullFeeds(page);
+  await prefetched;
+  // No article was opened: the page was fetched by the refresh's prefetch, once.
+  expect(requestsFor(FULL_PAGE)).toEqual([FULL_PAGE]);
+  // Lets the extraction be saved.
+  await page.waitForTimeout(1000);
+
+  await context.setOffline(true);
+  await openList(page);
+  await openArticle(page, PREFETCHED);
+  await expect(readerBody(page)).toContainText(FULL_SENTENCE);
+  await expect(loading(page)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+  expect(requestsFor(FULL_PAGE)).toEqual([FULL_PAGE]);
+});
+
+test('a refresh fetches no article page for a feed not set to always fetch the full article', async ({
+  page,
+}) => {
+  await setup(page);
+  await openFeedsRoot(page);
+  await serveFeedWithPrefetched(page);
+  fixtureRequests = [];
+
+  await pullFeeds(page);
+  await page.waitForTimeout(1500);
+  expect(fixtureRequests.filter((request) => request.startsWith('article-'))).toEqual([]);
+  await openList(page);
+  await expect(rows(page)).toHaveCount(7);
   expect(requestsFor(FULL_PAGE)).toEqual([]);
 });
