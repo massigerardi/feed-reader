@@ -263,14 +263,17 @@
 /*
  * Image placeholder (UI-SPEC "Image placeholder"): the canvas gives the aspect ratio, capped at
  * 240px tall; the icon and label sit over it, and grow the box when it is shorter than they are.
+ * An atomic inline box, so the underline of a link around it does not reach its label; inside a
+ * paragraph, the paragraph gives the spacing.
  */
 .reader-image {
   box-sizing: border-box;
-  display: grid;
+  display: inline-grid;
+  vertical-align: top;
   place-items: center;
   width: 100%;
   max-width: 100%;
-  margin: 0 0 1em;
+  margin: 0;
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -319,14 +322,25 @@ button.reader-image:focus-visible {
   outline-offset: 2px;
 }
 
-/* A loaded image: its width and height attributes reserve the shape, scaled to the column. */
+/*
+ * A loaded image: its width and height attributes reserve the shape, scaled to the column. It stays
+ * inline, so an emoji or icon image keeps its place in the sentence.
+ */
 .reader-image-loaded {
-  display: block;
   max-width: 100%;
   height: auto;
-  margin: 0 0 1em;
+  vertical-align: middle;
   border-radius: 8px;
   animation: reader-fade-in 150ms ease-out;
+}
+
+/* An image directly in the body, outside any paragraph, keeps the paragraph spacing. */
+.reader-body > :is(.reader-image, .reader-image-loaded) {
+  margin-bottom: 1em;
+}
+
+.reader-body > .reader-image-loaded {
+  display: block;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -335,12 +349,16 @@ button.reader-image:focus-visible {
   }
 }
 
-/* The "Load images" bar (UI-SPEC Reader item 5), right under the status slot or the byline. */
+/*
+ * The "Load images" bar (UI-SPEC Reader item 5), right under the status slot or the byline. At large
+ * text sizes the button wraps to its own line at the end instead of squeezing the text.
+ */
 .reader-images-bar {
   box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   min-height: 48px;
   margin-top: 24px;
   padding: 0 16px;
@@ -357,19 +375,21 @@ button.reader-image:focus-visible {
 }
 
 .reader-images-bar-text {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   margin: 0;
+  padding: 14px 0;
   font-size: 14px;
   line-height: 20px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-/* A text button whose label ends where the bar's padding starts. */
+/* A text button with a 48px touch target, whose label ends where the bar's padding starts. */
 .reader-images-bar-button {
   flex-shrink: 0;
+  height: 48px;
   margin: 0;
-  margin-inline-end: -8px;
+  margin-inline: auto -8px;
   --padding-start: 8px;
   --padding-end: 8px;
 }
