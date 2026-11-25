@@ -22,6 +22,13 @@ export const en = {
         one: '1 unread',
         other: '{count} unread',
       },
+      updated: 'Updated {time}',
+      neverUpdated: 'Not updated yet',
+      failed: 'Last update failed',
+      stale: {
+        one: 'No new articles in 1 day',
+        other: 'No new articles in {count} days',
+      },
     },
   },
   readingList: {

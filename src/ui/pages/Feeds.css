@@ -5,11 +5,37 @@
   margin-inline-end: 32px;
 }
 
+/* Two lines: the title and one health hint. */
+.feed-row {
+  --min-height: 72px;
+}
+
 /* One line: a long title ends in an ellipsis and leaves room for the count. */
 .feed-title {
   overflow: hidden;
+  font-size: 16px;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* One line under the title, never wrapping. */
+.feed-health {
+  overflow: hidden;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-health--failed {
+  color: var(--ion-color-danger);
+}
+
+.feed-health-icon {
+  margin-inline-end: 4px;
+  font-size: 16px;
+  vertical-align: text-bottom;
 }
 
 .feed-unread-count {
