@@ -2,6 +2,7 @@
 // Uses DOMParser and DOMPurify, so it lives outside src/core. Nothing here touches the live
 // document: no <base> is ever inserted, and URLs are resolved in code against the base URL.
 import DOMPurify, { type Config } from 'dompurify';
+import { isTrackingImage, pixelSize, TRACKER_PATTERNS } from '../../core/feed/trackers';
 
 export type ReaderNode =
   | { type: 'text'; text: string }
@@ -18,15 +19,8 @@ const IMAGE_WIDTH = 'data-reader-width';
 const IMAGE_HEIGHT = 'data-reader-height';
 const MEDIA_URL = 'data-reader-url';
 
-// Tracking-pixel URLs (D-05): feedburner redirects, WordPress stats, DoubleClick, and a pixel or
-// track(ing) path segment.
-export const TRACKER_PATTERNS: readonly RegExp[] = [
-  /\/~(?:r|ff)\//,
-  /^https?:\/\/(?:[^/?#]*\.)?pixel\.wp\.com(?:[:/?#]|$)/i,
-  /^https?:\/\/(?:[^/?#]*\.)?stats\.wordpress\.com(?:[:/?#]|$)/i,
-  /^https?:\/\/(?:[^/?#]*\.)?doubleclick\.net(?:[:/?#]|$)/i,
-  /\/(?:pixel|track(?:ing)?)(?:\/|\.gif)/i,
-];
+// Re-exported for the sanitizer's e2e checks; the list lives in src/core so ingest shares it.
+export { TRACKER_PATTERNS };
 
 const MEDIA_TAGS = 'video, audio, iframe, embed, object';
 // Removed together with their contents (D-06), before DOMPurify sees them.
@@ -123,12 +117,6 @@ function resolveUrl(
 
 const WEB = ['http:', 'https:'];
 
-// A width or height attribute in pixels ("1", "1.5", "300px"), else null.
-function pixelSize(value: string | null): number | null {
-  const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value ?? '');
-  return match ? Number(match[1]) : null;
-}
-
 // The image's URL: src, else data-src or data-lazy-src (lazy loading), else the first srcset
 // candidate; the first of them that resolves to http(s).
 function imageSource(img: Element, baseUrl: string | null): string | null {
@@ -149,11 +137,7 @@ function imageSource(img: Element, baseUrl: string | null): string | null {
 
 // A 1×1-style image (either side 2px or less), or one served from a known tracker.
 export function isTrackingPixel(img: Element, src: string | null): boolean {
-  const sides = [pixelSize(img.getAttribute('width')), pixelSize(img.getAttribute('height'))];
-  if (sides.some((side) => side !== null && side <= 2)) {
-    return true;
-  }
-  return src !== null && TRACKER_PATTERNS.some((pattern) => pattern.test(src));
+  return isTrackingImage(img.getAttribute('width'), img.getAttribute('height'), src);
 }
 
 // The http(s) URL an embed plays: its src (or data for object), else a video/audio's first source.
