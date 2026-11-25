@@ -209,6 +209,18 @@ from `src/platform/share.ts` with the article's title, its link and the dialog t
 nothing else (no body text, summary or feed URL). It is disabled at 0.38 opacity when the article has no
 link, with no fallback URL. Cancel is silent, any other failure is dropped without a toast, and sharing
 changes no article state.
+Feed list counts exist (FEED-05): the article repository's `unreadCountsByFeed()` returns, in one
+`GROUP BY feed_id` query under the reading list's `notFiltered` predicate, each feed's count of unread
+visible articles (exact, independent of Unread only and `since`; a feed with none is absent). The feed
+service's `listFeedsWithStats()` merges it into the feed list as `FeedWithStats` (`Feed & { unreadCount
+}`), ordered by `compareFeedsByName` (`src/services/feeds/feedOrder.ts`: `Intl.Collator` at
+`sensitivity: 'base'`, then id), and `useFeeds()` reads it under `FEEDS_QUERY_KEY`. Each Feeds-tab row
+keeps its favicon or `logoRss`, shows the title on one line with an ellipsis (`.feed-title`) and, when
+the count is above 0, ends with an `aria-hidden` `IonNote` (14px, `medium`, never a badge) formatted
+with `Intl.NumberFormat(locale)`, plus a visually hidden `feeds.row.unread` plural ("2 unread"); at 0
+there is neither. The counts stay fresh without read-state writers touching them: the Feeds page
+refetches `FEEDS_QUERY_KEY` in `useIonViewWillEnter`, and `useRefreshAll` invalidates it with the
+reading list after a `done` refresh.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
