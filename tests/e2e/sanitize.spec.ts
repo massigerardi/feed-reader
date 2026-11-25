@@ -388,7 +388,9 @@ test.describe('the reader on hostile feed content', () => {
     await addHostileFeed(page);
     await openItem(page, 'Trackers');
     await expect(body(page).locator('.reader-image')).toHaveCount(1);
-    await expect(body(page).locator('.reader-image')).toHaveAttribute('aria-label', 'A real photo');
+    await expect(
+      body(page).getByRole('button', { name: strings.reader.images.tapToLoad }),
+    ).toHaveAccessibleDescription('A real photo');
   });
 
   test('embedded media become placeholders that open the share sheet', async ({ page }) => {

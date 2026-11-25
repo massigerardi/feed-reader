@@ -1,39 +1,27 @@
 import { IonIcon } from '@ionic/react';
-import { imageOutline, playCircleOutline } from 'ionicons/icons';
+import { playCircleOutline } from 'ionicons/icons';
 import { createElement, Fragment, type MouseEvent, type ReactNode } from 'react';
 import type { ReaderNode } from '../../services/reader/sanitize';
 import { strings } from '../strings';
+import { ImagePlaceholder } from './ImagePlaceholder';
 import { useLinkSheet } from './LinkSheet';
+import type { ArticleImages } from './useArticleImages';
 
 type Props = {
   nodes: ReaderNode[];
+  images: ArticleImages;
 };
 
 type OpenLink = (url: string) => void;
+
+// What rendering needs besides the nodes: the link sheet and the article's images.
+type Render = { open: OpenLink; images: ArticleImages };
 
 // Table parts may not hold text nodes in the DOM, so their whitespace between rows is skipped.
 const TABLE_PARTS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr']);
 
 function hostOf(url: string): string {
   return new URL(url).host;
-}
-
-// The inert image placeholder: nothing loads (D-01), and it keeps the image's shape and alt text.
-// A blank canvas sizes it: its width and height attributes give the aspect ratio without a style
-// attribute in the body. Children of role="img" are hidden from assistive technology.
-function ImagePlaceholder({ node }: { node: Extract<ReaderNode, { type: 'image' }> }) {
-  const [width, height] =
-    node.width !== null && node.height !== null ? [node.width, node.height] : [16, 9];
-  return (
-    <span className="reader-image" role="img" aria-label={node.alt === '' ? undefined : node.alt}>
-      <canvas
-        className="reader-image-sizer"
-        width={Math.max(1, Math.round(width))}
-        height={Math.max(1, Math.round(height))}
-      />
-      <IonIcon icon={imageOutline} aria-hidden="true" />
-    </span>
-  );
 }
 
 // A video, audio or embedded frame (D-06): a button to the link sheet when its URL is known.
@@ -61,22 +49,30 @@ function MediaPlaceholder({ url, open }: { url: string | null; open: OpenLink })
   );
 }
 
-function renderNodes(nodes: ReaderNode[], open: OpenLink, skipText = false): ReactNode[] {
+function renderNodes(nodes: ReaderNode[], render: Render, skipText = false): ReactNode[] {
   return nodes.flatMap((node, index) =>
-    skipText && node.type === 'text' ? [] : [renderNode(node, index, open)],
+    skipText && node.type === 'text' ? [] : [renderNode(node, index, render)],
   );
 }
 
-function renderNode(node: ReaderNode, key: number, open: OpenLink): ReactNode {
+function renderNode(node: ReaderNode, key: number, render: Render): ReactNode {
   switch (node.type) {
     case 'text':
       return node.text;
     case 'image':
-      return <ImagePlaceholder key={key} node={node} />;
+      return (
+        <ImagePlaceholder
+          key={key}
+          node={node}
+          state={render.images.states.get(node.src)}
+          onLoadAll={render.images.loadAll}
+          onRetry={render.images.retry}
+        />
+      );
     case 'media':
-      return <MediaPlaceholder key={key} url={node.url} open={open} />;
+      return <MediaPlaceholder key={key} url={node.url} open={render.open} />;
     case 'element':
-      return renderElement(node, key, open);
+      return renderElement(node, key, render);
   }
 }
 
@@ -84,10 +80,10 @@ function renderNode(node: ReaderNode, key: number, open: OpenLink): ReactNode {
 function renderElement(
   node: Extract<ReaderNode, { type: 'element' }>,
   key: number,
-  open: OpenLink,
+  render: Render,
 ): ReactNode {
   const { tag, attrs } = node;
-  const children = renderNodes(node.children, open, TABLE_PARTS.has(tag));
+  const children = renderNodes(node.children, render, TABLE_PARTS.has(tag));
   const title = attrs.title;
   switch (tag) {
     case 'a': {
@@ -98,7 +94,7 @@ function renderElement(
       // A tap never navigates the WebView (D-11).
       const onClick = (event: MouseEvent) => {
         event.preventDefault();
-        open(href);
+        render.open(href);
       };
       return (
         <a key={key} href={href} title={title} onClick={onClick}>
@@ -184,7 +180,7 @@ function cellSpan(value: string | undefined): number | undefined {
 }
 
 // A sanitized article body, rendered as React elements: never as an HTML string.
-export function ArticleBody({ nodes }: Props) {
+export function ArticleBody({ nodes, images }: Props) {
   const open = useLinkSheet();
-  return <div className="reader-body">{renderNodes(nodes, open)}</div>;
+  return <div className="reader-body">{renderNodes(nodes, { open, images })}</div>;
 }

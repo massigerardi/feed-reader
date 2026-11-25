@@ -260,15 +260,24 @@
   vertical-align: top;
 }
 
-/* Inert image placeholder: the canvas gives the aspect ratio, capped at 240px tall. */
+/*
+ * Image placeholder (UI-SPEC "Image placeholder"): the canvas gives the aspect ratio, capped at
+ * 240px tall; the icon and label sit over it, and grow the box when it is shorter than they are.
+ */
 .reader-image {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
+  width: 100%;
   max-width: 100%;
   margin: 0 0 1em;
+  padding: 0;
   overflow: hidden;
+  border: 0;
   border-radius: 8px;
   background: var(--reader-surface);
+  color: var(--ion-color-medium);
+  font: inherit;
 }
 
 .reader-image > * {
@@ -282,10 +291,87 @@
   max-height: 240px;
 }
 
+.reader-image-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+}
+
 .reader-image ion-icon,
 .reader-media ion-icon {
   font-size: 32px;
   color: var(--ion-color-medium);
+}
+
+.reader-image-spinner {
+  width: 32px;
+  height: 32px;
+  color: var(--ion-color-medium);
+}
+
+button.reader-image:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
+  outline-offset: 2px;
+}
+
+/* A loaded image: its width and height attributes reserve the shape, scaled to the column. */
+.reader-image-loaded {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 1em;
+  border-radius: 8px;
+  animation: reader-fade-in 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-image-loaded {
+    animation: none;
+  }
+}
+
+/* The "Load images" bar (UI-SPEC Reader item 5), right under the status slot or the byline. */
+.reader-images-bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-top: 24px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--reader-surface);
+}
+
+.reader-images-bar-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+  color: var(--ion-color-medium);
+}
+
+.reader-images-bar-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* A text button whose label ends where the bar's padding starts. */
+.reader-images-bar-button {
+  flex-shrink: 0;
+  margin: 0;
+  margin-inline-end: -8px;
+  --padding-start: 8px;
+  --padding-end: 8px;
 }
 
 /* Embedded media placeholder (D-06). */

@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   alertCircleOutline,
   cloudOfflineOutline,
+  imageOutline,
   logoRss,
   mailUnreadOutline,
 } from 'ionicons/icons';
@@ -50,11 +51,12 @@ import {
   resolveReaderBody,
 } from '../../services/reader';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
-import { useTextSize } from '../appearanceQuery';
+import { useLoadImages, useTextSize } from '../appearanceQuery';
 import { ARTICLE_QUERY_KEY, useReaderArticle } from '../articleQuery';
 import { useSwipePaging } from '../gestures/swipePaging';
 import { ArticleBody } from '../reader/ArticleBody';
 import { type PageButton, READER_FOOTER_ID, ReaderFooter } from '../reader/ReaderFooter';
+import { imageUrls, useArticleImages } from '../reader/useArticleImages';
 import {
   getReaderContext,
   isSameView,
@@ -206,6 +208,19 @@ function ReaderStatus({ notice, onRetry }: { notice: ReaderNotice; onRetry: () =
   );
 }
 
+// The "Load images" bar (UI-SPEC Reader item 5, D-04): one tap loads every image still idle.
+function LoadImagesBar({ onLoad }: { onLoad: () => void }) {
+  return (
+    <div className="reader-images-bar">
+      <IonIcon className="reader-images-bar-icon" icon={imageOutline} aria-hidden="true" />
+      <p className="reader-images-bar-text">{strings.reader.images.bar}</p>
+      <IonButton className="reader-images-bar-button" fill="clear" onClick={onLoad}>
+        {strings.reader.images.load}
+      </IonButton>
+    </div>
+  );
+}
+
 function ReaderArticleView({
   article,
   body,
@@ -223,6 +238,10 @@ function ReaderArticleView({
 }) {
   const baseUrl = article.link ?? article.feedUrl;
   const nodes = useMemo(() => sanitizeArticleHtml(body.html ?? '', baseUrl), [body.html, baseUrl]);
+  const urls = useMemo(() => imageUrls(nodes), [nodes]);
+  // Off while the setting is read: nothing loads before it is known to be on.
+  const { data: autoLoad } = useLoadImages();
+  const images = useArticleImages(article.id, urls, autoLoad === true);
   const time = article.publishedAt ?? article.fetchedAt;
   return (
     <article className="reader-column" style={style}>
@@ -252,9 +271,10 @@ function ReaderArticleView({
         </time>
       </p>
       {body.notice !== null && <ReaderStatus notice={body.notice} onRetry={onRetry} />}
+      {autoLoad !== true && images.hasIdle && <LoadImagesBar onLoad={images.loadAll} />}
       {nodes.length > 0 ? (
         <div className={fadeIn ? 'reader-body-enter' : undefined}>
-          <ArticleBody nodes={nodes} />
+          <ArticleBody nodes={nodes} images={images} />
         </div>
       ) : (
         <p className="reader-message">{strings.reader.noText}</p>
@@ -265,7 +285,8 @@ function ReaderArticleView({
 
 // The reader: one article's source, title, byline and sanitized body. Full screen, no tab bar.
 // The body is complete feed content, else the article's page extracted on open (D-10), shown in
-// place of the feed's own text when it arrives, else the feed's text with a notice.
+// place of the feed's own text when it arrives, else the feed's text with a notice. Its images
+// load only on a tap or with Load images automatically on, and cached ones show offline too.
 // Opening it marks the article read; the header's Mark as unread undoes that. The footer's Share
 // opens the share sheet with the article's title and link, its Save toggles the saved state, and
 // its Previous and Next (or a swipe) page through the list the reader was opened from, replacing
