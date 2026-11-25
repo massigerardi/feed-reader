@@ -39,7 +39,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **READ-04**: User can choose light/dark/system theme and reader text size
 - [x] **READ-05**: User can move to the next/previous article within the current list context
 - [ ] **READ-06**: Reader header shows title, source, author, date and category, plus the filter reason when the article was filtered
-- [ ] **READ-07**: User can share an article's link via the Android share sheet
+- [x] **READ-07**: User can share an article's link via the Android share sheet
 - [ ] **READ-08**: User can read previously fetched articles (feed content and extracted text) while offline
 
 ### AI Analysis
@@ -181,7 +181,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | READ-04 | Phase 2 | Pending |
 | READ-05 | Phase 2 | Complete |
 | READ-06 | Phase 4 | Pending |
-| READ-07 | Phase 2 | Pending |
+| READ-07 | Phase 2 | Complete |
 | READ-08 | Phase 2 | Pending |
 | AI-01 | Phase 3 | Pending |
 | AI-02 | Phase 3 | Pending |
