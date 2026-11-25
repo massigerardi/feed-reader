@@ -57,6 +57,13 @@
       "when": 1795603992404,
       "tag": "0007_feed_sort_key",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795607464786,
+      "tag": "0008_feed_settings",
+      "breakpoints": true
     }
   ]
 }

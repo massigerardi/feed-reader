@@ -10,14 +10,17 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
   ne,
   notExists,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import type { AppDatabase } from '../database';
 import {
   articleContent,
@@ -81,6 +84,9 @@ export type ReadingListPage = {
 // Must match the idx_articles_sort_key expression, so SQLite reads the order from the index.
 const sortKey = sql<number>`COALESCE(${articles.publishedAt}, ${articles.fetchedAt})`;
 
+// The feed's name in lists and the reader: the user's name for it, else its own title.
+const feedDisplayName = sql<string>`COALESCE(${feeds.customTitle}, ${feeds.title})`;
+
 // Hidden only when filtered: a force_hide override, or a positive verdict for a criterion the user
 // still has switched on, without a force_show override. Pending and failed articles stay visible.
 function notFiltered(db: AppDatabase) {
@@ -109,6 +115,20 @@ function notFiltered(db: AppDatabase) {
   );
 }
 
+// Removed feeds, under their own name so the subquery never reads the feeds row a list joins.
+const removedFeeds = alias(feeds, 'removed_feeds');
+
+// Not from a removed feed. A removed feed's row is a tombstone kept for its saved articles, which
+// only Saved lists. Checked per row by primary key, so the lists keep their index order.
+function ofFollowedFeed(db: AppDatabase) {
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(removedFeeds)
+      .where(and(eq(removedFeeds.id, articles.feedId), isNotNull(removedFeeds.removedAt))),
+  );
+}
+
 // The condition for an article to belong to the view. All adds none (undefined). Saved writes its
 // 1 as a literal, not a bound parameter, so SQLite can use the partial idx_articles_starred_sort_key.
 function viewPredicate(view: ArticleView) {
@@ -123,11 +143,11 @@ function viewPredicate(view: ArticleView) {
 }
 
 // The rows a list shows after the cursor (null for the first row) in the given order: the view's
-// articles, without filtered ones and, with unreadOnly, without those read before `since`. Saved
-// skips both. listVisible and neighbor build their WHERE here, so Next/Prev walk exactly the rows the
-// list shows.
+// articles, without filtered ones or those of removed feeds and, with unreadOnly, without those read
+// before `since`. Saved skips all three. listVisible and neighbor build their WHERE here, so Next/Prev
+// walk exactly the rows the list shows.
 function listWhere(
-  visible: ReturnType<typeof notFiltered>,
+  visible: SQL | undefined,
   {
     view,
     order,
@@ -176,7 +196,8 @@ function idChunks(ids: number[]): number[][] {
 }
 
 export function createArticleRepo(db: AppDatabase) {
-  const visible = notFiltered(db);
+  // What the All and feed views show: not filtered, and not from a removed feed.
+  const visible = and(notFiltered(db), ofFollowedFeed(db));
   return {
     // One page of the view's non-filtered articles, starting after the cursor. With unreadOnly,
     // only unread articles and those read at or after `since` (ms epoch, when the list was loaded),
@@ -204,9 +225,9 @@ export function createArticleRepo(db: AppDatabase) {
           id: articles.id,
           title: articles.title,
           publishedAt: articles.publishedAt,
-          // Aliased: the SQLite plugin returns rows keyed by column name, so two "title"
-          // columns would collapse into one.
-          feedTitle: sql<string>`${feeds.title}`.as('feed_title'),
+          // The feed's display name. Aliased: the SQLite plugin returns rows keyed by column name,
+          // so two "title" columns would collapse into one.
+          feedTitle: feedDisplayName.as('feed_title'),
           sortKey: sortKey.as('sort_key'),
           // mapWith keeps the column's boolean mode, which the alias would otherwise lose.
           isRead: sql<boolean>`${articles.isRead}`.mapWith(articles.isRead).as('is_read'),
@@ -273,7 +294,7 @@ export function createArticleRepo(db: AppDatabase) {
           fetchedAt: articles.fetchedAt,
           sortKey: sortKey.as('sort_key'),
           // Aliased, as in listVisible: feeds and articles share column names.
-          feedTitle: sql<string>`${feeds.title}`.as('feed_title'),
+          feedTitle: feedDisplayName.as('feed_title'),
           feedUrl: sql<string>`${feeds.url}`.as('feed_url'),
           feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
           contentHtml: sql<string | null>`${articleContent.html}`.as('content_html'),

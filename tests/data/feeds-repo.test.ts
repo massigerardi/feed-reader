@@ -367,7 +367,8 @@ describe('feed repository', () => {
       }
       const results = await Promise.allSettled([
         repo.insertNewArticles(ids[0], [article('guid:a'), article('guid:b', '<p>B</p>')], 2),
-        repo.insertNewArticles(-1, [article('guid:x')], 2),
+        // A second feed with One's URL key breaks the unique constraint.
+        repo.insertWithArticles(newFeed('One'), [article('guid:x')], 2),
         repo.insertWithArticles(newFeed('Four'), [article('guid:c')], 2),
         repo.insertNewArticles(ids[1], [article('guid:d')], 2),
         repo.insertNewArticles(ids[2], [article('guid:e'), article('guid:f')], 2),
@@ -395,6 +396,234 @@ describe('feed repository', () => {
         repo.insertNewArticles(feed.id, [article('guid:b'), article('guid:c', '<p>C</p>')], 2),
       ).rejects.toThrow();
       expect(count(sqlite, 'articles')).toBe(1);
+    });
+  });
+
+  describe('feed settings', () => {
+    type Sqlite = Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'];
+
+    function feedRow(sqlite: Sqlite, id: number) {
+      return sqlite
+        .prepare('SELECT id, url, url_key, title, custom_title, removed_at FROM feeds WHERE id = ?')
+        .get(id);
+    }
+
+    function identityKeys(sqlite: Sqlite): string[] {
+      return (
+        sqlite.prepare('SELECT identity_key FROM articles ORDER BY id').all() as {
+          identity_key: string;
+        }[]
+      ).map((row) => row.identity_key);
+    }
+
+    function save(sqlite: Sqlite, identityKey: string) {
+      sqlite
+        .prepare('UPDATE articles SET is_starred = 1, starred_at = 5 WHERE identity_key = ?')
+        .run(identityKey);
+    }
+
+    function unsave(sqlite: Sqlite, identityKey: string) {
+      sqlite
+        .prepare('UPDATE articles SET is_starred = 0, starred_at = NULL WHERE identity_key = ?')
+        .run(identityKey);
+    }
+
+    // Feed One with articles a (content) and b (content, classified), saved ones as given.
+    async function withFeed(saved: string[] = []) {
+      const test = await createMigratedDatabase();
+      const repo = createFeedRepo(test.db);
+      const feed = await repo.insertWithArticles(
+        newFeed('One', 'example.com/one'),
+        [article('guid:a', '<p>A</p>'), article('guid:b', '<p>B</p>')],
+        1,
+      );
+      const b = test.sqlite
+        .prepare("SELECT id FROM articles WHERE identity_key = 'guid:b'")
+        .get() as {
+        id: number;
+      };
+      test.sqlite.exec(`
+        INSERT INTO article_classification (article_id, category_key, confidence, detected_lang, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at)
+          VALUES (${b.id}, 'politics', 0.9, 'en', 'openai', 'gpt', 1, 1, 2);
+        INSERT INTO analysis_state (article_id, attempts) VALUES (${b.id}, 1);
+      `);
+      for (const key of saved) {
+        save(test.sqlite, key);
+      }
+      return { ...test, repo, feed };
+    }
+
+    describe('removeFeed', () => {
+      it('deletes a feed with no saved articles, with its articles, content and analysis rows', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        expect(await repo.removeFeed(feed.id, 50)).toBe('removed');
+        expect(count(sqlite, 'feeds')).toBe(0);
+        expect(count(sqlite, 'articles')).toBe(0);
+        expect(count(sqlite, 'article_content')).toBe(0);
+        expect(count(sqlite, 'article_classification')).toBe(0);
+        expect(count(sqlite, 'analysis_state')).toBe(0);
+      });
+
+      it('keeps saved articles under a tombstone that no finder returns', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        expect(await repo.removeFeed(feed.id, 50)).toBe('removed');
+        expect(identityKeys(sqlite)).toEqual(['guid:a']);
+        expect(
+          sqlite
+            .prepare(
+              'SELECT a.identity_key FROM article_content c JOIN articles a ON a.id = c.article_id',
+            )
+            .all(),
+        ).toEqual([{ identity_key: 'guid:a' }]);
+        expect(count(sqlite, 'article_classification')).toBe(0);
+        expect(feedRow(sqlite, feed.id)).toEqual({
+          id: feed.id,
+          url: 'https://example.com/one',
+          url_key: `#removed:${feed.id}`,
+          title: 'One',
+          custom_title: null,
+          removed_at: 50,
+        });
+        expect(await repo.list()).toEqual([]);
+        expect(await repo.findById(feed.id)).toBeUndefined();
+        expect(await repo.findByUrlKey('example.com/one')).toBeUndefined();
+        expect(await repo.findByUrlKey(`#removed:${feed.id}`)).toBeUndefined();
+      });
+
+      it('lets the same URL be added again as a new feed after a removal', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        await repo.removeFeed(feed.id, 50);
+        const again = await repo.insertWithArticles(
+          newFeed('One', 'example.com/one'),
+          [article('guid:a'), article('guid:c')],
+          60,
+        );
+        expect(again.id).not.toBe(feed.id);
+        expect(await repo.findByUrlKey('example.com/one')).toEqual(again);
+        expect(count(sqlite, 'feeds')).toBe(2);
+        // The saved article stays with the tombstone; the new feed has its own copy.
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:a', 'guid:c']);
+      });
+
+      it("returns 'missing' for a removed or unknown feed and deletes nothing more", async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        expect(await repo.removeFeed(feed.id, 50)).toBe('removed');
+        unsave(sqlite, 'guid:a');
+        expect(await repo.removeFeed(feed.id, 60)).toBe('missing');
+        expect(await repo.removeFeed(feed.id + 1, 60)).toBe('missing');
+        expect(identityKeys(sqlite)).toEqual(['guid:a']);
+        expect(feedRow(sqlite, feed.id)).toMatchObject({ removed_at: 50 });
+      });
+
+      it('leaves the feed and all its articles when the tombstone write fails', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        sqlite.exec(
+          "CREATE TRIGGER fail_tombstone BEFORE UPDATE OF removed_at ON feeds BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        );
+        await expect(repo.removeFeed(feed.id, 50)).rejects.toThrow();
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+        expect(count(sqlite, 'article_content')).toBe(2);
+        expect(count(sqlite, 'article_classification')).toBe(1);
+        expect(feedRow(sqlite, feed.id)).toMatchObject({
+          url_key: 'example.com/one',
+          removed_at: null,
+        });
+        expect(await repo.findById(feed.id)).toBeDefined();
+      });
+
+      it('leaves the feed and all its articles when the feed delete fails', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        sqlite.exec(
+          "CREATE TRIGGER fail_feed_delete BEFORE DELETE ON feeds BEGIN SELECT RAISE(ABORT, 'boom'); END",
+        );
+        await expect(repo.removeFeed(feed.id, 50)).rejects.toThrow();
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+        expect(count(sqlite, 'article_content')).toBe(2);
+        expect(count(sqlite, 'feeds')).toBe(1);
+      });
+
+      it('touches no other feed', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        const other = await repo.insertWithArticles(newFeed('Two'), [article('guid:z')], 1);
+        await repo.removeFeed(feed.id, 50);
+        expect(identityKeys(sqlite)).toEqual(['guid:z']);
+        expect(await repo.list()).toEqual([other]);
+      });
+    });
+
+    describe('pruneRemovedFeeds', () => {
+      it('deletes an article unsaved after its feed was removed, then the empty tombstone', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a', 'guid:b']);
+        const other = await repo.insertWithArticles(newFeed('Two'), [article('guid:z')], 1);
+        await repo.removeFeed(feed.id, 50);
+        unsave(sqlite, 'guid:a');
+
+        await repo.pruneRemovedFeeds();
+        expect(identityKeys(sqlite)).toEqual(['guid:b', 'guid:z']);
+        expect(feedRow(sqlite, feed.id)).toMatchObject({ removed_at: 50 });
+
+        unsave(sqlite, 'guid:b');
+        await repo.pruneRemovedFeeds();
+        expect(identityKeys(sqlite)).toEqual(['guid:z']);
+        expect(feedRow(sqlite, feed.id)).toBeUndefined();
+        expect(count(sqlite, 'article_classification')).toBe(0);
+        expect(await repo.list()).toEqual([other]);
+      });
+
+      it('leaves followed feeds alone, unsaved articles too', async () => {
+        const { sqlite, repo } = await withFeed();
+        await repo.pruneRemovedFeeds();
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+        expect(count(sqlite, 'feeds')).toBe(1);
+      });
+    });
+
+    describe('a removed feed and insertNewArticles', () => {
+      it('inserts nothing and returns null for a removed or deleted feed', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        await repo.removeFeed(feed.id, 50);
+        expect(await repo.insertNewArticles(feed.id, [article('guid:new')], 60)).toBeNull();
+        expect(await repo.insertNewArticles(feed.id + 1, [article('guid:new')], 60)).toBeNull();
+        expect(identityKeys(sqlite)).toEqual(['guid:a']);
+      });
+    });
+
+    describe('setCustomTitle', () => {
+      it('stores the name and clears it with null, changing nothing else', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        await repo.setCustomTitle(feed.id, 'My News');
+        expect(feedRow(sqlite, feed.id)).toMatchObject({ title: 'One', custom_title: 'My News' });
+        expect(await repo.findById(feed.id)).toEqual({ ...feed, customTitle: 'My News' });
+        await repo.setCustomTitle(feed.id, null);
+        expect(await repo.findById(feed.id)).toEqual(feed);
+      });
+
+      it('lists feeds by display name', async () => {
+        const { repo, feed } = await withFeed();
+        await repo.insertWithArticles(newFeed('Middle'), [], 1);
+        await repo.setCustomTitle(feed.id, 'zebra');
+        expect((await repo.list()).map((row) => row.customTitle ?? row.title)).toEqual([
+          'Middle',
+          'zebra',
+        ]);
+      });
+    });
+
+    describe('updateFeedUrl', () => {
+      it('changes only the URL and its key', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        const before = sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id) as object;
+        await repo.updateFeedUrl(feed.id, {
+          url: 'https://example.org/new',
+          urlKey: 'example.org/new',
+        });
+        expect(sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id)).toEqual({
+          ...before,
+          url: 'https://example.org/new',
+          url_key: 'example.org/new',
+        });
+        expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+      });
     });
   });
 });

@@ -62,6 +62,7 @@ const SAVED_VIEW: ArticleView = { kind: 'saved' };
 
 // The All view, read and unread articles alike: Unread only off.
 const ALL = { view: ALL_VIEW, unreadOnly: false, since: 0 };
+const SAVED_VIEW_FILTER = { view: SAVED_VIEW, unreadOnly: false, since: 0 };
 
 async function titles(
   repo: ReturnType<typeof createArticleRepo>,
@@ -921,6 +922,107 @@ describe('article repository', () => {
     });
   });
 
+  describe('removed feeds', () => {
+    // Feed A (A1, A2) is removed with A1 saved, so it is a tombstone; feed B (B1, B2) is followed.
+    async function withRemovedFeed() {
+      const test = await withTwoFeeds(
+        [article('A1', 1), article('A2', 3)],
+        [article('B1', 2), article('B2', 4)],
+      );
+      test.sqlite
+        .prepare('UPDATE feeds SET favicon = ?, custom_title = ? WHERE id = ?')
+        .run('data:image/png;base64,AA', 'My Example', test.feedA.id);
+      await test.repo.setStarred(idOf(test.sqlite, 'A1'), true, 5000);
+      await createFeedRepo(test.db).removeFeed(test.feedA.id, 6000);
+      return test;
+    }
+
+    it('leaves the tombstone out of All, the feed view and their unread counts', async () => {
+      const { repo, feedA, feedB } = await withRemovedFeed();
+      const feedAView: ArticleView = { kind: 'feed', feedId: feedA.id };
+      expect(await titles(repo)).toEqual(['B2', 'B1']);
+      expect(
+        (
+          await repo.listVisible({
+            view: feedAView,
+            order: 'newest',
+            cursor: null,
+            limit: 10,
+            unreadOnly: false,
+            since: 0,
+          })
+        ).rows,
+      ).toEqual([]);
+      expect(await repo.countUnread(ALL_VIEW)).toBe(2);
+      expect(await repo.countUnread(feedAView)).toBe(0);
+      expect(await repo.unreadCountsByFeed()).toEqual(new Map([[feedB.id, 2]]));
+    });
+
+    it('never marks the tombstone articles read with Mark all as read', async () => {
+      const { repo, sqlite, feedA } = await withRemovedFeed();
+      expect(await repo.markAllRead(ALL_VIEW, 7000)).toHaveLength(2);
+      expect(await repo.markAllRead({ kind: 'feed', feedId: feedA.id }, 7000)).toEqual([]);
+      expect(
+        sqlite.prepare('SELECT is_read FROM articles WHERE id = ?').get(idOf(sqlite, 'A1')),
+      ).toEqual({ is_read: 0 });
+    });
+
+    it('skips the tombstone articles in All when walking with Next and Previous', async () => {
+      const { repo, sqlite } = await withRemovedFeed();
+      const from = await repo.getArticle(idOf(sqlite, 'B1'));
+      if (from === undefined) {
+        throw new Error('No anchor');
+      }
+      const next = await repo.neighbor({
+        ...ALL,
+        order: 'oldest',
+        from: { sortKey: from.sortKey, id: from.id },
+        direction: 'next',
+      });
+      const prev = await repo.neighbor({
+        ...ALL,
+        order: 'oldest',
+        from: { sortKey: from.sortKey, id: from.id },
+        direction: 'prev',
+      });
+      expect(next).toBe(idOf(sqlite, 'B2'));
+      expect(prev).toBeNull();
+    });
+
+    it('keeps the saved article in Saved and the reader, with the display name and favicon', async () => {
+      const { repo, sqlite, feedA } = await withRemovedFeed();
+      const saved = await repo.listVisible({
+        ...SAVED_VIEW_FILTER,
+        order: 'newest',
+        cursor: null,
+        limit: 10,
+      });
+      expect(saved.rows.map((row) => [row.title, row.feedTitle])).toEqual([['A1', 'My Example']]);
+      expect(await repo.getArticle(idOf(sqlite, 'A1'))).toMatchObject({
+        title: 'A1',
+        feedId: feedA.id,
+        feedTitle: 'My Example',
+        feedFavicon: 'data:image/png;base64,AA',
+      });
+    });
+  });
+
+  describe('display name', () => {
+    it("is the feed's custom title when set, else its own title, in lists and the reader", async () => {
+      const { db, repo, sqlite, feed } = await withFeed([article('A', 1)]);
+      const feeds = createFeedRepo(db);
+      await feeds.setCustomTitle(feed.id, 'Renamed Feed');
+      const rows = await repo.listVisible({ ...ALL, order: 'newest', cursor: null, limit: 10 });
+      expect(rows.rows.map((row) => row.feedTitle)).toEqual(['Renamed Feed']);
+      expect((await repo.getArticle(idOf(sqlite, 'A')))?.feedTitle).toBe('Renamed Feed');
+
+      await feeds.setCustomTitle(feed.id, null);
+      const again = await repo.listVisible({ ...ALL, order: 'newest', cursor: null, limit: 10 });
+      expect(again.rows.map((row) => row.feedTitle)).toEqual(['Example']);
+      expect((await repo.getArticle(idOf(sqlite, 'A')))?.feedTitle).toBe('Example');
+    });
+  });
+
   describe('getArticle', () => {
     it('returns the article with its feed and feed content', async () => {
       const { repo, sqlite, feed } = await withFeed([
@@ -1249,6 +1351,10 @@ describe('article repository', () => {
           .join('\n');
       const [firstPage, nextPage] = queries.slice(-2).map(plan);
       expect(firstPage).toMatch(/SCAN articles USING INDEX idx_articles_sort_key\b/);
+      // The removed-feed check is a primary-key lookup per row, not another scan or sort.
+      for (const text of [firstPage, nextPage]) {
+        expect(text).toMatch(/SEARCH removed_feeds USING INTEGER PRIMARY KEY \(rowid=\?\)/);
+      }
       // A later page seeks into the index at the cursor instead of scanning from the start.
       expect(nextPage).toMatch(
         /SEARCH articles USING INDEX idx_articles_sort_key \(<expr>[<>]\?\)/,

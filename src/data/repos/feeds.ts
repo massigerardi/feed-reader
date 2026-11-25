@@ -1,5 +1,6 @@
-// Feeds and the articles saved with them. Only the WebView writes here.
-import { eq, sql } from 'drizzle-orm';
+// Feeds and the articles saved with them. Only the WebView writes here. A removed feed whose saved
+// articles remain is a tombstone (removed_at set): the finders here never return it.
+import { and, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../database';
 import { articleContent, articles, type Feed, feeds } from '../schema';
 import { serialized } from '../writeQueue';
@@ -109,18 +110,34 @@ async function insertArticles(
   return fresh.length;
 }
 
+// Followed feeds: not removed.
+const active = isNull(feeds.removedAt);
+
 export function createFeedRepo(db: AppDatabase) {
   return {
+    // Followed feeds by display name.
     list(): Promise<Feed[]> {
-      return db.select().from(feeds).orderBy(sql`${feeds.title} COLLATE NOCASE`, feeds.id);
+      return db
+        .select()
+        .from(feeds)
+        .where(active)
+        .orderBy(sql`COALESCE(${feeds.customTitle}, ${feeds.title}) COLLATE NOCASE`, feeds.id);
     },
 
     findById(id: number): Promise<Feed | undefined> {
-      return db.select().from(feeds).where(eq(feeds.id, id)).get();
+      return db
+        .select()
+        .from(feeds)
+        .where(and(eq(feeds.id, id), active))
+        .get();
     },
 
     findByUrlKey(urlKey: string): Promise<Feed | undefined> {
-      return db.select().from(feeds).where(eq(feeds.urlKey, urlKey)).get();
+      return db
+        .select()
+        .from(feeds)
+        .where(and(eq(feeds.urlKey, urlKey), active))
+        .get();
     },
 
     // Saves the feed, its articles and their content in one transaction: all or nothing. The add
@@ -145,9 +162,19 @@ export function createFeedRepo(db: AppDatabase) {
     },
 
     // Saves the articles a re-fetch found that the feed does not have yet, in one transaction.
-    // Returns how many were added.
-    insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number> {
-      return serialized(db, () => db.transaction((tx) => insertArticles(tx, feedId, items, now)));
+    // Returns how many were added, or null, adding nothing, when the feed is no longer followed (a
+    // refresh that raced its removal).
+    insertNewArticles(feedId: number, items: NewArticle[], now: number): Promise<number | null> {
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          const feed = await tx
+            .select({ id: feeds.id })
+            .from(feeds)
+            .where(and(eq(feeds.id, feedId), active))
+            .get();
+          return feed === undefined ? null : insertArticles(tx, feedId, items, now);
+        }),
+      );
     },
 
     // Records a fetch's outcome on the feed's health columns, and nothing else. A success clears
@@ -164,6 +191,86 @@ export function createFeedRepo(db: AppDatabase) {
       return serialized(db, async () => {
         await db.update(feeds).set(health).where(eq(feeds.id, feedId));
       });
+    },
+
+    // The user's name for the feed, or null to show the feed's own title again.
+    setCustomTitle(id: number, title: string | null): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ customTitle: title })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
+    // Points the feed at another URL. Only the URL and its key change.
+    updateFeedUrl(id: number, { url, urlKey }: { url: string; urlKey: string }): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ url, urlKey })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
+    // Removes a followed feed in one transaction: its unsaved articles go (their content and
+    // analysis rows cascade with them). When saved ones remain, the row stays as a tombstone for
+    // them, with a url_key no feed URL can have ('#' never appears in a feedUrlKey), so the same
+    // URL can be added again; otherwise the row goes too. 'missing' when no followed feed has the id.
+    removeFeed(id: number, now: number): Promise<'removed' | 'missing'> {
+      return serialized(db, () =>
+        db.transaction(async (tx): Promise<'removed' | 'missing'> => {
+          const feed = await tx
+            .select({ id: feeds.id })
+            .from(feeds)
+            .where(and(eq(feeds.id, id), active))
+            .get();
+          if (feed === undefined) {
+            return 'missing';
+          }
+          await tx
+            .delete(articles)
+            .where(and(eq(articles.feedId, id), eq(articles.isStarred, false)));
+          const saved = await tx
+            .select({ id: articles.id })
+            .from(articles)
+            .where(eq(articles.feedId, id))
+            .limit(1)
+            .get();
+          if (saved === undefined) {
+            await tx.delete(feeds).where(eq(feeds.id, id));
+          } else {
+            await tx
+              .update(feeds)
+              .set({ removedAt: now, urlKey: `#removed:${id}` })
+              .where(eq(feeds.id, id));
+          }
+          return 'removed';
+        }),
+      );
+    },
+
+    // Clears what removed feeds no longer need: articles unsaved since their feed was removed,
+    // then the tombstones left with no articles.
+    pruneRemovedFeeds(): Promise<void> {
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          const removed = tx.select({ id: feeds.id }).from(feeds).where(isNotNull(feeds.removedAt));
+          await tx
+            .delete(articles)
+            .where(and(inArray(articles.feedId, removed), eq(articles.isStarred, false)));
+          await tx
+            .delete(feeds)
+            .where(
+              and(
+                isNotNull(feeds.removedAt),
+                notExists(
+                  tx.select({ one: sql`1` }).from(articles).where(eq(articles.feedId, feeds.id)),
+                ),
+              ),
+            );
+        }),
+      );
     },
   };
 }
