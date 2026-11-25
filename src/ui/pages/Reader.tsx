@@ -9,12 +9,18 @@ import {
   IonIcon,
   IonPage,
   IonSkeletonText,
+  IonSpinner,
   IonToolbar,
   useIonRouter,
 } from '@ionic/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { logoRss, mailUnreadOutline } from 'ionicons/icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  alertCircleOutline,
+  cloudOfflineOutline,
+  logoRss,
+  mailUnreadOutline,
+} from 'ionicons/icons';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { shareLink } from '../../platform/share';
 import {
@@ -26,6 +32,15 @@ import {
   type ReaderArticle,
   setArticleSaved,
 } from '../../services/articles';
+import {
+  type ExtractionState,
+  type ExtractResult,
+  extractArticleById,
+  isOnline,
+  type ReaderBody,
+  type ReaderNotice,
+  resolveReaderBody,
+} from '../../services/reader';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
 import { ARTICLE_QUERY_KEY, useReaderArticle } from '../articleQuery';
 import { useSwipePaging } from '../gestures/swipePaging';
@@ -63,6 +78,9 @@ function ReaderSkeleton() {
     </div>
   );
 }
+
+// Connectivity, read again each time the reader opens, for the extraction and the offline notice.
+const ONLINE_QUERY_KEY = ['online'];
 
 // Next and Previous slide the new article in from the end and the start edge (UI-SPEC I-2).
 const PAGING_DURATION_MS = 200;
@@ -145,15 +163,53 @@ function useNeighbor(
   });
 }
 
-function ReaderArticleView({ article }: { article: ReaderArticle }) {
-  const nodes = useMemo(
-    () =>
-      sanitizeArticleHtml(
-        article.contentHtml ?? article.summary ?? '',
-        article.link ?? article.feedUrl,
-      ),
-    [article],
+// The status slot under the byline (UI-SPEC Reader item 4): the extraction in progress, or why the
+// body is the feed's own text.
+function ReaderStatus({ notice, onRetry }: { notice: ReaderNotice; onRetry: () => void }) {
+  if (notice === 'extracting') {
+    return (
+      <p className="reader-status reader-loading" role="status">
+        <IonSpinner className="reader-loading-spinner" name="circular" aria-hidden="true" />
+        {strings.reader.loadingFull}
+      </p>
+    );
+  }
+  return (
+    <div className="reader-status reader-notice">
+      <IonIcon
+        className="reader-notice-icon"
+        icon={notice === 'failed' ? alertCircleOutline : cloudOfflineOutline}
+        color="medium"
+        aria-hidden="true"
+      />
+      <div className="reader-notice-content">
+        <p className="reader-notice-text">
+          {notice === 'failed' ? strings.reader.extractionFailed : strings.reader.offlineSummary}
+        </p>
+        {notice === 'failed' && (
+          <IonButton className="reader-notice-button" fill="clear" onClick={onRetry}>
+            {strings.common.tryAgain}
+          </IonButton>
+        )}
+      </div>
+    </div>
   );
+}
+
+function ReaderArticleView({
+  article,
+  body,
+  fadeIn,
+  onRetry,
+}: {
+  article: ReaderArticle;
+  body: ReaderBody;
+  // True once the extracted text has replaced the feed's text in this view.
+  fadeIn: boolean;
+  onRetry: () => void;
+}) {
+  const baseUrl = article.link ?? article.feedUrl;
+  const nodes = useMemo(() => sanitizeArticleHtml(body.html ?? '', baseUrl), [body.html, baseUrl]);
   const time = article.publishedAt ?? article.fetchedAt;
   return (
     <article className="reader-column">
@@ -182,8 +238,11 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
           {dateFormat.format(time)}
         </time>
       </p>
+      {body.notice !== null && <ReaderStatus notice={body.notice} onRetry={onRetry} />}
       {nodes.length > 0 ? (
-        <ArticleBody nodes={nodes} />
+        <div className={fadeIn ? 'reader-body-enter' : undefined}>
+          <ArticleBody nodes={nodes} />
+        </div>
       ) : (
         <p className="reader-message">{strings.reader.noText}</p>
       )}
@@ -192,6 +251,8 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
 }
 
 // The reader: one article's source, title, byline and sanitized body. Full screen, no tab bar.
+// The body is complete feed content, else the article's page extracted on open (D-10), shown in
+// place of the feed's own text when it arrives, else the feed's text with a notice.
 // Opening it marks the article read; the header's Mark as unread undoes that. The footer's Share
 // opens the share sheet with the article's title and link, its Save toggles the saved state, and
 // its Previous and Next (or a swipe) page through the list the reader was opened from, replacing
@@ -214,6 +275,44 @@ export function Reader({ view }: { view: ArticleView }) {
   };
   // The article a page was started from, so a second tap during the transition does nothing.
   const pagedFrom = useRef<number | null>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  const online = useQuery({
+    queryKey: ONLINE_QUERY_KEY,
+    queryFn: isOnline,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    // Not a network request: TanStack Query would pause it while offline, which is when it matters.
+    networkMode: 'always',
+  });
+  // This view's extraction and Try again, for the article they were started for: paging to
+  // another article starts over at idle.
+  const [extraction, setExtraction] = useState<{ id: number; state: ExtractionState }>({
+    id,
+    state: 'idle',
+  });
+  const [retryingId, setRetryingId] = useState<number | null>(null);
+  // The scroll position when the extracted text was asked for, kept across the swap.
+  const pendingScroll = useRef<number | null>(null);
+  const [fadeInId, setFadeInId] = useState<number | null>(null);
+  const shownFrom = useRef<{ id: number; from: ReaderBody['from'] } | null>(null);
+  const body =
+    current === undefined
+      ? null
+      : resolveReaderBody({
+          contentSource: current.contentSource,
+          contentHtml: current.contentHtml,
+          summary: current.summary,
+          link: current.link,
+          online: online.data ?? true,
+          extraction: extraction.id === id ? extraction.state : 'idle',
+        });
+  // Starts only once connectivity has been read for this visit.
+  const shouldExtract = body?.shouldExtract === true && online.isFetchedAfterMount;
+  const notice = retryingId === id ? 'extracting' : (body?.notice ?? null);
+
+  useEffect(() => {
+    void contentRef.current?.getScrollElement().then(setScrollElement);
+  }, []);
 
   // Keyed on the id alone, so a Mark as unread during this visit is not undone. Paging reuses this
   // page for the next article, which starts at its top.
@@ -221,6 +320,65 @@ export function Reader({ view }: { view: ArticleView }) {
     void contentRef.current?.scrollToTop(0);
     void openArticle(id).then(() => patchArticleInLists(queryClient, id, { isRead: true }));
   }, [id, queryClient]);
+
+  // Runs the extraction, then reads the article again, which swaps in the extracted text or shows
+  // the failure. A call that throws marks this view's extraction failed; offline leaves it idle,
+  // to start again once connectivity is read as online.
+  const extract = async (articleId: number, retry: boolean) => {
+    const settle = (state: ExtractionState) =>
+      setExtraction((previous) =>
+        previous.id === articleId ? { id: articleId, state } : previous,
+      );
+    let result: ExtractResult;
+    try {
+      result = await extractArticleById(articleId, { retry });
+    } catch {
+      settle('failed');
+      return;
+    }
+    pendingScroll.current = scrollElement?.scrollTop ?? null;
+    if (result.kind === 'offline') {
+      await queryClient.invalidateQueries({ queryKey: ONLINE_QUERY_KEY });
+      settle('idle');
+    }
+    await queryClient.invalidateQueries({ queryKey: [...ARTICLE_QUERY_KEY, articleId] });
+  };
+
+  const startExtraction = useEffectEvent((articleId: number) => {
+    setExtraction({ id: articleId, state: 'running' });
+    void extract(articleId, false);
+  });
+  useEffect(() => {
+    if (shouldExtract) {
+      startExtraction(id);
+    }
+  }, [shouldExtract, id]);
+
+  const retryExtraction = async () => {
+    setRetryingId(id);
+    setExtraction({ id, state: 'running' });
+    await extract(id, true);
+    setRetryingId((previous) => (previous === id ? null : previous));
+  };
+
+  // When the extracted text replaces the feed's text, it fades in and the scroll position stays.
+  const from = body === null ? null : body.from;
+  useLayoutEffect(() => {
+    if (from === null) {
+      return;
+    }
+    const before = shownFrom.current;
+    shownFrom.current = { id, from };
+    if (before?.id === id && before.from !== 'extracted' && from === 'extracted') {
+      setFadeInId(id);
+      if (scrollElement !== null && pendingScroll.current !== null) {
+        scrollElement.scrollTop = pendingScroll.current;
+      }
+    }
+    if (before?.id !== id || from === 'extracted') {
+      pendingScroll.current = null;
+    }
+  }, [id, from, scrollElement]);
 
   const markUnread = async () => {
     await markArticleUnread(id);
@@ -329,7 +487,14 @@ export function Reader({ view }: { view: ArticleView }) {
             <p className="reader-message">{strings.reader.notAvailable}</p>
           </div>
         )}
-        {article !== undefined && article !== null && <ReaderArticleView article={article} />}
+        {article !== undefined && article !== null && body !== null && (
+          <ReaderArticleView
+            article={article}
+            body={{ ...body, notice }}
+            fadeIn={fadeInId === id}
+            onRetry={() => void retryExtraction()}
+          />
+        )}
       </IonContent>
       {loaded && (
         <ReaderFooter

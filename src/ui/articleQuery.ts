@@ -9,5 +9,7 @@ export function useReaderArticle(id: number) {
     queryKey: [...ARTICLE_QUERY_KEY, id],
     // TanStack Query does not allow undefined data.
     queryFn: async () => (await getReaderArticle(id)) ?? null,
+    // A local read: it runs while the device is offline too, so cached and extracted text shows.
+    networkMode: 'always',
   });
 }
