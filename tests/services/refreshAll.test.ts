@@ -186,6 +186,40 @@ describe('refreshAll', () => {
     expect(count(sqlite, 'articles')).toBe(3);
   });
 
+  it("records each feed's own health: a failure leaves the other feed's row a success", async () => {
+    const { sqlite, deps, responses, ids } = await setup(2);
+    responses[feedUrl(0)] = {
+      ok: true,
+      status: 500,
+      url: feedUrl(0),
+      contentType: null,
+      body: encode(''),
+    };
+    await refreshAll(deps);
+    expect(
+      sqlite
+        .prepare(
+          'SELECT id, last_fetched_at, last_error, last_error_status, last_new_article_at FROM feeds ORDER BY id',
+        )
+        .all(),
+    ).toEqual([
+      {
+        id: ids[0],
+        last_fetched_at: REFRESHED_AT,
+        last_error: 'http-error',
+        last_error_status: 500,
+        last_new_article_at: ADDED_AT,
+      },
+      {
+        id: ids[1],
+        last_fetched_at: REFRESHED_AT,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: REFRESHED_AT,
+      },
+    ]);
+  });
+
   it('counts every kind of failure', async () => {
     const { deps, responses } = await setup(4);
     responses[feedUrl(0)] = { ok: false, error: 'too-large' };

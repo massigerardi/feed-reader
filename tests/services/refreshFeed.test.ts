@@ -178,11 +178,16 @@ describe('refreshFeed', () => {
     expect(count(sqlite, 'articles')).toBe(1);
   });
 
-  it('leaves the feed row alone and fetches only the feed URL', async () => {
+  it('changes only the health columns of the feed row and fetches only the feed URL', async () => {
     const { sqlite, deps, calls, serve, feedId } = await setup(
       readFixture('rss2-utf8-content.xml'),
     );
-    const feedRow = () => sqlite.prepare('SELECT * FROM feeds').all();
+    const feedRow = () =>
+      sqlite
+        .prepare(
+          'SELECT id, url, url_key, title, site_url, favicon, created_at FROM feeds WHERE id = ?',
+        )
+        .get(feedId);
     const before = feedRow();
     serve(
       ok(
@@ -196,5 +201,123 @@ describe('refreshFeed', () => {
     expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 1 });
     expect(feedRow()).toEqual(before);
     expect(calls).toEqual([{ url: FEED_URL, maxBytes: FEED_MAX_BYTES }]);
+  });
+
+  describe('health', () => {
+    function health(sqlite: Sqlite, feedId: number) {
+      return sqlite
+        .prepare(
+          'SELECT last_fetched_at, last_error, last_error_status, last_new_article_at FROM feeds WHERE id = ?',
+        )
+        .get(feedId);
+    }
+
+    it.each<[string, HttpResult, string]>([
+      ['a network error', { ok: false, error: 'network' }, 'network'],
+      ['a 404', ok(FEED_URL, encode('gone'), 404), 'not-found'],
+      ['too-large', { ok: false, error: 'too-large' }, 'too-large'],
+      ['an HTML page', ok(FEED_URL, readFixture('not-a-feed.html')), 'html-page'],
+      [
+        'a body that is not a feed',
+        ok(FEED_URL, encode('<?xml version="1.0"?><note>hi</note>')),
+        'unparseable',
+      ],
+    ])('records %s as its code, with no status', async (_, response, code) => {
+      const { sqlite, deps, serve, feedId } = await setup(readFixture('rss2-utf8-content.xml'));
+      serve(response);
+      await refreshFeed(feedId, deps);
+      expect(health(sqlite, feedId)).toEqual({
+        last_fetched_at: REFRESHED_AT,
+        last_error: code,
+        last_error_status: null,
+        last_new_article_at: ADDED_AT,
+      });
+    });
+
+    it('records an HTTP 500 as http-error with its status', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(readFixture('rss2-utf8-content.xml'));
+      serve(ok(FEED_URL, encode('<p>Internal error: database down</p>'), 500));
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'http-error', status: 500 });
+      expect(health(sqlite, feedId)).toEqual({
+        last_fetched_at: REFRESHED_AT,
+        last_error: 'http-error',
+        last_error_status: 500,
+        last_new_article_at: ADDED_AT,
+      });
+    });
+
+    it('records save-failed when the articles cannot be saved', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(rss('<item><title>A</title></item>'));
+      serve(ok(FEED_URL, rss('<item><title>A</title></item><item><title>B</title></item>')));
+      const feeds = {
+        ...deps.feeds,
+        insertNewArticles: async () => {
+          throw new Error('boom');
+        },
+      };
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({ kind: 'save-failed' });
+      expect(health(sqlite, feedId)).toMatchObject({
+        last_error: 'save-failed',
+        last_error_status: null,
+      });
+    });
+
+    it('clears the error and moves last_new_article_at on a success with new items', async () => {
+      const a = '<item><title>A</title><guid>a</guid></item>';
+      const b = '<item><title>B</title><guid>b</guid></item>';
+      const { sqlite, deps, serve, feedId } = await setup(rss(a));
+      serve({ ok: false, error: 'network' });
+      await refreshFeed(feedId, deps);
+      serve(ok(FEED_URL, rss(a + b)));
+      const later = REFRESHED_AT + 60_000;
+
+      expect(await refreshFeed(feedId, { ...deps, now: () => later })).toEqual({
+        kind: 'refreshed',
+        added: 1,
+      });
+      expect(health(sqlite, feedId)).toEqual({
+        last_fetched_at: later,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: later,
+      });
+    });
+
+    it('keeps last_new_article_at on a success with no new items', async () => {
+      const { sqlite, deps, feedId } = await setup(readFixture('rss2-utf8-content.xml'));
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 0 });
+      expect(health(sqlite, feedId)).toEqual({
+        last_fetched_at: REFRESHED_AT,
+        last_error: null,
+        last_error_status: null,
+        last_new_article_at: ADDED_AT,
+      });
+    });
+
+    it('records nothing for an unknown feed id', async () => {
+      const { sqlite, deps, feedId } = await setup(readFixture('rss2-utf8-content.xml'));
+      const before = sqlite.prepare('SELECT * FROM feeds').all();
+      expect(await refreshFeed(feedId + 1, deps)).toEqual({ kind: 'feed-missing' });
+      expect(sqlite.prepare('SELECT * FROM feeds').all()).toEqual(before);
+    });
+
+    it('keeps its result when the health write fails', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(rss('<item><title>A</title></item>'));
+      serve(ok(FEED_URL, rss('<item><title>A</title></item><item><title>B</title></item>')));
+      const feeds = {
+        ...deps.feeds,
+        recordFetchResult: async () => {
+          throw new Error('boom');
+        },
+      };
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({
+        kind: 'refreshed',
+        added: 1,
+      });
+      expect(count(sqlite, 'articles')).toBe(2);
+
+      serve({ ok: false, error: 'network' });
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({ kind: 'network' });
+    });
   });
 });

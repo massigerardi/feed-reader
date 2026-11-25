@@ -76,6 +76,23 @@ describe('migration runner', () => {
     );
   });
 
+  it('adds the nullable health columns to feeds', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'feeds\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'last_fetched_at', type: 'INTEGER', notnull: 0, dflt_value: null },
+        { name: 'last_error', type: 'TEXT', notnull: 0, dflt_value: null },
+        { name: 'last_error_status', type: 'INTEGER', notnull: 0, dflt_value: null },
+        { name: 'last_new_article_at', type: 'INTEGER', notnull: 0, dflt_value: null },
+      ]),
+    );
+    expect(migrations.map((migration) => migration.tag)).toContain('0006_feed_health');
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

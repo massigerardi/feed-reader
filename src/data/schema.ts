@@ -21,6 +21,15 @@ export const feeds = sqliteTable('feeds', {
   // A data: URI, or null when the site has no usable favicon.
   favicon: text('favicon'),
   createdAt: integer('created_at').notNull(),
+  // Health, written only by recordFetchResult and insertWithArticles. When the last fetch was
+  // attempted (ms epoch), null before the first one.
+  lastFetchedAt: integer('last_fetched_at'),
+  // The last fetch's result code (a refresh error kind, never server text), null after a success.
+  lastError: text('last_error'),
+  // The HTTP status for an http-error, else null.
+  lastErrorStatus: integer('last_error_status'),
+  // When a fetch last added at least one article (ms epoch).
+  lastNewArticleAt: integer('last_new_article_at'),
 });
 
 export const articles = sqliteTable(

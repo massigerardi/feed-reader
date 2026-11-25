@@ -17,21 +17,62 @@ import {
   type RefresherCustomEvent,
   useIonViewWillEnter,
 } from '@ionic/react';
-import { add, logoRss } from 'ionicons/icons';
+import { add, alertCircle, logoRss, timeOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
+import { type FeedHealthFields, feedHealthHint } from '../feedHealth';
 import { useFeeds } from '../feedsQuery';
 import { useAutoRefreshing } from '../refreshStatus';
-import { locale, plural, strings } from '../strings';
+import { formatRelativeTime } from '../relativeTime';
+import { format, locale, plural, strings } from '../strings';
 import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
 
 const countFormat = new Intl.NumberFormat(locale);
 
-// The Feeds tab: the saved feeds with their unread counts, or the first-run state without any, and
-// the add button. Pulling down refreshes every feed. The counts are read again each time the tab is
-// entered, since reading elsewhere changes them while the tab stays mounted.
+// Line 2 of a feed row: its one health hint (UI-SPEC "Feeds tab", E4).
+function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
+  const hint = feedHealthHint(feed, now);
+  switch (hint.kind) {
+    case 'failed':
+      return (
+        <div className="feed-health feed-health--failed">
+          <IonIcon
+            className="feed-health-icon"
+            icon={alertCircle}
+            color="danger"
+            aria-hidden="true"
+          />
+          {strings.feeds.row.failed}
+        </div>
+      );
+    case 'stale':
+      return (
+        <div className="feed-health">
+          <IonIcon
+            className="feed-health-icon"
+            icon={timeOutline}
+            color="medium"
+            aria-hidden="true"
+          />
+          {plural(strings.feeds.row.stale, hint.days)}
+        </div>
+      );
+    case 'updated':
+      return (
+        <div className="feed-health">
+          {format(strings.feeds.row.updated, { time: formatRelativeTime(hint.at, now) })}
+        </div>
+      );
+    case 'never':
+      return <div className="feed-health">{strings.feeds.row.neverUpdated}</div>;
+  }
+}
+
+// The Feeds tab: the saved feeds with their health and unread counts, or the first-run state
+// without any, and the add button. Pulling down refreshes every feed. The feeds are read again each
+// time the tab is entered, since reading elsewhere changes the counts while the tab stays mounted.
 export function Feeds() {
   const [adding, setAdding] = useState(false);
   const { data: feeds, refetch } = useFeeds();
@@ -46,6 +87,8 @@ export function Feeds() {
     await refresh('pull');
     event.detail.complete();
   };
+
+  const now = Date.now();
 
   return (
     <IonPage>
@@ -63,7 +106,7 @@ export function Feeds() {
         {feeds !== undefined && feeds.length > 0 && (
           <IonList>
             {feeds.map((feed) => (
-              <IonItem key={feed.id}>
+              <IonItem key={feed.id} className="feed-row">
                 {feed.favicon !== null ? (
                   // Decorative next to the title, so hidden from screen readers.
                   <img
@@ -76,7 +119,10 @@ export function Feeds() {
                 ) : (
                   <IonIcon icon={logoRss} slot="start" color="medium" aria-hidden="true" />
                 )}
-                <IonLabel className="feed-title">{feed.title}</IonLabel>
+                <IonLabel>
+                  <div className="feed-title">{feed.title}</div>
+                  <FeedHealth feed={feed} now={now} />
+                </IonLabel>
                 {feed.unreadCount > 0 && (
                   <>
                     <span className="feed-row-hidden">

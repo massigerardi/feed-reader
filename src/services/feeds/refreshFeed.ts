@@ -1,7 +1,9 @@
 // Re-fetches a saved feed and adds only the articles it does not have yet. Known articles, their
-// content and their analysis state stay untouched, and so does the feed's own row.
+// content and their analysis state stay untouched. The feed's own row changes only in its health
+// columns, where every outcome is recorded as a result code, never server text.
 // Returns result codes; the UI maps them to catalog strings.
-import type { FeedRepo } from '../../data/repos/feeds';
+import type { FeedRepo, FetchOutcome } from '../../data/repos/feeds';
+import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
 import { type FetchFeedError, fetchFeed, toNewArticles } from './fetchFeed';
 
@@ -11,6 +13,8 @@ export type RefreshFeedResult =
   | { kind: 'refreshed'; added: number }
   | { kind: 'http-error'; status: number }
   | { kind: RefreshFeedError };
+
+type FetchedResult = Exclude<RefreshFeedResult, { kind: 'feed-missing' }>;
 
 export type RefreshFeedDeps = {
   http: HttpPort;
@@ -27,6 +31,16 @@ export async function refreshFeed(
     return { kind: 'feed-missing' };
   }
 
+  const result = await fetchAndSave(saved, deps);
+  try {
+    await deps.feeds.recordFetchResult(feedId, toFetchOutcome(result), deps.now());
+  } catch {
+    // The health columns are only a hint: a failed write never changes the refresh's result.
+  }
+  return result;
+}
+
+async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<FetchedResult> {
   const fetched = await fetchFeed(deps.http, saved.url);
   if (fetched.kind === 'html-page') {
     return { kind: 'html-page' };
@@ -37,12 +51,23 @@ export async function refreshFeed(
 
   try {
     const added = await deps.feeds.insertNewArticles(
-      feedId,
+      saved.id,
       toNewArticles(fetched.feed.items),
       deps.now(),
     );
     return { kind: 'refreshed', added };
   } catch {
     return { kind: 'save-failed' };
+  }
+}
+
+function toFetchOutcome(result: FetchedResult): FetchOutcome {
+  switch (result.kind) {
+    case 'refreshed':
+      return { ok: true, added: result.added };
+    case 'http-error':
+      return { ok: false, error: 'http-error', status: result.status };
+    default:
+      return { ok: false, error: result.kind, status: null };
   }
 }
