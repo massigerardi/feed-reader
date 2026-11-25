@@ -15,6 +15,11 @@ export function feedPath(feedId: number): string {
   return `${TAB_PATHS.feeds}/${feedId}`;
 }
 
+// A feed's settings page, pushed inside the Feeds tab.
+export function feedSettingsPath(feedId: number): string {
+  return `${feedPath(feedId)}/settings`;
+}
+
 // The page that lists the view: All on the List tab, Saved on the Saved tab, a feed's list on the
 // Feeds tab.
 export function listPath(view: ArticleView): string {

@@ -1,0 +1,47 @@
+/* The Feed section's fields, on the page's 16px sides, 16px apart. */
+.feed-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 16px 0;
+}
+
+/* Full width, 16px below the fields (the form's gap). */
+.feed-settings-save {
+  margin: 0;
+}
+
+/* Label at the start, value at the end; a long value ends in an ellipsis and leaves the label its
+   room. */
+.feed-settings-status-label {
+  flex: none;
+  width: auto;
+  white-space: nowrap;
+}
+
+.feed-settings-status-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-settings-stale {
+  margin: 8px 16px 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+}
+
+/* 48px below the Status section. */
+.feed-settings-remove {
+  margin: 48px 16px 16px;
+}
+
+/* The destructive choice of the Remove feed alert, in the danger colour. Alerts render outside the
+   page, so this cannot be scoped to it. */
+ion-alert .alert-button.alert-button-danger {
+  color: var(--ion-color-danger);
+}

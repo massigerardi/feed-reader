@@ -50,11 +50,19 @@ type MenuProps = {
   unreadOnly: boolean;
   onChangeOrder: (order: ReadingOrder) => void;
   onChangeUnreadOnly: (on: boolean) => void;
+  onFeedSettings?: () => void;
 };
 
-// The list's ⋮ menu: the sort order, Unread only, and Mark all as read for the view, disabled while
-// the view's unread count is unknown or 0.
-function ListMenu({ view, order, unreadOnly, onChangeOrder, onChangeUnreadOnly }: MenuProps) {
+// The list's ⋮ menu: the sort order, Unread only, Mark all as read for the view, disabled while
+// the view's unread count is unknown or 0, and Feed settings when the page gives it.
+function ListMenu({
+  view,
+  order,
+  unreadOnly,
+  onChangeOrder,
+  onChangeUnreadOnly,
+  onFeedSettings,
+}: MenuProps) {
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const unreadCount = useUnreadCount(view);
@@ -103,6 +111,7 @@ function ListMenu({ view, order, unreadOnly, onChangeOrder, onChangeUnreadOnly }
         disabled: unreadCount.isFetching || (unreadCount.data ?? 0) === 0,
         onClick: () => void markAllRead(),
       }}
+      onFeedSettings={onFeedSettings}
     />
   );
 }
@@ -115,12 +124,14 @@ type Props = {
   title?: string;
   // Where Back goes when the page was opened directly; without it the page has no Back button.
   backHref?: string;
+  // Opens the listed feed's settings from the ⋮ menu; only a feed's list gives it.
+  onFeedSettings?: () => void;
 };
 
 // A reading-list page: the List tab (All) and a feed's list. It shows the view's list once a feed
 // exists, otherwise the first-run state; an empty list shows All caught up or No articles yet.
 // Pulling down refreshes every feed, on any of them.
-export function ReadingListPage({ view, unlisted, title, backHref }: Props) {
+export function ReadingListPage({ view, unlisted, title, backHref, onFeedSettings }: Props) {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
   const { data: order } = useReadingOrder();
@@ -246,6 +257,7 @@ export function ReadingListPage({ view, unlisted, title, backHref }: Props) {
               unreadOnly={unreadOnly}
               onChangeOrder={(next) => void changeOrder(next)}
               onChangeUnreadOnly={(on) => void changeUnreadOnly(on)}
+              onFeedSettings={onFeedSettings}
             />
           )}
           {autoRefreshing && <IonProgressBar type="indeterminate" />}

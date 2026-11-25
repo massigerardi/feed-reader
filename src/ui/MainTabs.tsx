@@ -3,6 +3,7 @@ import { bookmarkOutline, logoRss, newspaperOutline } from 'ionicons/icons';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import type { ArticleView } from '../services/articles';
 import { FeedArticles } from './pages/FeedArticles';
+import { FeedSettings } from './pages/FeedSettings';
 import { Feeds } from './pages/Feeds';
 import { Home } from './pages/Home';
 import { FeedReader, Reader } from './pages/Reader';
@@ -16,7 +17,7 @@ const ALL_VIEW: ArticleView = { kind: 'all' };
 const SAVED_VIEW: ArticleView = { kind: 'saved' };
 
 // Bottom tabs: List, Saved and Feeds; later tabs appear when their feature exists. The Feeds tab
-// pushes a feed's article list. Full-screen pages pushed inside a tab, such as the reader, hide the
+// pushes a feed's article list and a feed's settings. Full-screen pages pushed inside a tab, such as the reader, hide the
 // tab bar.
 export function MainTabs() {
   const { pathname } = useLocation();
@@ -32,6 +33,7 @@ export function MainTabs() {
         />
         <Route path={TAB_PATHS.feeds} element={<Feeds />} />
         <Route path={`${TAB_PATHS.feeds}/:feedId`} element={<FeedArticles />} />
+        <Route path={`${TAB_PATHS.feeds}/:feedId/settings`} element={<FeedSettings />} />
         <Route path={`${TAB_PATHS.feeds}/:feedId/article/:articleId`} element={<FeedReader />} />
         <Route path="/" element={<Navigate to={TAB_PATHS.list} replace />} />
       </IonRouterOutlet>
