@@ -35,8 +35,9 @@ async function webGet(url: string, maxBytes: number): Promise<HttpResult> {
   let body: Uint8Array;
   try {
     const response = await fetch(`${FIXTURE_PATH}${encodeURIComponent(name)}`);
+    // A missing fixture is a 404; a fixture route a test answers with another error keeps its status.
     if (!response.ok) {
-      return { ok: true, status: 404, url, contentType: null, body: new Uint8Array() };
+      return { ok: true, status: response.status, url, contentType: null, body: new Uint8Array() };
     }
     body = new Uint8Array(await response.arrayBuffer());
   } catch {

@@ -30,6 +30,12 @@ export const feeds = sqliteTable('feeds', {
   lastErrorStatus: integer('last_error_status'),
   // When a fetch last added at least one article (ms epoch).
   lastNewArticleAt: integer('last_new_article_at'),
+  // The name the user gave the feed in Feed settings, null to show its own title. The display name
+  // is COALESCE(custom_title, title).
+  customTitle: text('custom_title'),
+  // When the user removed the feed (ms epoch), null while it is followed. A removed feed's row is a
+  // tombstone kept for its saved articles, with url_key '#removed:<id>'; no list but Saved shows it.
+  removedAt: integer('removed_at'),
 });
 
 export const articles = sqliteTable(

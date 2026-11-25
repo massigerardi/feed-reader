@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { compareFeedsByName } from '../../src/services/feeds/feedOrder';
 
-const feed = (id: number, title: string) => ({ id, title });
-const titlesInOrder = (feeds: { id: number; title: string }[]) =>
-  feeds.toSorted(compareFeedsByName).map((item) => `${item.title}#${item.id}`);
+const feed = (id: number, displayName: string) => ({ id, displayName });
+const titlesInOrder = (feeds: { id: number; displayName: string }[]) =>
+  feeds.toSorted(compareFeedsByName).map((item) => `${item.displayName}#${item.id}`);
 
 describe('compareFeedsByName', () => {
   it('ignores case', () => {

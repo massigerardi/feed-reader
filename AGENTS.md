@@ -263,6 +263,39 @@ global preferences. `useReadingList` keys a feed list as `['readingList', 'feed'
 a placeholder only for the same view and order; all keys stay under `READING_LIST_QUERY_KEY`. The tab bar
 shows on `/feeds/:feedId` and hides on its reader, `/feeds/:feedId/article/:articleId` (`FeedReader`, which
 sends a malformed feed id to that feed's page), which pages inside the feed and replaces itself in history.
+Feed settings exist (FEED-04): `feeds.custom_title` and `feeds.removed_at` (migration `0008_feed_settings`,
+both nullable). The route `/feeds/:feedId/settings` (`feedSettingsPath`, tab bar shown) is `FeedSettings`
+(`src/ui/pages/FeedSettings.tsx`), opened from the 48×48 ⋮ `IonButton` (`.feed-row-options`, "Options for
+{feed}") that ends each Feeds-tab row as a sibling of `.feed-row-hit` (both sit in `.feed-row-parts`, which
+draws the inset line), and from "Feed settings" (`settingsOutline`), the last item of a feed list's ⋮ menu
+(`ReadingOrderMenu`'s `onFeedSettings`, passed only by `FeedArticles`). A malformed id or a feed not in
+`useFeeds()` shows Feed not found. The page has a Feed section (Name: `custom_title`, placeholder the feed's
+own title; Feed URL; Save changes, enabled only when the trimmed name or the URL differs from the stored
+value and the URL is not empty), a read-only Status section (Last checked, Last new article, Last error
+through `feedErrorMessage` in `src/ui/feedErrorMessages.ts`, and the stale text) and Remove feed. The
+display name is `COALESCE(custom_title, title)`: `listVisible` and `getArticle` select it as `feed_title`,
+and `listFeedsWithStats` returns it as `displayName`, which orders the Feeds tab (`compareFeedsByName`) and
+titles the Feeds rows and the feed page. `renameFeed` (`renameFeedById`) trims and stores null for a blank
+name. `changeFeedUrl` (`changeFeedUrlById`) returns `invalid-url`, `unchanged` (same `feedUrlKey`, no
+fetch), `already-following` (another followed feed has the key), `candidates` (the page's feeds, shown in
+`FeedPicker` in a 0.75 sheet; a pick runs it again with `discover: false`), `no-feed-found`, the add-feed
+fetch errors, `save-failed` (also for a feed that is not followed) or `updated`; it shares
+`validateFeedUrl` with `addFeed`. On `updated` it writes only `url` / `url_key` (`updateFeedUrl`), then
+inserts the new URL's unseen articles (`insertNewArticles`) and records the fetch as health; every other
+result leaves the row as it was. The page saves the URL first and the name only once the URL step
+succeeded. Removal (`removeFeedById`, after the "Remove feed?" alert) is the feed repository's
+`removeFeed(id, now)`, one transaction: it deletes the feed's unsaved articles (content and analysis rows
+cascade), then deletes the feed row when nothing is left, or else turns it into a tombstone with
+`removed_at = now` and `url_key = '#removed:<id>'` (no feed URL key has `#`, so the URL can be added
+again); `'missing'` when no followed feed has the id. Saved articles of a tombstone stay in Saved and the
+reader with its display name and favicon. `list`, `findById` and `findByUrlKey` return followed feeds only,
+so refreshes, duplicate checks and the Feeds tab never see a tombstone; `insertNewArticles` returns null
+and inserts nothing for a feed that is no longer followed, which `refreshFeed` reports as `feed-missing`
+(not counted as failed, no health written). The article repository's `visible` predicate (All and feed
+views: `listVisible`, `neighbor`, `countUnread`, `markAllRead`, `unreadCountsByFeed`) adds a
+primary-key `NOT EXISTS` on `removed_feeds` (an alias of `feeds`), so the lists keep their index order;
+Saved does not. `pruneRemovedFeeds()` runs at the start of every `refreshAllFeeds` (a failure is swallowed):
+it deletes articles unsaved since their feed was removed, then tombstones with no articles left.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -325,9 +358,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
   URLs (through the dev server only, so fixtures never reach `dist/`), so flows
-  like "add a feed" can be exercised with those. A missing fixture is a 404, and
-  `https://fixtures.local/favicon.ico` serves the favicon fixture. Every other URL
-  fails as a network error.
+  like "add a feed" can be exercised with those. A missing fixture is a 404, a
+  fixture route a Playwright test answers with another error status keeps that
+  status, and `https://fixtures.local/favicon.ico` serves the favicon fixture.
+  Every other URL fails as a network error.
 - The `site-*.html` fixtures exercise feed autodiscovery: one feed, two feeds (the
   picker), many feeds (picker overflow) and no feed. No common feed path (`/feed`,
   `/rss.xml`, …) exists as a fixture, so every common-path probe on
@@ -357,9 +391,16 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - Re-fetches only insert new articles. A known article's row (same feed and identity
   key) is never updated, replaced or deleted by ingest, so its analysis results and
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
-  on `articles`. A refresh writes the feed's own row only in its health columns, through
-  `recordFetchResult`; article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
+  on `articles`. Only the feed repository's `removeFeed` and `pruneRemovedFeeds` delete
+  articles, never ingest. The feed's own row is written by a refresh only in its health
+  columns, through `recordFetchResult`, and by Feed settings only in `custom_title`
+  (`setCustomTitle`), `url` / `url_key` (`updateFeedUrl`) and `removed_at` (`removeFeed`);
+  article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
+- A feed with `removed_at` set is gone for the user: every list of the All and feed views
+  (and any future one, such as retention, BG-05) must exclude its articles, through the
+  article repository's `visible` predicate; only Saved and the reader show them. Feed
+  finders return followed feeds only.
 - Read-state writers (the reader, mark-all and its Undo, row swipes, and reader
   paging, which marks each article it opens read through `openArticle` / `setRead`)
   go through the repository's `setRead` for one article, or its bulk writers

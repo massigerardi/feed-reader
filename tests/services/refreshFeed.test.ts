@@ -146,6 +146,40 @@ describe('refreshFeed', () => {
     expect(count(sqlite, 'articles')).toBe(2);
   });
 
+  it('returns feed-missing without fetching for a removed feed', async () => {
+    const { sqlite, deps, calls, feedId } = await setup(readFixture('rss2-utf8-content.xml'));
+    sqlite.prepare('UPDATE articles SET is_starred = 1').run();
+    expect(await deps.feeds.removeFeed(feedId, REFRESHED_AT)).toBe('removed');
+    const before = sqlite.prepare('SELECT * FROM feeds').all();
+    expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'feed-missing' });
+    expect(calls).toEqual([]);
+    expect(count(sqlite, 'articles')).toBe(2);
+    expect(sqlite.prepare('SELECT * FROM feeds').all()).toEqual(before);
+  });
+
+  it('returns feed-missing, adding and recording nothing, when the feed is removed during the fetch', async () => {
+    const { sqlite, deps, feedId } = await setup(rss('<item><title>A</title></item>'));
+    sqlite.prepare('UPDATE articles SET is_starred = 1').run();
+    const served = rss('<item><title>A</title></item><item><title>B</title></item>');
+    // The removal lands while the new feed body is on its way.
+    const http = {
+      async get() {
+        await deps.feeds.removeFeed(feedId, REFRESHED_AT);
+        return ok(FEED_URL, served);
+      },
+    };
+    const before = sqlite.prepare('SELECT * FROM feeds').all();
+    expect(await refreshFeed(feedId, { ...deps, http })).toEqual({ kind: 'feed-missing' });
+    expect(sqlite.prepare('SELECT title FROM articles').all()).toEqual([{ title: 'A' }]);
+    expect(sqlite.prepare('SELECT * FROM feeds').all()).toEqual(
+      (before as object[]).map((row) => ({
+        ...row,
+        removed_at: REFRESHED_AT,
+        url_key: `#removed:${feedId}`,
+      })),
+    );
+  });
+
   it.each<[string, HttpResult, unknown]>([
     ['network', { ok: false, error: 'network' }, { kind: 'network' }],
     ['too-large', { ok: false, error: 'too-large' }, { kind: 'too-large' }],

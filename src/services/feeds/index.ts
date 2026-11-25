@@ -12,6 +12,8 @@ import { discoverFeeds, extractFeedLinks } from './discoverFeeds';
 import { compareFeedsByName } from './feedOrder';
 import { type RefreshAllResult, refreshAll, singleFlight } from './refreshAll';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
+import { removeFeed } from './removeFeed';
+import { type ChangeFeedUrlResult, changeFeedUrl, renameFeed } from './updateFeed';
 
 export type { FeedCandidate } from '../../core';
 export type { AddFeedError, AddFeedOptions, AddFeedResult } from './addFeed';
@@ -19,10 +21,12 @@ export { AUTO_REFRESH_AFTER_MS, shouldAutoRefresh } from './autoRefresh';
 export { compareFeedsByName } from './feedOrder';
 export type { RefreshAllResult } from './refreshAll';
 export type { RefreshFeedError, RefreshFeedResult } from './refreshFeed';
+export type { ChangeFeedUrlResult } from './updateFeed';
 export type { Feed };
 
-// A feed with how many articles the reading list shows from it that are still unread.
-export type FeedWithStats = Feed & { unreadCount: number };
+// A feed with its display name (the user's name for it, else its own title) and how many articles
+// the reading list shows from it that are still unread.
+export type FeedWithStats = Feed & { displayName: string; unreadCount: number };
 
 let repo: Promise<FeedRepo> | null = null;
 
@@ -38,13 +42,17 @@ function articleRepo(): Promise<ArticleRepo> {
   return articlesRepo;
 }
 
-// The Feeds tab's list: every feed with its unread count, by title (case and accents ignored),
-// then by id.
+// The Feeds tab's list: every followed feed with its unread count, by display name (case and
+// accents ignored), then by id.
 export async function listFeedsWithStats(): Promise<FeedWithStats[]> {
   const feeds = await (await feedRepo()).list();
   const counts = await (await articleRepo()).unreadCountsByFeed();
   return feeds
-    .map((feed) => ({ ...feed, unreadCount: counts.get(feed.id) ?? 0 }))
+    .map((feed) => ({
+      ...feed,
+      displayName: feed.customTitle ?? feed.title,
+      unreadCount: counts.get(feed.id) ?? 0,
+    }))
     .sort(compareFeedsByName);
 }
 
@@ -64,14 +72,49 @@ export async function addFeedByUrl(
   );
 }
 
+// Validates the new URL by fetching it, like a new feed, before the feed is pointed at it.
+export async function changeFeedUrlById(
+  id: number,
+  input: string,
+  options?: AddFeedOptions,
+): Promise<ChangeFeedUrlResult> {
+  return changeFeedUrl(
+    id,
+    input,
+    {
+      http,
+      feeds: await feedRepo(),
+      now: Date.now,
+      discover: (page) => discoverFeeds(page, { http, extractLinks: extractFeedLinks }),
+    },
+    options,
+  );
+}
+
+// An empty or blank name shows the feed's own title again.
+export async function renameFeedById(id: number, name: string): Promise<void> {
+  await renameFeed(id, name, { feeds: await feedRepo() });
+}
+
+export async function removeFeedById(id: number): Promise<'removed' | 'missing'> {
+  return removeFeed(id, { feeds: await feedRepo(), now: Date.now });
+}
+
 export async function refreshFeedById(feedId: number): Promise<RefreshFeedResult> {
   return refreshFeed(feedId, { http, feeds: await feedRepo(), now: Date.now });
 }
 
-// Refreshes every saved feed. A call made while a refresh runs gets that refresh's result. A run
-// that went online records its time, even when some feeds failed.
+// Refreshes every followed feed, after clearing what removed feeds left behind. A call made while a
+// refresh runs gets that refresh's result. A run that went online records its time, even when some
+// feeds failed.
 export const refreshAllFeeds: () => Promise<RefreshAllResult> = singleFlight(async () => {
-  const result = await refreshAll({ http, feeds: await feedRepo(), now: Date.now, isOnline });
+  const feeds = await feedRepo();
+  try {
+    await feeds.pruneRemovedFeeds();
+  } catch {
+    // A failed cleanup never stops the refresh; the next one tries again.
+  }
+  const result = await refreshAll({ http, feeds, now: Date.now, isOnline });
   if (result.kind === 'done') {
     await setLastRefreshAt(Date.now());
   }

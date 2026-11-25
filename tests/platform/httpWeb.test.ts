@@ -57,6 +57,19 @@ describe('web HTTP stand-in', () => {
     });
   });
 
+  it('keeps the status of a fixture answered with a server error', async () => {
+    fetchFixture.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    expect(
+      await webHttp.get('https://fixtures.local/rss2-utf8-content.xml', { maxBytes: MAX }),
+    ).toEqual({
+      ok: true,
+      status: 503,
+      url: 'https://fixtures.local/rss2-utf8-content.xml',
+      contentType: null,
+      body: new Uint8Array(),
+    });
+  });
+
   it('fails every other URL as a network error without fetching', async () => {
     for (const url of [
       'https://example.com/feed.xml',

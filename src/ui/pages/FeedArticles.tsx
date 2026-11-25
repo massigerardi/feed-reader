@@ -1,3 +1,4 @@
+import { useIonRouter } from '@ionic/react';
 import { helpCircleOutline } from 'ionicons/icons';
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
@@ -6,16 +7,17 @@ import { EmptyState } from '../components/EmptyState';
 import { ReadingListPage } from '../components/ReadingListPage';
 import { useFeeds } from '../feedsQuery';
 import { strings } from '../strings';
-import { parseFeedId, TAB_PATHS } from '../tabBar';
+import { feedSettingsPath, parseFeedId, TAB_PATHS } from '../tabBar';
 
 // One feed's articles (/feeds/:feedId), pushed from the Feeds tab: the List tab's page restricted to
-// the feed, under its title and a Back button. Sort order and Unread only are the List tab's. An id
-// that is not a positive integer, or a feed that does not exist once the feeds are read, shows Feed
-// not found; while they load the page shows neither.
+// the feed, under its display name and a Back button, with Feed settings in its ⋮ menu. Sort order
+// and Unread only are the List tab's. An id that is not a positive integer, or a feed that does not
+// exist once the feeds are read, shows Feed not found; while they load the page shows neither.
 export function FeedArticles() {
   const { feedId: param } = useParams();
   const feedId = parseFeedId(param);
   const { data: feeds } = useFeeds();
+  const router = useIonRouter();
   const view = useMemo<ArticleView | null>(
     () => (feedId === null ? null : { kind: 'feed', feedId }),
     [feedId],
@@ -35,8 +37,9 @@ export function FeedArticles() {
           />
         ) : undefined
       }
-      title={feed?.title}
+      title={feed?.displayName}
       backHref={TAB_PATHS.feeds}
+      onFeedSettings={feedId === null ? undefined : () => router.push(feedSettingsPath(feedId))}
     />
   );
 }

@@ -32,6 +32,10 @@ export async function refreshFeed(
   }
 
   const result = await fetchAndSave(saved, deps);
+  if (result.kind === 'feed-missing') {
+    // Removed while it was being fetched: nothing was saved, and there is no health to record.
+    return result;
+  }
   try {
     await deps.feeds.recordFetchResult(feedId, toFetchOutcome(result), deps.now());
   } catch {
@@ -40,7 +44,7 @@ export async function refreshFeed(
   return result;
 }
 
-async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<FetchedResult> {
+async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<RefreshFeedResult> {
   const fetched = await fetchFeed(deps.http, saved.url);
   if (fetched.kind === 'html-page') {
     return { kind: 'html-page' };
@@ -55,7 +59,7 @@ async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<Fetched
       toNewArticles(fetched.feed.items),
       deps.now(),
     );
-    return { kind: 'refreshed', added };
+    return added === null ? { kind: 'feed-missing' } : { kind: 'refreshed', added };
   } catch {
     return { kind: 'save-failed' };
   }

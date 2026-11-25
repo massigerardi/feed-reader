@@ -1,4 +1,5 @@
 import {
+  IonButton,
   IonContent,
   IonFab,
   IonFabButton,
@@ -18,7 +19,7 @@ import {
   useIonRouter,
   useIonViewWillEnter,
 } from '@ionic/react';
-import { add, alertCircle, logoRss, timeOutline } from 'ionicons/icons';
+import { add, alertCircle, ellipsisVertical, logoRss, timeOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
@@ -27,7 +28,7 @@ import { useFeeds } from '../feedsQuery';
 import { useAutoRefreshing } from '../refreshStatus';
 import { formatRelativeTime } from '../relativeTime';
 import { format, locale, plural, strings } from '../strings';
-import { feedPath } from '../tabBar';
+import { feedPath, feedSettingsPath } from '../tabBar';
 import { useRefreshAll } from '../useRefreshAll';
 import './Feeds.css';
 
@@ -74,9 +75,9 @@ function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
 }
 
 // The Feeds tab: the saved feeds with their health and unread counts, or the first-run state
-// without any, and the add button. A tap on a feed opens its articles. Pulling down refreshes every
-// feed. The feeds are read again each time the tab is entered, since reading elsewhere changes the
-// counts while the tab stays mounted.
+// without any, and the add button. A tap on a feed opens its articles, a tap on its ⋮ its settings.
+// Pulling down refreshes every feed. The feeds are read again each time the tab is entered, since
+// reading elsewhere changes the counts while the tab stays mounted.
 export function Feeds() {
   const router = useIonRouter();
   const [adding, setAdding] = useState(false);
@@ -113,50 +114,62 @@ export function Feeds() {
             {feeds.map((feed) => (
               <IonItem key={feed.id} className="feed-row" lines="none">
                 {/* One native button opens the feed. The slots no longer place its parts, which
-                    sit inside it; they name each part's side of the row. */}
-                <button
-                  type="button"
-                  className="feed-row-hit"
-                  onClick={() => router.push(feedPath(feed.id))}
-                >
-                  {feed.favicon !== null ? (
-                    // Decorative next to the title, so hidden from screen readers.
-                    <img
-                      className="feed-favicon"
-                      slot="start"
-                      src={feed.favicon}
-                      alt={feed.title}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <IonIcon
-                      className="feed-icon"
-                      icon={logoRss}
-                      slot="start"
-                      color="medium"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <IonLabel className="feed-text">
-                    <span className="feed-title">{feed.title}</span>
-                    <FeedHealth feed={feed} now={now} />
-                  </IonLabel>
-                  {feed.unreadCount > 0 && (
-                    <>
-                      <span className="feed-row-hidden">
-                        {plural(strings.feeds.row.unread, feed.unreadCount)}
-                      </span>
-                      <IonNote
-                        className="feed-unread-count"
-                        slot="end"
+                    sit inside it; they name each part's side of the row. The ⋮ beside it, never
+                    inside, opens the feed's settings. */}
+                <div className="feed-row-parts">
+                  <button
+                    type="button"
+                    className="feed-row-hit"
+                    onClick={() => router.push(feedPath(feed.id))}
+                  >
+                    {feed.favicon !== null ? (
+                      // Decorative next to the title, so hidden from screen readers.
+                      <img
+                        className="feed-favicon"
+                        slot="start"
+                        src={feed.favicon}
+                        alt={feed.displayName}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <IonIcon
+                        className="feed-icon"
+                        icon={logoRss}
+                        slot="start"
                         color="medium"
                         aria-hidden="true"
-                      >
-                        {countFormat.format(feed.unreadCount)}
-                      </IonNote>
-                    </>
-                  )}
-                </button>
+                      />
+                    )}
+                    <IonLabel className="feed-text">
+                      <span className="feed-title">{feed.displayName}</span>
+                      <FeedHealth feed={feed} now={now} />
+                    </IonLabel>
+                    {feed.unreadCount > 0 && (
+                      <>
+                        <span className="feed-row-hidden">
+                          {plural(strings.feeds.row.unread, feed.unreadCount)}
+                        </span>
+                        <IonNote
+                          className="feed-unread-count"
+                          slot="end"
+                          color="medium"
+                          aria-hidden="true"
+                        >
+                          {countFormat.format(feed.unreadCount)}
+                        </IonNote>
+                      </>
+                    )}
+                  </button>
+                  <IonButton
+                    className="feed-row-options"
+                    fill="clear"
+                    color="medium"
+                    aria-label={format(strings.feeds.row.options, { feed: feed.displayName })}
+                    onClick={() => router.push(feedSettingsPath(feed.id))}
+                  >
+                    <IonIcon slot="icon-only" icon={ellipsisVertical} aria-hidden="true" />
+                  </IonButton>
+                </div>
               </IonItem>
             ))}
           </IonList>

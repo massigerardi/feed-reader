@@ -108,6 +108,25 @@ describe('migration runner', () => {
     expect(migrations.map((migration) => migration.tag)).toContain('0007_feed_sort_key');
   });
 
+  it('adds the nullable feed settings columns to feeds, without rebuilding a table', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(\'feeds\')')
+      .all();
+    expect(columns).toEqual(
+      expect.arrayContaining([
+        { name: 'custom_title', type: 'TEXT', notnull: 0, dflt_value: null },
+        { name: 'removed_at', type: 'INTEGER', notnull: 0, dflt_value: null },
+      ]),
+    );
+    const migration = migrations.find((candidate) => candidate.tag === '0008_feed_settings');
+    expect(migration?.statements).toEqual([
+      'ALTER TABLE `feeds` ADD `custom_title` text;',
+      'ALTER TABLE `feeds` ADD `removed_at` integer;',
+    ]);
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);

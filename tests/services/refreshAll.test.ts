@@ -253,6 +253,24 @@ describe('refreshAll', () => {
       failedFeeds: 0,
     });
   });
+
+  it('counts a feed removed while it is fetched in neither total, and adds nothing to it', async () => {
+    const { deps, ids, sqlite, setGate } = await setup(3);
+    setGate(async (url) => {
+      if (url === feedUrl(1)) {
+        await deps.feeds.removeFeed(ids[1], REFRESHED_AT);
+      }
+    });
+    expect(await refreshAll(deps)).toEqual({
+      kind: 'done',
+      feeds: 3,
+      newArticles: 2,
+      failedFeeds: 0,
+    });
+    expect(sqlite.prepare('SELECT feed_id FROM articles WHERE feed_id = ?').all(ids[1])).toEqual(
+      [],
+    );
+  });
 });
 
 describe('singleFlight', () => {
