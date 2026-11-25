@@ -74,6 +74,9 @@ function useThumbnail(imageUrl: string | null, enabled: boolean) {
     queryKey: ['thumb', imageUrl],
     queryFn: enabled && imageUrl !== null ? () => loadThumbnail(imageUrl) : skipToken,
     staleTime: Number.POSITIVE_INFINITY,
+    // It reads the image cache first: TanStack Query would pause it while offline, so a cached
+    // thumbnail would never show then. Offline, an uncached one resolves to null and its box goes.
+    networkMode: 'always',
   });
 }
 
