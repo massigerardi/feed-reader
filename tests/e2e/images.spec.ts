@@ -314,8 +314,9 @@ test('an inline image stays in its sentence, and a linked placeholder is not und
 });
 
 // List thumbnails (LIST-02): two routed feeds. (With routes in place Chromium fails the favicon.ico
-// fetches, so the favicon image is checked in reading-list.spec.ts.) Photo Desk's items have a thumbnail that loads, one that is missing (404), one whose
-// response is held back, and none (also undated). The long feed's site is on a host with no
+// fetches, so the favicon image is checked in reading-list.spec.ts.) Photo Desk's items have a
+// thumbnail that loads, one that is missing (404), one whose response is held back, and none (also
+// undated). The long feed's site is on a host with no
 // favicon, its title is 200 characters long, and one of its items has a thumbnail.
 test.describe('list thumbnails', () => {
   const PHOTO_URL = 'https://fixtures.local/thumbs.xml';
@@ -540,6 +541,46 @@ test.describe('list thumbnails', () => {
     expect(thumb && time && time.x + time.width + 16).toBeLessThanOrEqual(thumb?.x ?? 0);
   });
 
+  test('offline, cached thumbnails render and an uncached one leaves no box', async ({
+    page,
+    context,
+  }) => {
+    await addFeeds(page);
+    await turnOnLoadImages(page);
+    await expect(thumbOf(page, PICTURED).locator('img')).toHaveCount(1);
+    await expect(thumbOf(page, BROKEN)).toHaveCount(0);
+    // Off again, so after the reload no thumbnail query runs until the setting is on, offline.
+    await page
+      .getByRole('button', { name: strings.common.settings })
+      .filter({ visible: true })
+      .click();
+    await loadToggle(page).click();
+    await expect(loadToggle(page)).not.toBeChecked();
+    await page.locator('ion-back-button').filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/list$/);
+    // The held route would answer even offline; without it the request fails as a network error.
+    await page.unroute(`**/__fixtures/${SLOW}`);
+    await page.reload();
+    await expect(rows(page)).toHaveCount(6);
+    await context.setOffline(true);
+    fixtureRequests = [];
+
+    await turnOnLoadImages(page);
+    // Cached: the loaded thumbnails show, and the cached failure has no box.
+    await expect(thumbOf(page, PICTURED).locator('img')).toHaveAttribute(
+      'src',
+      /^data:image\/jpeg;base64,/,
+    );
+    await expect(thumbOf(page, LONG_PICTURED).locator('img')).toHaveCount(1);
+    await expect(thumbOf(page, BROKEN)).toHaveCount(0);
+    // Never loaded (its response was held): no box once it fails offline.
+    await expect(thumbOf(page, LOADING)).toHaveCount(0);
+    // The cached ones (loaded and failed) were answered from the cache, with no request.
+    expect(requestsFor(THUMB)).toEqual([]);
+    expect(requestsFor('thumb-missing.png')).toEqual([]);
+    await context.setOffline(false);
+  });
+
   test('a read row dims its favicon and thumbnail, and every state stays 112px tall', async ({
     page,
   }) => {
@@ -576,4 +617,37 @@ test.describe('list thumbnails', () => {
       expect(await heightOf(page, title)).toBe(112);
     }
   });
+});
+
+test('a transparent image becomes a thumbnail on a white matte', async ({ page }) => {
+  await page.goto('/list');
+  const pixel = await page.evaluate(async (path) => {
+    const { makeThumbnail } = await import(/* @vite-ignore */ path);
+    // A fully transparent 8×8 PNG.
+    const source = document.createElement('canvas');
+    source.width = 8;
+    source.height = 8;
+    const thumb: string | null = await makeThumbnail(source.toDataURL('image/png'));
+    if (thumb === null) {
+      return null;
+    }
+    const image = new Image();
+    image.src = thumb;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d');
+    context?.drawImage(image, 0, 0);
+    return {
+      type: thumb.slice(0, 'data:image/jpeg'.length),
+      size: [image.naturalWidth, image.naturalHeight],
+      rgb: [...(context?.getImageData(72, 72, 1, 1).data ?? [])].slice(0, 3),
+    };
+  }, '/src/services/images/thumbnail.ts');
+  expect(pixel?.type).toBe('data:image/jpeg');
+  expect(pixel?.size).toEqual([144, 144]);
+  for (const channel of pixel?.rgb ?? [0]) {
+    expect(channel).toBeGreaterThan(245);
+  }
 });
