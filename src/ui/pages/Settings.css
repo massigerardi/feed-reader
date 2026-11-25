@@ -1,4 +1,4 @@
-/* The tab bar is hidden here, so the list clears the navigation bar itself. */
+/* The tab bar is hidden here, so the last list clears the navigation bar itself. */
 .settings-list {
   padding-bottom: calc(16px + var(--ion-safe-area-bottom, 0px));
 }
@@ -9,4 +9,15 @@
   font-size: var(--reader-font-size);
   line-height: 1.6;
   color: var(--ion-text-color);
+}
+
+/* The label wraps at large text sizes instead of ending in an ellipsis. */
+.settings-toggle::part(label) {
+  white-space: normal;
+}
+
+.settings-helper {
+  margin: 0 16px;
+  color: var(--ion-color-medium);
+  font-size: 14px;
 }

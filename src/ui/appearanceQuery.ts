@@ -1,12 +1,20 @@
-// The theme and the reader text size as TanStack queries. The Aa sheet and Settings both read and
-// change them here, so they always show the same values.
+// The theme, the reader text size and Load images automatically as TanStack queries. The Aa sheet
+// and Settings both read and change them here, so they always show the same values.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { getTextSize, getTheme, setTextSize, setTheme } from '../platform/preferences';
+import {
+  getLoadImages,
+  getTextSize,
+  getTheme,
+  setLoadImages,
+  setTextSize,
+  setTheme,
+} from '../platform/preferences';
 import { applyTheme, type ThemePreference } from './theme/appTheme';
 
 export const THEME_QUERY_KEY = ['theme'];
 export const TEXT_SIZE_QUERY_KEY = ['textSize'];
+export const LOAD_IMAGES_QUERY_KEY = ['loadImages'];
 
 // Read from Preferences once per session and never again: the query data is the session's value,
 // which a failed write must not lose to a refetch or to garbage collection. A local read, so it runs
@@ -51,6 +59,26 @@ export function useSetTextSize() {
       queryClient.setQueryData(TEXT_SIZE_QUERY_KEY, step);
       try {
         await setTextSize(step);
+      } catch {
+        // Nothing to show.
+      }
+    },
+    [queryClient],
+  );
+}
+
+export function useLoadImages() {
+  return useQuery({ queryKey: LOAD_IMAGES_QUERY_KEY, queryFn: getLoadImages, ...SESSION_VALUE });
+}
+
+// Switches Load images automatically at once, then remembers it, like the theme.
+export function useSetLoadImages() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (on: boolean) => {
+      queryClient.setQueryData(LOAD_IMAGES_QUERY_KEY, on);
+      try {
+        await setLoadImages(on);
       } catch {
         // Nothing to show.
       }

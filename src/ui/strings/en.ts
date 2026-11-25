@@ -182,6 +182,12 @@ export const en = {
     extractionFailed: "Couldn't load the full article. Showing the summary from the feed.",
     offlineSummary: "You're offline. Showing the summary from the feed.",
     textSettings: 'Text and theme',
+    images: {
+      bar: "Images aren't loaded",
+      load: 'Load images',
+      tapToLoad: 'Tap to load images',
+      failed: 'Image unavailable',
+    },
   },
   textSheet: {
     title: 'Text and theme',
@@ -202,6 +208,10 @@ export const en = {
     themeSystem: 'System default',
     readerTextSize: 'Reader text size',
     textPreview: 'Articles will look like this.',
+    images: 'Images',
+    loadImages: 'Load images automatically',
+    loadImagesHelper:
+      "When off, images load only when you tap them, so image hosts can't see what you read.",
   },
   linkSheet: {
     share: 'Share link',
