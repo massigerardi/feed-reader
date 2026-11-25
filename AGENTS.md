@@ -397,6 +397,33 @@ only `'true'` reads as on), held in `LOAD_IMAGES_QUERY_KEY` (`useLoadImages`/`us
 `src/ui/appearanceQuery.ts`, optimistic like the theme) and shown as the Images section's toggle in Settings,
 off by default: with it on, the reader loads every image still idle after the cache lookup, with no bar; while
 it is read it counts as off. Loaded images render offline from the cache.
+The complete reading-list row exists (LIST-02). `listVisible` returns `feedFavicon` (`feeds.favicon`, alias
+`feed_favicon`) and `imageUrl` (alias `image_url`) with each `ReadingListRow`. The row's button holds
+`.reading-row-text` (the title, then the meta line, 4px apart) and, at its end 16px after the text, the thumbnail
+slot. The meta line is, in order: the favicon (`.reading-row-favicon`, 16×16, radius 4px, `aria-hidden`: an `img`
+with an empty alt only for a `data:image/` favicon, else `IonIcon logoRss` in medium) 8px before the source
+(`.reading-row-source`, which shrinks first with an ellipsis), the time with its middle dot (4px each side; both
+omitted when undated), the saved bookmark, and the empty category slot `<span className="reading-row-category"
+data-slot="category" />`, which takes no width until AI-01 fills it. Read rows show the favicon and thumbnail at
+opacity 0.6; every row stays 112px. `articles.image_url` (migration `0012_article_image`, nullable) is the
+article's image from the feed, stored once at insert (`NewArticle.imageUrl` from `NormalizedItem.imageUrl`) and
+never updated or backfilled. `itemImage` in `src/core/feed/parse.ts` picks it for RSS, Atom and RDF items, the
+first candidate that `resolveUrl` keeps as absolute http(s) against the item base: a media thumbnail (item, group
+or content level), a media content entry with `medium="image"` or an `image/` type, an enclosure with an `image/`
+type (RSS `enclosure`, Atom `rel="enclosure"` link), then the first `img` src in the content, else in the summary,
+found with a DOM-free regex and skipping tracking images (`isTrackingImage`: a side of 2px or less, or a
+`TRACKER_PATTERNS` URL, both now in `src/core/feed/trackers.ts`, which `sanitize.ts` imports and re-exports).
+`fixtures/feeds/rss2-media-thumbnail.xml` has one item per source. `loadImage(url, kind, deps, { retry })` takes
+the kind (`'full' | 'thumb'`), which is part of the cache lookup, the touch, the stored row and the single-flight
+key; for `'thumb'` it passes the sniffed data: URI to `deps.makeThumbnail` and caches its result as `ok`, or a
+null as `failed`. `makeThumbnail` in `src/services/images/thumbnail.ts` draws a centre-cropped cover into a
+144×144 canvas and returns a JPEG at quality 0.8, or null. `loadThumbnail(url)` in `src/services/images/index.ts`
+loads a `'thumb'` through the same deps, so thumbnails share the cache, its 50 MB LRU cap and the concurrency
+limit. `ReadingList`'s `useThumbnail(imageUrl, enabled)` queries `['thumb', url]` (`staleTime: Infinity`) only
+for rendered rows with an `imageUrl` while `useLoadImages()` is `true`. The slot (`.reading-row-thumb`) is not
+rendered with the setting off (or still being read) or without an image, is a 72×72 box (radius 8px, the
+secondary surface) while loading, then holds the `img` (`alt=""`, `object-fit: cover`, a 150ms fade, none with
+reduced motion), and is removed when the thumbnail resolves to null or errors.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -544,8 +571,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   User-Agent override, Referer, cookies, paywall-markup stripping, AMP, archive or cache mirrors.
   `article_content` is written only by ingest (insert) and the article repository's `saveExtraction`.
 - Article images are fetched only through `src/services/images/`, when the user taps the reader's "Load
-  images" bar or an image placeholder, or when the reader opens an article with Load images automatically
-  on: a plain GET with only the Accept header (`ACCEPT_IMAGE`), never a Referer, cookies or anything that
+  images" bar or an image placeholder, when the reader opens an article with Load images automatically
+  on, or for the list thumbnails of rendered rows while Load images automatically is on (never with it
+  off): a plain GET with only the Accept header (`ACCEPT_IMAGE`), never a Referer, cookies or anything that
   identifies the article. Tracking pixels are never fetched. Only `data:image/` URIs from sniffed raster
   bytes are rendered on an `img`. `image_cache` is written only by `createImageCacheRepo`.
 - Feed and page HTML is untrusted. Every render goes through `sanitizeArticleHtml`
