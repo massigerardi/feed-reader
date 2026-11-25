@@ -317,6 +317,21 @@ export function createArticleRepo(db: AppDatabase) {
       return row?.n ?? 0;
     },
 
+    // How many articles each feed has that the reading list shows and that are still unread, in one
+    // grouped query. A feed with none is absent from the map.
+    async unreadCountsByFeed(): Promise<Map<number, number>> {
+      const rows = await db
+        .select({
+          // Aliased, so the plugin's rows keep each column under its own name.
+          feedId: sql<number>`${articles.feedId}`.as('count_feed_id'),
+          unread: count().as('unread_count'),
+        })
+        .from(articles)
+        .where(and(visible, eq(articles.isRead, false)))
+        .groupBy(articles.feedId);
+      return new Map(rows.map((row) => [row.feedId, row.unread]));
+    },
+
     // Marks every unread article the view shows read, in one transaction, and returns their ids so
     // exactly these can be marked unread again. The set comes from the database, not from the rows
     // a list has loaded.

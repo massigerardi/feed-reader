@@ -796,6 +796,104 @@ describe('article repository', () => {
     });
   });
 
+  describe('unreadCountsByFeed', () => {
+    function newFeed(title: string) {
+      return {
+        url: `https://example.com/${title}`,
+        urlKey: `example.com/${title}`,
+        title,
+        siteUrl: null,
+        favicon: null,
+      };
+    }
+
+    // Each count must add up to the reading list's own unread count.
+    async function expectSumMatches(repo: ReturnType<typeof createArticleRepo>) {
+      const counts = await repo.unreadCountsByFeed();
+      const sum = [...counts.values()].reduce((total, n) => total + n, 0);
+      expect(sum).toBe(await repo.countUnread({ kind: 'all' }));
+    }
+
+    it('counts only unread articles, per feed, without mixing feeds', async () => {
+      const {
+        db,
+        repo,
+        sqlite,
+        feed: feedA,
+      } = await withFeed([article('A1', 1), article('A2', 2), article('A3', 3)]);
+      const feeds = createFeedRepo(db);
+      const feedB = await feeds.insertWithArticles(
+        newFeed('B'),
+        [article('B1', 4), article('B2', 5), article('B3', 6), article('B4', 7)],
+        1000,
+      );
+      const readOnly = await feeds.insertWithArticles(
+        newFeed('ReadOnly'),
+        [article('R1', 8)],
+        1000,
+      );
+      const empty = await feeds.insertWithArticles(newFeed('Empty'), [], 1000);
+      await repo.setRead(idOf(sqlite, 'A3'), true, 100);
+      await repo.setRead(idOf(sqlite, 'R1'), true, 100);
+
+      const counts = await repo.unreadCountsByFeed();
+      expect(counts.get(feedA.id)).toBe(2);
+      expect(counts.get(feedB.id)).toBe(4);
+      expect(counts.has(readOnly.id)).toBe(false);
+      expect(counts.has(empty.id)).toBe(false);
+      expect(counts.size).toBe(2);
+      await expectSumMatches(repo);
+    });
+
+    it('counts only articles the reading list shows', async () => {
+      const { repo, sqlite, feed } = await withFeed([
+        article('Hidden', 1),
+        article('Matched', 2),
+        article('Kept', 3),
+        article('Disabled', 4),
+        article('Deleted', 5),
+        article('NoMatch', 6),
+        article('Plain', 7),
+      ]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      addCriterion(sqlite, 1);
+      addCriterion(sqlite, 2, { enabled: 0 });
+      addCriterion(sqlite, 3, { deletedAt: 10 });
+      addVerdict(sqlite, 'Matched', 1, 1);
+      addVerdict(sqlite, 'Kept', 1, 1);
+      setOverride(sqlite, 'Kept', 'force_show');
+      addVerdict(sqlite, 'Disabled', 2, 1);
+      addVerdict(sqlite, 'Deleted', 3, 1);
+      addVerdict(sqlite, 'NoMatch', 1, 0);
+
+      // Kept, Disabled, Deleted, NoMatch and Plain.
+      expect(await repo.unreadCountsByFeed()).toEqual(new Map([[feed.id, 5]]));
+      await expectSumMatches(repo);
+    });
+
+    it('counts every unread article exactly, never capped', async () => {
+      const items = Array.from({ length: 2000 }, (_, i) => article(`M${i}`, i));
+      const { repo, feed } = await withFeed(items);
+      expect(await repo.unreadCountsByFeed()).toEqual(new Map([[feed.id, 2000]]));
+      await expectSumMatches(repo);
+    });
+
+    it('is empty without feeds', async () => {
+      const { db } = await createMigratedDatabase();
+      expect(await createArticleRepo(db).unreadCountsByFeed()).toEqual(new Map());
+    });
+
+    it('selects every column under its own name', async () => {
+      const { repo, queries } = await withFeed([article('A', 1)]);
+      queries.length = 0;
+      await repo.unreadCountsByFeed();
+      expect(queries).toHaveLength(1);
+      expect(queries[0].query).toMatch(/"count_feed_id"/);
+      expect(queries[0].query).toMatch(/"unread_count"/);
+      expect(queries[0].query).toMatch(/group by/i);
+    });
+  });
+
   describe('getArticle', () => {
     it('returns the article with its feed and feed content', async () => {
       const { repo, sqlite, feed } = await withFeed([

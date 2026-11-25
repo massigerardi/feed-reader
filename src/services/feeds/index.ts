@@ -1,4 +1,5 @@
 // Feed actions for the UI, wired to the platform adapters and the shared app database.
+import { type ArticleRepo, createArticleRepo } from '../../data/repos/articles';
 import { createFeedRepo, type FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import { http } from '../../platform/http';
@@ -8,15 +9,20 @@ import { appDatabase } from '../database';
 import { type AddFeedOptions, type AddFeedResult, addFeed } from './addFeed';
 import { shouldAutoRefresh } from './autoRefresh';
 import { discoverFeeds, extractFeedLinks } from './discoverFeeds';
+import { compareFeedsByName } from './feedOrder';
 import { type RefreshAllResult, refreshAll, singleFlight } from './refreshAll';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 
 export type { FeedCandidate } from '../../core';
 export type { AddFeedError, AddFeedOptions, AddFeedResult } from './addFeed';
 export { AUTO_REFRESH_AFTER_MS, shouldAutoRefresh } from './autoRefresh';
+export { compareFeedsByName } from './feedOrder';
 export type { RefreshAllResult } from './refreshAll';
 export type { RefreshFeedError, RefreshFeedResult } from './refreshFeed';
 export type { Feed };
+
+// A feed with how many articles the reading list shows from it that are still unread.
+export type FeedWithStats = Feed & { unreadCount: number };
 
 let repo: Promise<FeedRepo> | null = null;
 
@@ -25,8 +31,21 @@ function feedRepo(): Promise<FeedRepo> {
   return repo;
 }
 
-export async function listFeeds(): Promise<Feed[]> {
-  return (await feedRepo()).list();
+let articlesRepo: Promise<ArticleRepo> | null = null;
+
+function articleRepo(): Promise<ArticleRepo> {
+  articlesRepo ??= appDatabase().then(createArticleRepo);
+  return articlesRepo;
+}
+
+// The Feeds tab's list: every feed with its unread count, by title (case and accents ignored),
+// then by id.
+export async function listFeedsWithStats(): Promise<FeedWithStats[]> {
+  const feeds = await (await feedRepo()).list();
+  const counts = await (await articleRepo()).unreadCountsByFeed();
+  return feeds
+    .map((feed) => ({ ...feed, unreadCount: counts.get(feed.id) ?? 0 }))
+    .sort(compareFeedsByName);
 }
 
 export async function addFeedByUrl(
