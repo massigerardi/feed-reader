@@ -8,8 +8,17 @@ import { applyTheme, type ThemePreference } from './theme/appTheme';
 export const THEME_QUERY_KEY = ['theme'];
 export const TEXT_SIZE_QUERY_KEY = ['textSize'];
 
+// Read from Preferences once per session and never again: the query data is the session's value,
+// which a failed write must not lose to a refetch or to garbage collection. A local read, so it runs
+// offline too.
+const SESSION_VALUE = {
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: Number.POSITIVE_INFINITY,
+  networkMode: 'always',
+} as const;
+
 export function useTheme() {
-  return useQuery({ queryKey: THEME_QUERY_KEY, queryFn: getTheme });
+  return useQuery({ queryKey: THEME_QUERY_KEY, queryFn: getTheme, ...SESSION_VALUE });
 }
 
 // Applies the theme at once, then remembers it. A failed write leaves it for this session only,
@@ -31,7 +40,7 @@ export function useSetTheme() {
 }
 
 export function useTextSize() {
-  return useQuery({ queryKey: TEXT_SIZE_QUERY_KEY, queryFn: getTextSize });
+  return useQuery({ queryKey: TEXT_SIZE_QUERY_KEY, queryFn: getTextSize, ...SESSION_VALUE });
 }
 
 // Shows the text-size step at once, then remembers it, like the theme.
