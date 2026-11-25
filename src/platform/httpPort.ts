@@ -9,6 +9,9 @@ export type HttpGetOptions = {
 // The Accept header for article pages.
 export const ACCEPT_HTML = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8';
 
+// The Accept header for article images: the raster types sniffImageType accepts, never SVG.
+export const ACCEPT_IMAGE = 'image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.9';
+
 export type HttpResult =
   | {
       ok: true;

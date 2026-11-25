@@ -19,6 +19,7 @@ export {
 } from './feed/discovery';
 export { type FaviconType, sniffFaviconType } from './feed/favicon';
 export { articleIdentityKey } from './feed/identity';
+export { type ImageType, sniffImageType } from './feed/imageType';
 export {
   type ParseFeedError,
   type ParseFeedInput,
