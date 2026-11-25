@@ -366,7 +366,7 @@ Offline reading and reader images exist (READ-08). Previously fetched text reads
 feed content and a cached extraction open with no notice and no request after a reload, and only an article with
 neither shows the offline notice (`tests/e2e/offline.spec.ts`). Images load only on request (D-01): the DOM-free
 `sniffImageType` in `src/core/feed/imageType.ts` accepts PNG, JPEG, GIF, WebP and AVIF by magic bytes (never SVG
-or ICO), and `loadImage(url, deps, { retry })` in `src/services/images/loadImages.ts` calls `http.get(url, {
+or ICO), and `loadImage(url, kind, deps, { retry })` in `src/services/images/loadImages.ts` calls `http.get(url, {
 maxBytes: IMAGE_MAX_BYTES (5 MB), accept: ACCEPT_IMAGE })` and nothing else (no Referer, nothing naming the
 article), at most `IMAGE_CONCURRENCY` (4) requests in flight across callers, one request per URL at a time
 (single-flight), and returns a `data:<type>;base64,…` URI (through `bytesToBase64`, now in
