@@ -20,7 +20,15 @@ import {
   logoRss,
   mailUnreadOutline,
 } from 'ionicons/icons';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { shareLink } from '../../platform/share';
 import {
@@ -42,6 +50,7 @@ import {
   resolveReaderBody,
 } from '../../services/reader';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
+import { useTextSize } from '../appearanceQuery';
 import { ARTICLE_QUERY_KEY, useReaderArticle } from '../articleQuery';
 import { useSwipePaging } from '../gestures/swipePaging';
 import { ArticleBody } from '../reader/ArticleBody';
@@ -56,6 +65,7 @@ import { patchArticleInLists } from '../readingListCache';
 import { useReadingOrder, useUnreadOnly } from '../readingListQuery';
 import { format, strings } from '../strings';
 import { listPath, parseFeedId, readerPath, TAB_PATHS } from '../tabBar';
+import { DEFAULT_TEXT_STEP, readerFontSizePx } from '../theme/appTheme';
 import { useAppToast } from '../useAppToast';
 import './Reader.css';
 
@@ -64,9 +74,9 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
 // Six body lines, keyed by their number.
 const SKELETON_BODY_LINES = [1, 2, 3, 4, 5, 6];
 
-function ReaderSkeleton() {
+function ReaderSkeleton({ style }: { style: CSSProperties }) {
   return (
-    <div className="reader-column" aria-hidden="true">
+    <div className="reader-column" style={style} aria-hidden="true">
       <IonSkeletonText animated className="reader-skeleton-source" />
       <IonSkeletonText animated className="reader-skeleton-title" />
       <IonSkeletonText animated className="reader-skeleton-title reader-skeleton-title-end" />
@@ -201,18 +211,21 @@ function ReaderArticleView({
   body,
   fadeIn,
   onRetry,
+  style,
 }: {
   article: ReaderArticle;
   body: ReaderBody;
   // True once the extracted text has replaced the feed's text in this view.
   fadeIn: boolean;
   onRetry: () => void;
+  // Sets the column's --reader-font-size.
+  style: CSSProperties;
 }) {
   const baseUrl = article.link ?? article.feedUrl;
   const nodes = useMemo(() => sanitizeArticleHtml(body.html ?? '', baseUrl), [body.html, baseUrl]);
   const time = article.publishedAt ?? article.fetchedAt;
   return (
-    <article className="reader-column">
+    <article className="reader-column" style={style}>
       <p className="reader-source">
         {article.feedFavicon?.startsWith('data:image/') ? (
           // Decorative next to the source name, so hidden from screen readers.
@@ -263,6 +276,11 @@ export function Reader({ view }: { view: ArticleView }) {
   const { articleId } = useParams();
   const id = Number(articleId);
   const { data: article, isError } = useReaderArticle(id);
+  const { data: textSize } = useTextSize();
+  // The chosen text size scales every em-based reader size; 16px while it is read.
+  const columnStyle = {
+    '--reader-font-size': `${readerFontSizePx(textSize ?? DEFAULT_TEXT_STEP)}px`,
+  } as CSSProperties;
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const router = useIonRouter();
@@ -481,9 +499,9 @@ export function Reader({ view }: { view: ArticleView }) {
         </IonToolbar>
       </IonHeader>
       <IonContent ref={contentRef}>
-        {article === undefined && !isError && <ReaderSkeleton />}
+        {article === undefined && !isError && <ReaderSkeleton style={columnStyle} />}
         {(article === null || isError) && (
-          <div className="reader-column">
+          <div className="reader-column" style={columnStyle}>
             <p className="reader-message">{strings.reader.notAvailable}</p>
           </div>
         )}
@@ -493,6 +511,7 @@ export function Reader({ view }: { view: ArticleView }) {
             body={{ ...body, notice }}
             fadeIn={fadeInId === id}
             onRetry={() => void retryExtraction()}
+            style={columnStyle}
           />
         )}
       </IonContent>

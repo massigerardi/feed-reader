@@ -82,7 +82,11 @@ test('the empty List tab links to the add-feed sheet, with the three tabs', asyn
     strings.tabs.saved,
     strings.tabs.feeds,
   ]);
-  await expect(page.locator('ion-header ion-buttons')).toHaveCount(0);
+  // The gear only: the ⋮ menu waits for a feed.
+  await expect(page.locator('ion-header ion-button')).toHaveCount(1);
+  await expect(
+    page.locator('ion-header').getByRole('button', { name: strings.common.settings }),
+  ).toBeVisible();
 
   await page
     .locator('.empty-state')

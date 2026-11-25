@@ -23,6 +23,7 @@ import { add, alertCircle, ellipsisVertical, logoRss, timeOutline } from 'ionico
 import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
 import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
+import { SettingsButton } from '../components/SettingsButton';
 import { type FeedHealthFields, feedHealthHint } from '../feedHealth';
 import { useFeeds } from '../feedsQuery';
 import { useAutoRefreshing } from '../refreshStatus';
@@ -101,6 +102,7 @@ export function Feeds() {
       <IonHeader>
         <IonToolbar>
           <IonTitle>{strings.feeds.title}</IonTitle>
+          <SettingsButton />
           {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
       </IonHeader>

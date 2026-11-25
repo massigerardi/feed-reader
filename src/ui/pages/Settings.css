@@ -1,0 +1,12 @@
+/* The tab bar is hidden here, so the list clears the navigation bar itself. */
+.settings-list {
+  padding-bottom: calc(16px + var(--ion-safe-area-bottom, 0px));
+}
+
+/* The reader body at the chosen text size (Reader.css .reader-body), on the page's 16px sides. */
+.settings-preview {
+  margin: 8px 16px 0;
+  font-size: var(--reader-font-size);
+  line-height: 1.6;
+  color: var(--ion-text-color);
+}

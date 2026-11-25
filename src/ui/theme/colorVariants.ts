@@ -67,10 +67,11 @@ function primaryDeclarations(hex: string): string {
   ].join(' ');
 }
 
-// A stylesheet that sets the Ionic primary for light mode and for prefers-color-scheme: dark.
+// A stylesheet that sets the Ionic primary for the light palette and for the dark one, which the
+// ion-palette-dark class on <html> selects.
 export function primaryColorCss(light: string, dark: string): string {
   return [
     `:root { ${primaryDeclarations(light)} }`,
-    `@media (prefers-color-scheme: dark) { :root { ${primaryDeclarations(dark)} } }`,
+    `:root.ion-palette-dark { ${primaryDeclarations(dark)} }`,
   ].join('\n');
 }

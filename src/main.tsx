@@ -5,6 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { enableHardwareBackButton } from './platform/backButton';
 import { AppShell } from './ui/AppShell';
+import { applyInitialTheme } from './ui/theme/appTheme';
 import { applyDynamicColor } from './ui/theme/dynamicColor';
 
 import '@ionic/react/css/core.css';
@@ -17,7 +18,7 @@ import '@ionic/react/css/text-alignment.css';
 import '@ionic/react/css/text-transformation.css';
 import '@ionic/react/css/flex-utils.css';
 import '@ionic/react/css/display.css';
-import '@ionic/react/css/palettes/dark.system.css';
+import '@ionic/react/css/palettes/dark.class.css';
 import './ui/theme/theme.css';
 
 setupIonicReact({ mode: 'md' });
@@ -31,8 +32,9 @@ if (!root) {
 
 void enableHardwareBackButton();
 
-// The primary colour is in place before the first render, while the splash still covers the app.
-await applyDynamicColor();
+// The primary colour and the stored theme are in place before the first render, while the splash
+// still covers the app, so it never shows in the wrong palette.
+await Promise.all([applyDynamicColor(), applyInitialTheme()]);
 
 createRoot(root).render(
   <StrictMode>

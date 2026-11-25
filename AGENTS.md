@@ -191,7 +191,7 @@ row tap from its own props (Unread only off for Saved). The reader takes its rou
 is the same view (the same kind and, for feeds, the same `feedId`); otherwise (a reload or a deep link) it
 builds one from the route's view, the stored order and Unread only and `since` = when the reader opened,
 and stores it, so paging keeps it. The footer (`ReaderFooter`) has five equal positions, `‹ Prev · Share · Aa
-· Save · Next ›`, with Aa (READ-04) still empty; Previous (`chevronBack`) and Next
+· Save · Next ›`, with Aa opening the text and theme sheet (READ-04); Previous (`chevronBack`) and Next
 (`chevronForward`) are icon-only 48×48 `.reader-footer-button`s (`.reader-footer-previous`,
 `.reader-footer-next`; Share adds `.reader-footer-share` and Save `.reader-footer-save`), disabled at 0.38
 opacity at the ends. The
@@ -338,6 +338,30 @@ and Status: an `IonToggle` "Always fetch full article" with its 14px medium help
 (`.feed-settings-full-article-helper`), which saves at once, apart from Save changes, shows the new state
 optimistically and goes back to the previous one when the write fails; `FEEDS_QUERY_KEY` is invalidated
 after either.
+Theme and reader text size exist (READ-04). `src/ui/theme/appTheme.ts` holds `ThemePreference` (`light`,
+`dark`, `system`) and the pure `resolveDark`, `READER_TEXT_MULTIPLIERS` (0.875 / 1 / 1.125 / 1.25 / 1.5),
+`DEFAULT_TEXT_STEP` (1), `textSizeFromStored` and `readerFontSizePx` (re-exported from the DOM-free
+`src/ui/theme/appearance.ts`, which the Preferences adapter imports), plus `applyTheme(pref)` and
+`applyInitialTheme()`. Dark mode is class-based: `main.tsx` imports Ionic's `dark.class.css`, and the dark
+overrides in `theme.css` and in the Material You stylesheet (`primaryColorCss`) use `:root.ion-palette-dark`.
+`applyTheme` toggles `ion-palette-dark` on `<html>` and calls `setSystemBarsDark`, and keeps one
+`prefers-color-scheme` listener that re-applies both on every system scheme change. `main.tsx` awaits
+`applyInitialTheme()` with `applyDynamicColor()` before the first render, so the app never shows in the wrong
+palette. In light mode the tab bar sits on the secondary surface (`--ion-background-color-step-50`, else
+`#f2f2f2`). The Preferences keys are `appearance.theme` (`getTheme`/`setTheme`; anything but `light` or
+`dark` reads as `system`) and `reader.textSize` (`getTextSize`/`setTextSize`, the step 0..4 as a string),
+independent of each other. `src/ui/appearanceQuery.ts` holds `useTheme`/`useSetTheme` and
+`useTextSize`/`useSetTextSize` (keys `THEME_QUERY_KEY`, `TEXT_SIZE_QUERY_KEY`): a setter updates the query
+data, applies the change and then writes, swallowing a write failure, so the change still applies for the
+session. Settings (`src/ui/pages/Settings.tsx`, route `/settings` = `SETTINGS_PATH`, full screen with no tab
+bar) has one Appearance section: the Theme radio group (Light / Dark / System default) and the Reader text
+size range with its preview at that size; it is opened from the gear (`SettingsButton`, `settingsOutline`,
+"Settings") at the end of the List, Saved and Feeds headers, before their ⋮; a feed's list and Feed settings
+have none. The reader's footer Aa (`textOutline`, "Text and theme", `.reader-footer-text`) opens
+`src/ui/reader/TextSettingsSheet.tsx`, a 0.4 sheet without a backdrop at that breakpoint, with a Theme
+segment and a Text size range. The reader sets `--reader-font-size` (`readerFontSizePx(step)`) inline on its
+`.reader-column`, so only the em-based reader sizes scale; the source line, byline, notices and footer keep
+their fixed sizes.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -553,9 +577,16 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - The splash stays up until `AppShell` has rendered and calls `hideSplash()`
   from `src/platform/splash.ts`.
 - `MainActivity` follows night mode on every configuration change and resume:
-  it re-resolves the bar icon style, brings the activity theme up to date and
-  hands the change to the WebView, whose `prefers-color-scheme` comes from that
-  theme.
+  it brings the activity theme up to date and hands the change to the WebView,
+  whose `prefers-color-scheme` comes from that theme. It also resets the bar icon
+  style from the system night mode then, so the app re-applies its own.
+- The app theme (Light, Dark or System, READ-04) drives the `ion-palette-dark`
+  class on `<html>` and the bar icon style through `setSystemBarsDark` in
+  `src/platform/systemBars.ts`, the only `SystemBars` caller. `AppShell`
+  re-applies the theme on every resume (`onResume`), and `applyTheme` on every
+  system scheme change, because `MainActivity` resets the bars from the system
+  night mode then. Dark overrides use `:root.ion-palette-dark`, never a
+  `prefers-color-scheme` media query.
 - The launcher icon is a placeholder: one vector file,
   `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, also used by
   the splash.

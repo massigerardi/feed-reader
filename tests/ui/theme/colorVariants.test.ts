@@ -59,9 +59,8 @@ describe('primaryColorCss', () => {
     const css = primaryColorCss('#C2410C', '#FB923C');
     expect(css).toContain(':root { --ion-color-primary: #c2410c;');
     expect(css).toContain('--ion-color-primary-tint: #c85424;');
-    expect(css).toContain(
-      '@media (prefers-color-scheme: dark) { :root { --ion-color-primary: #fb923c;',
-    );
+    expect(css).toContain(':root.ion-palette-dark { --ion-color-primary: #fb923c;');
+    expect(css).not.toContain('prefers-color-scheme');
     expect(css).toContain('--ion-color-primary-shade: #dd8035;');
   });
 });
