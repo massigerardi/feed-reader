@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
-import { plural, strings } from '../../src/ui/strings';
+import { format, plural, strings } from '../../src/ui/strings';
 
 test.use({ viewport: { width: 412, height: 915 } });
 
@@ -52,8 +52,13 @@ const sheet = (page: Page) => page.locator('ion-modal.show-modal');
 const feedsContent = (page: Page) => page.locator('ion-content:has(> ion-fab)');
 const rows = (page: Page) => feedsContent(page).locator('ion-list ion-item');
 const row = (page: Page, title: string) =>
-  rows(page).filter({ has: page.locator('ion-label', { hasText: title }) });
-const rowTitles = (page: Page) => rows(page).locator('ion-label');
+  rows(page).filter({ has: page.locator('.feed-title', { hasText: title }) });
+const rowTitles = (page: Page) => rows(page).locator('.feed-title');
+const health = (page: Page, title: string) => row(page, title).locator('.feed-health');
+// "Updated now" or "Updated 12 seconds ago": a fetch moments before.
+const UPDATED_RECENTLY = new RegExp(
+  `^${format(strings.feeds.row.updated, { time: '(now|\\d+ seconds? ago)' })}$`,
+);
 const count = (page: Page, title: string) => row(page, title).locator('ion-note');
 const hiddenCount = (page: Page, title: string) => row(page, title).locator('.feed-row-hidden');
 const readingRow = (page: Page, title: string) =>
@@ -263,16 +268,79 @@ test('a long title stays on one line with an ellipsis, and its count stays visib
   await addFeed(page, 'https://fixtures.local/long.xml');
   await addFeed(page, 'https://fixtures.local/short.xml');
 
-  const label = row(page, long).locator('ion-label');
+  const label = row(page, long).locator('.feed-title');
   await expect(label).toHaveCSS('text-overflow', 'ellipsis');
   await expect(label).toHaveCSS('white-space', 'nowrap');
   expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  await expect(health(page, long)).toHaveCSS('white-space', 'nowrap');
   const longBox = await row(page, long).boundingBox();
   const shortBox = await row(page, 'Short').boundingBox();
   expect(longBox?.height).toBe(shortBox?.height);
+  expect(longBox?.height).toBeGreaterThanOrEqual(72);
 
   await expect(count(page, long)).toHaveText('2');
   await expect(count(page, long)).toBeVisible();
   await expect(count(page, long)).toBeInViewport({ ratio: 1 });
   await expect(count(page, 'Short')).toHaveText('1');
+});
+
+test('a new feed reads Updated, and a failed refresh marks only its own row until it recovers', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await addFeed(page, RDF);
+  for (const title of ['Example Daily', 'RDF Science Notes']) {
+    await expect(health(page, title)).toHaveText(UPDATED_RECENTLY);
+    await expect(health(page, title)).toHaveCSS('font-size', '14px');
+    await expect(health(page, title).locator('ion-icon')).toHaveCount(0);
+  }
+
+  await page.route(EXAMPLE_DAILY_ROUTE, (route) => route.abort());
+  await pull(page);
+  const failed = health(page, 'Example Daily');
+  await expect(failed).toHaveText(strings.feeds.row.failed);
+  const icon = failed.locator('ion-icon');
+  await expect(icon).toHaveCount(1);
+  await expect(icon).toHaveClass(/\bion-color-danger\b/);
+  await expect(icon).toHaveAttribute('aria-hidden', 'true');
+  await expect(icon).toHaveCSS('font-size', '16px');
+  const colors = await failed.evaluate((element) => {
+    const style = getComputedStyle(document.documentElement);
+    const rgb = (hex: string) =>
+      `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.trim().slice(i, i + 2), 16)).join(', ')})`;
+    return {
+      text: getComputedStyle(element).color,
+      danger: rgb(style.getPropertyValue('--ion-color-danger')),
+    };
+  });
+  expect(colors.text).toBe(colors.danger);
+  await expect(health(page, 'RDF Science Notes')).toHaveText(UPDATED_RECENTLY);
+  await expect(health(page, 'RDF Science Notes').locator('ion-icon')).toHaveCount(0);
+  // The count stays as it was.
+  await expect(count(page, 'Example Daily')).toHaveText('2');
+
+  await page.unroute(EXAMPLE_DAILY_ROUTE);
+  await pull(page);
+  await expect(health(page, 'Example Daily')).toHaveText(UPDATED_RECENTLY);
+  await expect(health(page, 'Example Daily').locator('ion-icon')).toHaveCount(0);
+  await expect(health(page, 'RDF Science Notes')).toHaveText(UPDATED_RECENTLY);
+});
+
+test('a feed with no new articles for 31 days says so', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await expect(health(page, 'Example Daily')).toHaveText(UPDATED_RECENTLY);
+
+  // 31 days and an hour later. The reload refreshes the feed automatically, and its fixture brings
+  // no new article.
+  await page.clock.setFixedTime(Date.now() + 31 * 86_400_000 + 3_600_000);
+  await page.reload();
+  const stale = health(page, 'Example Daily');
+  await expect(stale).toHaveText(plural(strings.feeds.row.stale, 31));
+  await expect(stale).toHaveText('No new articles in 31 days');
+  const icon = stale.locator('ion-icon');
+  await expect(icon).toHaveClass(/\bion-color-medium\b/);
+  await expect(icon).toHaveAttribute('aria-hidden', 'true');
+  await expect(count(page, 'Example Daily')).toHaveText('2');
 });

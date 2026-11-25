@@ -168,7 +168,9 @@ test('renders a title containing markup as literal text', async ({ page }) => {
   await page.goto('/feeds');
   await addFromFeeds(page, 'https://fixtures.local/rss2-markup-title.xml');
   const markup = row(page, 'Markup Daily');
-  await expect(markup.locator('ion-label')).toHaveText('<img src=x onerror=alert(1)> Markup Daily');
+  await expect(markup.locator('.feed-title')).toHaveText(
+    '<img src=x onerror=alert(1)> Markup Daily',
+  );
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
   await expect(markup.locator('img')).toHaveCount(1);
   await expect(markup.locator('img')).toHaveAttribute('src', /^data:image\//);
