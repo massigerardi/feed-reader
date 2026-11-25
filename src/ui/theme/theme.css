@@ -13,15 +13,25 @@
   --ion-color-primary-tint: #c85424;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ion-color-primary: #fb923c;
-    --ion-color-primary-rgb: 251, 146, 60;
-    --ion-color-primary-contrast: #000000;
-    --ion-color-primary-contrast-rgb: 0, 0, 0;
-    --ion-color-primary-shade: #dd8035;
-    --ion-color-primary-tint: #fb9d50;
-  }
+/*
+ * The dark palette follows the ion-palette-dark class on <html>, set by the app theme (appTheme.ts).
+ * :root.ion-palette-dark outranks Ionic's own .ion-palette-dark primary.
+ */
+:root.ion-palette-dark {
+  --ion-color-primary: #fb923c;
+  --ion-color-primary-rgb: 251, 146, 60;
+  --ion-color-primary-contrast: #000000;
+  --ion-color-primary-contrast-rgb: 0, 0, 0;
+  --ion-color-primary-shade: #dd8035;
+  --ion-color-primary-tint: #fb9d50;
+}
+
+/*
+ * The light tab bar sits on the secondary surface, like the reader footer. Ionic leaves the step
+ * variable unset in the light palette, hence its own fallback. Dark keeps Ionic's default.
+ */
+:root:not(.ion-palette-dark) {
+  --ion-tab-bar-background: var(--ion-background-color-step-50, #f2f2f2);
 }
 
 /*

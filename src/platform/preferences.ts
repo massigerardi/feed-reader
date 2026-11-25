@@ -2,6 +2,7 @@
 // localStorage in the browser dev mode. Secrets never go here.
 import { Preferences } from '@capacitor/preferences';
 import type { ReadingOrder } from '../data/repos/articles';
+import { type ThemePreference, textSizeFromStored } from '../ui/theme/appearance';
 
 const READING_ORDER_KEY = 'readingList.order';
 
@@ -38,4 +39,28 @@ export async function getLastRefreshAt(): Promise<number | null> {
 
 export async function setLastRefreshAt(at: number): Promise<void> {
   await Preferences.set({ key: LAST_REFRESH_KEY, value: String(at) });
+}
+
+const THEME_KEY = 'appearance.theme';
+
+// The system theme unless the stored value is exactly 'light' or 'dark'.
+export async function getTheme(): Promise<ThemePreference> {
+  const { value } = await Preferences.get({ key: THEME_KEY });
+  return value === 'light' || value === 'dark' ? value : 'system';
+}
+
+export async function setTheme(pref: ThemePreference): Promise<void> {
+  await Preferences.set({ key: THEME_KEY, value: pref });
+}
+
+const TEXT_SIZE_KEY = 'reader.textSize';
+
+// The reader text-size step, 0 to 4; the default step when unset or unrecognised.
+export async function getTextSize(): Promise<number> {
+  const { value } = await Preferences.get({ key: TEXT_SIZE_KEY });
+  return textSizeFromStored(value);
+}
+
+export async function setTextSize(step: number): Promise<void> {
+  await Preferences.set({ key: TEXT_SIZE_KEY, value: String(step) });
 }
