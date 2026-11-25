@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Summary-only items whose links are article pages, for full-text extraction (READ-02) -->
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Harbour Notes</title>
+    <link>https://fixtures.local/</link>
+    <description>Synthetic RSS 2.0 feed with summaries only.</description>
+    <language>en-us</language>
+    <item>
+      <title>Full article</title>
+      <link>https://fixtures.local/article-full.html</link>
+      <guid isPermaLink="false">summary-only-full</guid>
+      <pubDate>Sat, 10 Jan 2026 09:00:00 +0000</pubDate>
+      <description>The harbour reopened after a long winter of repairs. Fishing boats returned on the first calm morning.</description>
+    </item>
+    <item>
+      <title>Missing page</title>
+      <link>https://fixtures.local/article-missing.html</link>
+      <guid isPermaLink="false">summary-only-missing</guid>
+      <pubDate>Sat, 10 Jan 2026 08:00:00 +0000</pubDate>
+      <description>The ferry timetable changes next week. Morning crossings move half an hour earlier.</description>
+    </item>
+    <item>
+      <title>Cyrillic page</title>
+      <link>https://fixtures.local/article-windows-1251.html</link>
+      <guid isPermaLink="false">summary-only-cyrillic</guid>
+      <pubDate>Sat, 10 Jan 2026 07:00:00 +0000</pubDate>
+      <description>Маяк снова открыт для посетителей.</description>
+    </item>
+    <item>
+      <title>Cookie wall</title>
+      <link>https://fixtures.local/article-consent-wall.html</link>
+      <guid isPermaLink="false">summary-only-consent</guid>
+      <pubDate>Sat, 10 Jan 2026 06:00:00 +0000</pubDate>
+      <description>The market square gets new benches. The town council chose oak over steel.</description>
+    </item>
+    <item>
+      <title>Teaser</title>
+      <link>https://fixtures.local/article-full.html</link>
+      <guid isPermaLink="false">summary-only-teaser</guid>
+      <pubDate>Sat, 10 Jan 2026 05:00:00 +0000</pubDate>
+      <description>The harbour is open again.</description>
+      <content:encoded><![CDATA[<p>The harbour reopened after a long winter of repairs. Fishing boats returned on the first calm morning. <a href="https://fixtures.local/article-full.html">Read more</a></p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Offline item</title>
+      <link>https://fixtures.local/article-full.html?offline</link>
+      <guid isPermaLink="false">summary-only-offline</guid>
+      <pubDate>Sat, 10 Jan 2026 04:00:00 +0000</pubDate>
+      <description>The lifeboat crew trained at night. Volunteers from three villages took part.</description>
+    </item>
+  </channel>
+</rss>
