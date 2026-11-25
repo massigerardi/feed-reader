@@ -96,8 +96,8 @@ list is scrolled, it finds the first visible row by id in the new rows and moves
 `scrollTop` by the rows inserted above it (× 112px) before paint; at the top, new
 rows just appear there.
 Mark all as read exists (LIST-04): `ArticleView` in `src/data/repos/articles.ts` is
-`{ kind: 'all' }` or `{ kind: 'feed'; feedId }` (and `{ kind: 'saved' }` since LIST-09; no
-feed page yet). The article repository's `countUnread(view)` counts the view's visible unread articles;
+`{ kind: 'all' }` or `{ kind: 'feed'; feedId }` (and `{ kind: 'saved' }` since LIST-09; the
+feed view has its own page since LIST-07). The article repository's `countUnread(view)` counts the view's visible unread articles;
 `markAllRead(view, now)` marks them read in one transaction, chosen by a SQL
 predicate over the whole view (not the loaded rows), and returns their ids; and
 `markUnreadMany(ids)` marks exactly those ids unread again. Both bulk writers run on
@@ -115,9 +115,10 @@ on), held in the query `UNREAD_ONLY_QUERY_KEY` (`useUnreadOnly`) and applied
 optimistically, so a failed write still applies for the session. Toggling it leaves the
 menu open; a sort choice and Mark all as read close it. `listVisible` takes
 `unreadOnly` and `since` (ms epoch): with `unreadOnly` it adds `is_read = 0 OR read_at
->= since` to the same keyset query and index. `since` is when `Home` loaded the list, so
+>= since` to the same keyset query and index. `since` is when the page (`ReadingListPage`, since
+LIST-07) loaded the list, so
 an article read while the list is shown (in the reader or by Mark all as read) keeps its
-row, dimmed, until the list loads again. `Home` resets it to `Date.now()` when Unread
+row, dimmed, until the list loads again. The page resets it to `Date.now()` when Unread
 only is toggled, when the sort order changes, when a refresh completes with `done` (pull
 or automatic; `useRefreshAll` bumps `useRefreshesDone()` in `src/ui/refreshStatus.ts`)
 and when the List tab is entered again from another tab. Coming back from the reader is
@@ -153,9 +154,10 @@ Rows and `ReaderArticle` carry `isStarred`; a saved row ends its meta line with 
 (`src/ui/pages/Saved.tsx`, `/saved`, between List and Feeds) shows the saved view in the shared
 sort order with a sort-only ⋮ menu and the "Nothing saved yet" empty state; its query key is
 `['readingList', 'saved', order, since]`, and `since` is reset when the tab is entered from
-another tab, so the list loads again then but not on a return from its reader. `readerPath(tab,
-id)` pushes the reader inside its tab (`/list/article/:id` or `/saved/article/:id`), and the
-reader's Back goes to that tab when it was opened directly. The reader has a footer
+another tab, so the list loads again then but not on a return from its reader. `readerPath(view,
+id)` pushes the reader over the page that lists the view (`/list/article/:id`,
+`/saved/article/:id` or `/feeds/:feedId/article/:id`), and the reader's Back goes to that page
+(`listPath(view)`) when it was opened directly. The reader has a footer
 (`src/ui/reader/ReaderFooter.tsx`) with one Save / Remove from saved button (`aria-pressed`),
 which patches the article and every cached list in place, then writes, and reverts both
 silently when the write fails; there is no toast.
@@ -183,10 +185,12 @@ answered from `idx_articles_sort_key` (or `idx_articles_starred_sort_key`) witho
 the anchor need not be in the view. `ReaderArticle` carries `sortKey` (`sort_key`). The article service
 wraps it as `findNeighbor(context, from, direction)`. `src/ui/readerContext.ts` holds the list the reader
 was opened from in memory (`ReaderContext`: view, order, Unread only, `since`): `ReadingList` sets it on a
-row tap from its own props (Unread only off for Saved). The reader uses it when its view matches the
-route's (`READER_TAB_VIEWS`: `list` is All, `saved` is Saved); otherwise (a reload or a deep link) it builds
-one from the route's view, the stored order and Unread only and `since` = when the reader opened, and
-stores it, so paging keeps it. The footer (`ReaderFooter`) has five equal positions, `‹ Prev · Share · Aa
+row tap from its own props (Unread only off for Saved). The reader takes its route's view as a prop
+(`MainTabs`: All on `/list/article/:id`, Saved on `/saved/article/:id`, and `FeedReader` builds `{ kind:
+'feed', feedId }` from `/feeds/:feedId/article/:id`) and uses the stored context when `isSameView` says it
+is the same view (the same kind and, for feeds, the same `feedId`); otherwise (a reload or a deep link) it
+builds one from the route's view, the stored order and Unread only and `since` = when the reader opened,
+and stores it, so paging keeps it. The footer (`ReaderFooter`) has five equal positions, `‹ Prev · Share · Aa
 · Save · Next ›`, with Aa (READ-04) still empty; Previous (`chevronBack`) and Next
 (`chevronForward`) are icon-only 48×48 `.reader-footer-button`s (`.reader-footer-previous`,
 `.reader-footer-next`; Share adds `.reader-footer-share` and Save `.reader-footer-save`), disabled at 0.38
@@ -239,6 +243,26 @@ order: `failed` (a 16px danger `alertCircle` and "Last update failed" in danger)
 16px medium `timeOutline` and the `feeds.row.stale` plural), else `updated` ("Updated {time}" with
 `formatRelativeTime` of `last_fetched_at`), else `never` ("Not updated yet"). The hints stay fresh
 the same way as the counts.
+Browsing by feed exists (LIST-07): the index `idx_articles_feed_sort_key` on `(feed_id,
+COALESCE(published_at, fetched_at), id)` (hand-written migration `0007_feed_sort_key`) answers the feed
+view's `listVisible` pages and `neighbor` without a temporary sort; its WHERE still comes from `listWhere`.
+Each Feeds-tab row is an `IonItem` (no `button` attribute, `lines="none"`) holding one native `<button
+className="feed-row-hit">` with the favicon or `logoRss`, the title, the health hint and the count, laid
+out as the md item laid out its slots, with its own inset line and a `:focus-visible` outline; a tap pushes
+`feedPath(feed.id)` (`/feeds/:feedId`, in `src/ui/tabBar.ts`). That route is `FeedArticles`
+(`src/ui/pages/FeedArticles.tsx`): it parses the id with `parseFeedId` (positive integers only), finds the
+feed in `useFeeds()` and renders `ReadingListPage` (`src/ui/components/ReadingListPage.tsx`) with `{ kind:
+'feed', feedId }`, the feed's title (one line, ellipsis) and a Back button to `/feeds`, or, for a malformed
+id or a feed that does not exist once the feeds are read, the "Feed not found" `EmptyState` with Back and
+no ⋮ menu or list (nothing while the feeds load). `ReadingListPage` is the one page component for the List
+tab (`Home`: All, the app name, no Back, the first-run state without feeds) and feed lists: the ⋮ menu (sort,
+Unread only, Mark all as read for its view), Undo, the `since` rules, the empty-state choice, the refresher
+(which refreshes every feed) and the auto-refresh progress bar. Sort order and Unread only are the shared
+global preferences. `useReadingList` keys a feed list as `['readingList', 'feed', feedId, order]` (plus
+`since` with Unread only on), apart from All and every other feed, and shows the previous cutoff's rows as
+a placeholder only for the same view and order; all keys stay under `READING_LIST_QUERY_KEY`. The tab bar
+shows on `/feeds/:feedId` and hides on its reader, `/feeds/:feedId/article/:articleId` (`FeedReader`, which
+sends a malformed feed id to that feed's page), which pages inside the feed and replaces itself in history.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
