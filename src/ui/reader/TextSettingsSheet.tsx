@@ -1,4 +1,12 @@
-import { IonIcon, IonLabel, IonModal, IonRange, IonSegment, IonSegmentButton } from '@ionic/react';
+import {
+  IonContent,
+  IonIcon,
+  IonLabel,
+  IonModal,
+  IonRange,
+  IonSegment,
+  IonSegmentButton,
+} from '@ionic/react';
 import { textOutline } from 'ionicons/icons';
 import { useSetTextSize, useSetTheme, useTextSize, useTheme } from '../appearanceQuery';
 import { strings } from '../strings';
@@ -36,55 +44,59 @@ export function TextSettingsSheet({ isOpen, onClose }: Props) {
       breakpoints={[0, BREAKPOINT]}
       initialBreakpoint={BREAKPOINT}
       backdropBreakpoint={BREAKPOINT}
+      // The controls scroll inside the sheet where they do not fit, such as in landscape.
+      expandToScroll={false}
     >
-      <div className="text-sheet-content">
-        <h2 className="text-sheet-title">{strings.textSheet.title}</h2>
-        <p id={THEME_LABEL_ID} className="text-sheet-label">
-          {strings.textSheet.theme}
-        </p>
-        <IonSegment
-          aria-labelledby={THEME_LABEL_ID}
-          value={theme ?? 'system'}
-          onIonChange={(event) => void setTheme(event.detail.value as ThemePreference)}
-        >
-          <IonSegmentButton value="light">
-            <IonLabel>{strings.textSheet.light}</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="dark">
-            <IonLabel>{strings.textSheet.dark}</IonLabel>
-          </IonSegmentButton>
-          <IonSegmentButton value="system">
-            <IonLabel>{strings.textSheet.system}</IonLabel>
-          </IonSegmentButton>
-        </IonSegment>
-        <p className="text-sheet-label" aria-hidden="true">
-          {strings.textSheet.textSize}
-        </p>
-        <IonRange
-          // The knob is in the range's shadow root, which an id reference cannot reach.
-          aria-label={strings.textSheet.textSize}
-          min={0}
-          max={READER_TEXT_MULTIPLIERS.length - 1}
-          step={1}
-          snaps
-          ticks
-          value={textSize ?? DEFAULT_TEXT_STEP}
-          onIonChange={(event) => void setTextSize(event.detail.value as number)}
-        >
-          <IonIcon
-            slot="start"
-            className="text-sheet-smaller"
-            icon={textOutline}
-            aria-label={strings.textSheet.smaller}
-          />
-          <IonIcon
-            slot="end"
-            className="text-sheet-larger"
-            icon={textOutline}
-            aria-label={strings.textSheet.larger}
-          />
-        </IonRange>
-      </div>
+      <IonContent>
+        <div className="text-sheet-content">
+          <h2 className="text-sheet-title">{strings.textSheet.title}</h2>
+          <p id={THEME_LABEL_ID} className="text-sheet-label">
+            {strings.textSheet.theme}
+          </p>
+          <IonSegment
+            aria-labelledby={THEME_LABEL_ID}
+            value={theme ?? 'system'}
+            onIonChange={(event) => void setTheme(event.detail.value as ThemePreference)}
+          >
+            <IonSegmentButton value="light">
+              <IonLabel>{strings.textSheet.light}</IonLabel>
+            </IonSegmentButton>
+            <IonSegmentButton value="dark">
+              <IonLabel>{strings.textSheet.dark}</IonLabel>
+            </IonSegmentButton>
+            <IonSegmentButton value="system">
+              <IonLabel>{strings.textSheet.system}</IonLabel>
+            </IonSegmentButton>
+          </IonSegment>
+          <p className="text-sheet-label" aria-hidden="true">
+            {strings.textSheet.textSize}
+          </p>
+          <IonRange
+            // The knob is in the range's shadow root, which an id reference cannot reach.
+            aria-label={strings.textSheet.textSize}
+            min={0}
+            max={READER_TEXT_MULTIPLIERS.length - 1}
+            step={1}
+            snaps
+            ticks
+            value={textSize ?? DEFAULT_TEXT_STEP}
+            onIonChange={(event) => void setTextSize(event.detail.value as number)}
+          >
+            <IonIcon
+              slot="start"
+              className="text-sheet-smaller"
+              icon={textOutline}
+              aria-label={strings.textSheet.smaller}
+            />
+            <IonIcon
+              slot="end"
+              className="text-sheet-larger"
+              icon={textOutline}
+              aria-label={strings.textSheet.larger}
+            />
+          </IonRange>
+        </div>
+      </IonContent>
     </IonModal>
   );
 }
