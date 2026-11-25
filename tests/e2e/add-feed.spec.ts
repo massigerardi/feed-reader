@@ -160,7 +160,8 @@ test('saves a feed whose favicon is unreachable, with the generic icon', async (
   await page.goto('/feeds');
   await addFromFeeds(page, 'https://fixtures.local/atom-xml-base.xml');
   await expect(row(page, 'Example Blog')).toHaveCount(1);
-  await expect(row(page, 'Example Blog').locator('ion-icon')).toHaveCount(1);
+  // The start icon; the row's ⋮ holds an icon of its own.
+  await expect(row(page, 'Example Blog').locator('ion-icon[slot="start"]')).toHaveCount(1);
   await expect(row(page, 'Example Blog').locator('img')).toHaveCount(0);
 });
 
