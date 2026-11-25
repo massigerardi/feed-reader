@@ -1,5 +1,11 @@
 import { IonButton, IonButtons, IonFooter, IonIcon, IonSpinner, IonToolbar } from '@ionic/react';
-import { bookmark, bookmarkOutline, chevronBack, chevronForward } from 'ionicons/icons';
+import {
+  bookmark,
+  bookmarkOutline,
+  chevronBack,
+  chevronForward,
+  shareSocialOutline,
+} from 'ionicons/icons';
 import { strings } from '../strings';
 
 // The footer toolbar's id. The reader's toasts anchor to it so they never cover it (UI-SPEC I-8).
@@ -9,6 +15,9 @@ export const READER_FOOTER_ID = 'reader-footer';
 export type PageButton = { state: 'loading' | 'ready' | 'none'; onClick: () => void };
 
 type Props = {
+  // False when the article has no link: Share is then disabled, with no fallback URL.
+  canShare: boolean;
+  onShare: () => void;
   saved: boolean;
   onToggleSaved: () => void;
   previous: PageButton;
@@ -44,9 +53,10 @@ function PageButtonView({
 }
 
 // The reader's bottom toolbar on the secondary surface (UI-SPEC "Footer toolbar"): five equal
-// positions, ‹ Prev · Share · Aa · Save · Next ›. Share (READ-07) and Aa (READ-04) are still empty,
-// so the other buttons never move when they arrive.
-export function ReaderFooter({ saved, onToggleSaved, previous, next }: Props) {
+// positions, ‹ Prev · Share · Aa · Save · Next ›. Share (READ-07) opens the share sheet with the
+// article's title and link, and is disabled when it has no link. Aa (READ-04) is still empty, so
+// the other buttons never move when it arrives.
+export function ReaderFooter({ canShare, onShare, saved, onToggleSaved, previous, next }: Props) {
   return (
     <IonFooter className="reader-footer">
       <IonToolbar id={READER_FOOTER_ID}>
@@ -59,7 +69,17 @@ export function ReaderFooter({ saved, onToggleSaved, previous, next }: Props) {
               className="reader-footer-previous"
             />
           </IonButtons>
-          <div />
+          <IonButtons>
+            <IonButton
+              className="reader-footer-button reader-footer-share"
+              fill="clear"
+              aria-label={strings.reader.share}
+              disabled={!canShare}
+              onClick={onShare}
+            >
+              <IonIcon slot="icon-only" icon={shareSocialOutline} aria-hidden="true" />
+            </IonButton>
+          </IonButtons>
           <div />
           <IonButtons>
             <IonButton

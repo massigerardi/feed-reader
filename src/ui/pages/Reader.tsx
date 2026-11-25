@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { logoRss, mailUnreadOutline } from 'ionicons/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { shareLink } from '../../platform/share';
 import {
   findNeighbor,
   markArticleUnread,
@@ -191,10 +192,11 @@ function ReaderArticleView({ article }: { article: ReaderArticle }) {
 }
 
 // The reader: one article's source, title, byline and sanitized body. Full screen, no tab bar.
-// Opening it marks the article read; the header's Mark as unread undoes that. The footer's Save
-// toggles the saved state, and its Previous and Next (or a swipe) page through the list the reader
-// was opened from, replacing the reader in history so Back returns to that list. `tab` is the tab
-// its route is pushed in, which Back returns to when the reader was opened directly.
+// Opening it marks the article read; the header's Mark as unread undoes that. The footer's Share
+// opens the share sheet with the article's title and link, its Save toggles the saved state, and
+// its Previous and Next (or a swipe) page through the list the reader was opened from, replacing
+// the reader in history so Back returns to that list. `tab` is the tab its route is pushed in,
+// which Back returns to when the reader was opened directly.
 export function Reader({ tab }: { tab: ReaderTab }) {
   const { articleId } = useParams();
   const id = Number(articleId);
@@ -285,6 +287,22 @@ export function Reader({ tab }: { tab: ReaderTab }) {
       patch(!saved);
     }
   };
+  // Shares only the title and the link (T-02-13) and changes no article state. A cancel is silent
+  // in shareLink; any other failure is dropped too, since share has no error state (UI-SPEC E11).
+  const share = async (article: ReaderArticle) => {
+    if (article.link === null) {
+      return;
+    }
+    try {
+      await shareLink({
+        title: article.title,
+        url: article.link,
+        dialogTitle: strings.reader.shareTitle,
+      });
+    } catch {
+      // Nothing to show.
+    }
+  };
   const loaded = article !== undefined && article !== null && !isError;
 
   return (
@@ -314,6 +332,8 @@ export function Reader({ tab }: { tab: ReaderTab }) {
       </IonContent>
       {loaded && (
         <ReaderFooter
+          canShare={article.link !== null}
+          onShare={() => void share(article)}
           saved={article.isStarred}
           onToggleSaved={() => void setSaved(!article.isStarred)}
           previous={pageButton('prev')}
