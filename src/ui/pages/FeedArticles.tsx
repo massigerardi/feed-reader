@@ -11,9 +11,8 @@ import { feedSettingsPath, parseFeedId, TAB_PATHS } from '../tabBar';
 
 // One feed's articles (/feeds/:feedId), pushed from the Feeds tab: the List tab's page restricted to
 // the feed, under its display name and a Back button, with Feed settings in its ⋮ menu. Sort order
-// and Unread only are the List tab's. An id
-// that is not a positive integer, or a feed that does not exist once the feeds are read, shows Feed
-// not found; while they load the page shows neither.
+// and Unread only are the List tab's. An id that is not a positive integer, or a feed that does not
+// exist once the feeds are read, shows Feed not found; while they load the page shows neither.
 export function FeedArticles() {
   const { feedId: param } = useParams();
   const feedId = parseFeedId(param);

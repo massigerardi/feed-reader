@@ -17,8 +17,8 @@ const ALL_VIEW: ArticleView = { kind: 'all' };
 const SAVED_VIEW: ArticleView = { kind: 'saved' };
 
 // Bottom tabs: List, Saved and Feeds; later tabs appear when their feature exists. The Feeds tab
-// pushes a feed's article list and a feed's settings. Full-screen pages pushed inside a tab, such as the reader, hide the
-// tab bar.
+// pushes a feed's article list and a feed's settings. Full-screen pages pushed inside a tab, such as
+// the reader, hide the tab bar.
 export function MainTabs() {
   const { pathname } = useLocation();
   return (
