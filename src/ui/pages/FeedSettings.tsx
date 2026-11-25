@@ -245,6 +245,7 @@ function FeedFullArticle({ feed }: { feed: FeedWithStats }) {
       </IonListHeader>
       <IonItem>
         <IonToggle
+          className="feed-settings-full-article-toggle"
           checked={checked}
           justify="space-between"
           onIonChange={(event) => void change(event.detail.checked)}

@@ -350,6 +350,25 @@ test('Always fetch full article sits between Feed and Status, and saves as soon 
   await expect(fullArticleToggle(page)).not.toBeChecked();
   await expect(saveButton(page)).toBeDisabled();
 
+  // At a large text size on a narrow screen the label wraps instead of ending in an ellipsis, and
+  // the switch stays at the end of a row at least 48px high.
+  await page.setViewportSize({ width: 360, height: 915 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const toggle = section.locator('ion-toggle');
+  const label = toggle.locator('[part="label"]');
+  await expect(label).toHaveCSS('white-space', 'normal');
+  expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const row = await section.locator('ion-item').boundingBox();
+  const track = await toggle.locator('[part="track"]').boundingBox();
+  expect(row && row.height >= 48).toBe(true);
+  expect(row && track && row.x + row.width - (track.x + track.width) <= 24).toBe(true);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await page.setViewportSize({ width: 412, height: 915 });
+
   // On at once, without Save changes, which stays disabled.
   await fullArticleToggle(page).click();
   await expect(fullArticleToggle(page)).toBeChecked();
