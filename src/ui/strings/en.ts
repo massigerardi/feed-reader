@@ -117,6 +117,9 @@ export const en = {
     markedUnread: 'Marked as unread',
     save: 'Save',
     unsave: 'Remove from saved',
+    previous: 'Previous article',
+    next: 'Next article',
+    nextFailed: "Couldn't load the next article.",
   },
   linkSheet: {
     share: 'Share link',

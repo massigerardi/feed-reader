@@ -819,6 +819,7 @@ describe('article repository', () => {
         summary: '<p>Summary</p>',
         publishedAt: 100,
         fetchedAt: 1000,
+        sortKey: 100,
         feedTitle: 'Example',
         feedUrl: 'https://example.com/feed',
         feedFavicon: 'data:image/png;base64,AA',
@@ -835,6 +836,7 @@ describe('article repository', () => {
         author: null,
         summary: null,
         publishedAt: null,
+        sortKey: 1000,
         feedFavicon: null,
         contentHtml: null,
       });
@@ -861,6 +863,246 @@ describe('article repository', () => {
       expect(new Set(names).size).toBe(names.length);
     });
   });
+
+  describe('neighbor', () => {
+    type Filter = { view: ArticleView; unreadOnly: boolean; since: number };
+    const SAVED = { view: SAVED_VIEW, unreadOnly: false, since: 0 };
+
+    // The title next to `title` in the direction, or null at the end.
+    async function neighborOf(
+      repo: ReturnType<typeof createArticleRepo>,
+      sqlite: TestDatabase['sqlite'],
+      title: string,
+      order: ReadingOrder,
+      direction: 'next' | 'prev',
+      filter: Filter = ALL,
+    ): Promise<string | null> {
+      const from = await repo.getArticle(idOf(sqlite, title));
+      if (from === undefined) {
+        throw new Error(`No article "${title}"`);
+      }
+      const id = await repo.neighbor({
+        ...filter,
+        order,
+        from: { sortKey: from.sortKey, id: from.id },
+        direction,
+      });
+      return id === null ? null : ((await repo.getArticle(id))?.title ?? null);
+    }
+
+    // Walks the whole list with next from its first row, then back with prev from its last.
+    async function walk(
+      repo: ReturnType<typeof createArticleRepo>,
+      sqlite: TestDatabase['sqlite'],
+      order: ReadingOrder,
+      filter: Filter = ALL,
+    ) {
+      const listed = (
+        await repo.listVisible({ order, cursor: null, limit: 100, ...filter })
+      ).rows.map((row) => row.title);
+      const forward = [listed[0]];
+      for (
+        let next = await neighborOf(repo, sqlite, listed[0], order, 'next', filter);
+        next !== null;
+        next = await neighborOf(repo, sqlite, next, order, 'next', filter)
+      ) {
+        forward.push(next);
+      }
+      const backward = [listed.at(-1) as string];
+      for (
+        let prev = await neighborOf(repo, sqlite, backward[0], order, 'prev', filter);
+        prev !== null;
+        prev = await neighborOf(repo, sqlite, prev, order, 'prev', filter)
+      ) {
+        backward.push(prev);
+      }
+      return { listed, forward, backward };
+    }
+
+    it.each(['newest', 'oldest'] as const)(
+      'walks the %s-first list with next and back with prev',
+      async (order) => {
+        const { repo, sqlite } = await withFeed([
+          article('B', 200),
+          article('A', 100),
+          article('C', 300),
+        ]);
+        const { listed, forward, backward } = await walk(repo, sqlite, order);
+        expect(listed).toEqual(order === 'newest' ? ['C', 'B', 'A'] : ['A', 'B', 'C']);
+        expect(forward).toEqual(listed);
+        expect(backward).toEqual(listed.toReversed());
+        expect(await neighborOf(repo, sqlite, 'B', order, 'next')).toBe(
+          order === 'newest' ? 'A' : 'C',
+        );
+        expect(await neighborOf(repo, sqlite, 'B', order, 'prev')).toBe(
+          order === 'newest' ? 'C' : 'A',
+        );
+      },
+    );
+
+    it.each(['newest', 'oldest'] as const)(
+      'breaks %s-first ties on the sort key by id, and next then prev returns to the start',
+      async (order) => {
+        // Triples share a sort key.
+        const items = Array.from({ length: 9 }, (_, i) => article(`T${i}`, Math.floor(i / 3)));
+        const { repo, sqlite } = await withFeed(items);
+        const { listed, forward, backward } = await walk(repo, sqlite, order);
+        expect(listed).toHaveLength(9);
+        expect(forward).toEqual(listed);
+        expect(backward).toEqual(listed.toReversed());
+        for (const title of listed.slice(1, -1)) {
+          const next = await neighborOf(repo, sqlite, title, order, 'next');
+          expect(next).not.toBeNull();
+          expect(await neighborOf(repo, sqlite, next as string, order, 'prev')).toBe(title);
+        }
+      },
+    );
+
+    it.each(['newest', 'oldest'] as const)(
+      'returns null for prev of the first row and next of the last row, %s first',
+      async (order) => {
+        const { repo, sqlite } = await withFeed([article('A', 1), article('B', 2)]);
+        const [first, last] = order === 'newest' ? ['B', 'A'] : ['A', 'B'];
+        expect(await neighborOf(repo, sqlite, first, order, 'prev')).toBeNull();
+        expect(await neighborOf(repo, sqlite, last, order, 'next')).toBeNull();
+        expect(await neighborOf(repo, sqlite, first, order, 'next')).toBe(last);
+      },
+    );
+
+    it('with Unread only, skips rows read before since and keeps rows read at or after it', async () => {
+      const SINCE = 1000;
+      const UNREAD_ONLY = { view: ALL_VIEW, unreadOnly: true, since: SINCE };
+      const { repo, sqlite } = await withFeed([
+        article('A', 1),
+        article('Before', 2),
+        article('AtSince', 3),
+        article('After', 4),
+        article('E', 5),
+      ]);
+      await repo.setRead(idOf(sqlite, 'Before'), true, SINCE - 1);
+      await repo.setRead(idOf(sqlite, 'AtSince'), true, SINCE);
+      await repo.setRead(idOf(sqlite, 'After'), true, SINCE + 1);
+      const { listed, forward, backward } = await walk(repo, sqlite, 'oldest', UNREAD_ONLY);
+      expect(listed).toEqual(['A', 'AtSince', 'After', 'E']);
+      expect(forward).toEqual(listed);
+      expect(backward).toEqual(listed.toReversed());
+      expect(await neighborOf(repo, sqlite, 'A', 'oldest', 'next', UNREAD_ONLY)).toBe('AtSince');
+      expect(await neighborOf(repo, sqlite, 'A', 'oldest', 'next')).toBe('Before');
+    });
+
+    it('skips filtered articles in All but includes them in Saved, which skips unsaved rows', async () => {
+      const { repo, sqlite } = await withFeed([
+        article('A', 1),
+        article('Hidden', 2),
+        article('Matched', 3),
+        article('Unsaved', 4),
+        article('E', 5),
+      ]);
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      addCriterion(sqlite, 1);
+      addVerdict(sqlite, 'Matched', 1, 1);
+      for (const title of ['A', 'Hidden', 'Matched', 'E']) {
+        await repo.setStarred(idOf(sqlite, title), true, 5000);
+      }
+      expect(await neighborOf(repo, sqlite, 'A', 'oldest', 'next')).toBe('Unsaved');
+      expect(await neighborOf(repo, sqlite, 'Unsaved', 'oldest', 'prev')).toBe('A');
+      const saved = await walk(repo, sqlite, 'oldest', SAVED);
+      expect(saved.listed).toEqual(['A', 'Hidden', 'Matched', 'E']);
+      expect(saved.forward).toEqual(saved.listed);
+      expect(saved.backward).toEqual(saved.listed.toReversed());
+    });
+
+    it('finds the neighbours of an anchor that is not in the view', async () => {
+      const { repo, sqlite } = await withFeed([
+        article('A', 1),
+        article('Unsaved', 2),
+        article('C', 3),
+        article('Hidden', 4),
+        article('E', 5),
+      ]);
+      for (const title of ['A', 'C']) {
+        await repo.setStarred(idOf(sqlite, title), true, 5000);
+      }
+      setOverride(sqlite, 'Hidden', 'force_hide');
+      expect(await neighborOf(repo, sqlite, 'Unsaved', 'newest', 'next', SAVED)).toBe('A');
+      expect(await neighborOf(repo, sqlite, 'Unsaved', 'newest', 'prev', SAVED)).toBe('C');
+      expect(await neighborOf(repo, sqlite, 'Hidden', 'oldest', 'next')).toBe('E');
+      expect(await neighborOf(repo, sqlite, 'Hidden', 'oldest', 'prev')).toBe('C');
+    });
+
+    it('asks for one row', async () => {
+      const { repo, sqlite, queries } = await withFeed([article('A', 1), article('B', 2)]);
+      queries.length = 0;
+      await neighborOf(repo, sqlite, 'A', 'newest', 'prev');
+      const neighborQuery = queries.find(({ query }) => /order by/i.test(query));
+      expect(neighborQuery?.query).toMatch(/\blimit \?$/i);
+      expect(neighborQuery?.params.at(-1)).toBe(1);
+    });
+  });
+
+  // The plan of the neighbour query from P4 in an 8-article feed where P1, P2, P4, P6 and P7 are
+  // saved. Selecting only the id, it may read the index alone (a covering index).
+  async function neighborPlan(
+    view: ArticleView,
+    order: ReadingOrder,
+    direction: 'next' | 'prev',
+    unreadOnly: boolean,
+  ): Promise<string> {
+    const items = Array.from({ length: 8 }, (_, i) => article(`P${i}`, i));
+    const { repo, sqlite, queries } = await withFeed(items);
+    for (const i of [1, 2, 4, 6, 7]) {
+      await repo.setStarred(idOf(sqlite, `P${i}`), true, 5000);
+    }
+    const from = await repo.getArticle(idOf(sqlite, 'P4'));
+    if (from === undefined) {
+      throw new Error('No anchor');
+    }
+    queries.length = 0;
+    await repo.neighbor({
+      view,
+      order,
+      unreadOnly,
+      since: 1000,
+      from: { sortKey: from.sortKey, id: from.id },
+      direction,
+    });
+    const [{ query, params }] = queries;
+    return (sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
+      .map((row) => row.detail)
+      .join('\n');
+  }
+
+  it.each([
+    ['newest', 'next', false],
+    ['newest', 'prev', false],
+    ['oldest', 'next', true],
+    ['oldest', 'prev', true],
+  ] as const)(
+    'finds the %s-first %s neighbour (unread only: %s) in idx_articles_sort_key without a temporary sort',
+    async (order, direction, unreadOnly) => {
+      const text = await neighborPlan(ALL_VIEW, order, direction, unreadOnly);
+      expect(text).toMatch(
+        /SEARCH articles USING (?:COVERING )?INDEX idx_articles_sort_key \(<expr>[<>]\?\)/,
+      );
+      expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    },
+  );
+
+  it.each([
+    ['newest', 'next'],
+    ['newest', 'prev'],
+    ['oldest', 'next'],
+    ['oldest', 'prev'],
+  ] as const)(
+    'finds the saved view %s-first %s neighbour in idx_articles_starred_sort_key without a temporary sort',
+    async (order, direction) => {
+      const text = await neighborPlan(SAVED_VIEW, order, direction, false);
+      expect(text).toMatch(
+        /SEARCH articles USING (?:COVERING )?INDEX idx_articles_starred_sort_key \(<expr>[<>]\?\)/,
+      );
+      expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+    },
+  );
 
   it.each([
     ['newest', false],

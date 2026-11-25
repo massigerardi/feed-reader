@@ -31,7 +31,7 @@ const rowButton = (page: Page, title: string) => articleRow(page, title).getByRo
 const titles = (page: Page) => page.locator('.reading-row-title').filter({ visible: true });
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
-const saveHost = (page: Page) => page.locator('.reader-footer-button').filter({ visible: true });
+const saveHost = (page: Page) => page.locator('.reader-footer-save').filter({ visible: true });
 // The native button inside IonButton, which carries the ARIA state.
 const saveButton = (page: Page) => saveHost(page).locator('button');
 const emptyState = (page: Page) => page.locator('.empty-state').filter({ visible: true });

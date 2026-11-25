@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Wide Blocks Weekly</title>
+    <link>https://fixtures.local/wide/</link>
+    <description>Synthetic RSS 2.0 feed whose middle item holds a code line and a table wider than a phone screen.</description>
+    <language>en-us</language>
+    <item>
+      <title>Plain update after the release</title>
+      <link>https://fixtures.local/wide/after</link>
+      <guid isPermaLink="true">https://fixtures.local/wide/after</guid>
+      <pubDate>Wed, 07 Jan 2026 09:00:00 +0000</pubDate>
+      <description>A short note with nothing wide in it.</description>
+    </item>
+    <item>
+      <title>Release notes with wide blocks</title>
+      <link>https://fixtures.local/wide/release</link>
+      <guid isPermaLink="true">https://fixtures.local/wide/release</guid>
+      <pubDate>Tue, 06 Jan 2026 09:00:00 +0000</pubDate>
+      <description>A code line and a table that scroll sideways.</description>
+      <content:encoded><![CDATA[<p>Run this command to upgrade:</p><pre><code>npx some-long-tool upgrade --from=1.0.0 --to=2.0.0 --include-experimental-features --verbose --dry-run=false --output=./build/release-artifacts</code></pre><p>Benchmark results per column:</p><table><thead><tr><th>C1</th><th>C2</th><th>C3</th><th>C4</th><th>C5</th><th>C6</th><th>C7</th><th>C8</th><th>C9</th><th>C10</th><th>C11</th><th>C12</th><th>C13</th><th>C14</th><th>C15</th><th>C16</th><th>C17</th><th>C18</th><th>C19</th><th>C20</th></tr></thead><tbody><tr><td>7</td><td>14</td><td>21</td><td>28</td><td>35</td><td>42</td><td>49</td><td>56</td><td>63</td><td>70</td><td>77</td><td>84</td><td>91</td><td>98</td><td>105</td><td>112</td><td>119</td><td>126</td><td>133</td><td>140</td></tr></tbody></table><p>That is all for this release.</p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Plain note before the release</title>
+      <link>https://fixtures.local/wide/before</link>
+      <guid isPermaLink="true">https://fixtures.local/wide/before</guid>
+      <pubDate>Mon, 05 Jan 2026 09:00:00 +0000</pubDate>
+      <description>Another short note with nothing wide in it.</description>
+    </item>
+  </channel>
+</rss>

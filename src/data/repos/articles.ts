@@ -59,6 +59,8 @@ export type ReaderArticle = {
   summary: string | null;
   publishedAt: number | null;
   fetchedAt: number;
+  // COALESCE(published_at, fetched_at), its place in the lists, where Next and Previous start from.
+  sortKey: number;
   feedTitle: string;
   feedUrl: string;
   feedFavicon: string | null;
@@ -66,6 +68,9 @@ export type ReaderArticle = {
   contentHtml: string | null;
   isStarred: boolean;
 };
+
+// Next is the article after the current one in the list order, Previous the one before it.
+export type NeighborDirection = 'next' | 'prev';
 
 export type ReadingListPage = {
   rows: ReadingListRow[];
@@ -117,6 +122,48 @@ function viewPredicate(view: ArticleView) {
   }
 }
 
+// The rows a list shows after the cursor (null for the first row) in the given order: the view's
+// articles, without filtered ones and, with unreadOnly, without those read before `since`. Saved
+// skips both. listVisible and neighbor build their WHERE here, so Next/Prev walk exactly the rows the
+// list shows.
+function listWhere(
+  visible: ReturnType<typeof notFiltered>,
+  {
+    view,
+    order,
+    cursor,
+    unreadOnly,
+    since,
+  }: {
+    view: ArticleView;
+    order: ReadingOrder;
+    cursor: ReadingCursor | null;
+    unreadOnly: boolean;
+    since: number;
+  },
+) {
+  // Rows after (sortKey, id) in the list order. Written as a range on the sort key plus a
+  // tie-break, not a row value, because SQLite only seeks the expression index for the former.
+  const after =
+    cursor === null
+      ? undefined
+      : order === 'newest'
+        ? and(
+            lte(sortKey, cursor.sortKey),
+            or(lt(sortKey, cursor.sortKey), lt(articles.id, cursor.id)),
+          )
+        : and(
+            gte(sortKey, cursor.sortKey),
+            or(gt(sortKey, cursor.sortKey), gt(articles.id, cursor.id)),
+          );
+  const unread = unreadOnly
+    ? or(eq(articles.isRead, false), gte(articles.readAt, since))
+    : undefined;
+  return view.kind === 'saved'
+    ? and(viewPredicate(view), after)
+    : and(visible, viewPredicate(view), after, unread);
+}
+
 // Ids per UPDATE, so the bound parameters stay under SQLite's historical limit of 999.
 const IDS_PER_UPDATE = 500;
 
@@ -151,27 +198,7 @@ export function createArticleRepo(db: AppDatabase) {
       since: number;
     }): Promise<ReadingListPage> {
       const direction = order === 'newest' ? desc : asc;
-      // Rows after (sortKey, id) in the list order. Written as a range on the sort key plus a
-      // tie-break, not a row value, because SQLite only seeks the expression index for the former.
-      const after =
-        cursor === null
-          ? undefined
-          : order === 'newest'
-            ? and(
-                lte(sortKey, cursor.sortKey),
-                or(lt(sortKey, cursor.sortKey), lt(articles.id, cursor.id)),
-              )
-            : and(
-                gte(sortKey, cursor.sortKey),
-                or(gt(sortKey, cursor.sortKey), gt(articles.id, cursor.id)),
-              );
-      const unread = unreadOnly
-        ? or(eq(articles.isRead, false), gte(articles.readAt, since))
-        : undefined;
-      const where =
-        view.kind === 'saved'
-          ? and(viewPredicate(view), after)
-          : and(visible, viewPredicate(view), after, unread);
+      const where = listWhere(visible, { view, order, cursor, unreadOnly, since });
       const rows = await db
         .select({
           id: articles.id,
@@ -202,6 +229,36 @@ export function createArticleRepo(db: AppDatabase) {
       };
     },
 
+    // The id of the article next to `from` in the list the same arguments give listVisible, or null
+    // at its end. Previous is the same query in the opposite order. `from` need not be in the list,
+    // so an article opened directly or unsaved since still finds its neighbours.
+    async neighbor({
+      view,
+      order,
+      unreadOnly,
+      since,
+      from,
+      direction,
+    }: {
+      view: ArticleView;
+      order: ReadingOrder;
+      unreadOnly: boolean;
+      since: number;
+      from: ReadingCursor;
+      direction: NeighborDirection;
+    }): Promise<number | null> {
+      const walk: ReadingOrder =
+        direction === 'next' ? order : order === 'newest' ? 'oldest' : 'newest';
+      const by = walk === 'newest' ? desc : asc;
+      const [row] = await db
+        .select({ id: articles.id })
+        .from(articles)
+        .where(listWhere(visible, { view, order: walk, cursor: from, unreadOnly, since }))
+        .orderBy(by(sortKey), by(articles.id))
+        .limit(1);
+      return row?.id ?? null;
+    },
+
     // One article by id, filtered or not, or undefined when there is none.
     async getArticle(id: number): Promise<ReaderArticle | undefined> {
       const [row] = await db
@@ -214,6 +271,7 @@ export function createArticleRepo(db: AppDatabase) {
           summary: articles.summary,
           publishedAt: articles.publishedAt,
           fetchedAt: articles.fetchedAt,
+          sortKey: sortKey.as('sort_key'),
           // Aliased, as in listVisible: feeds and articles share column names.
           feedTitle: sql<string>`${feeds.title}`.as('feed_title'),
           feedUrl: sql<string>`${feeds.url}`.as('feed_url'),

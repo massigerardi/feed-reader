@@ -173,6 +173,36 @@ when the gesture starts within `EDGE_ZONE_PX` (32px) of either window edge (`sta
 in `src/ui/gestures/edgeDeadZone.ts`), and clears it for any other start, synchronously, before
 Ionic's own pointer-down handler decides whether the swipe can start, so the system back gesture
 wins.
+Reader Next / Previous exists (READ-05): the article repository's `neighbor({ view, order, unreadOnly,
+since, from, direction })` returns the id of the article after `from` (`{ sortKey, id }`) in the list
+order for `'next'`, or in the opposite order for `'prev'`, or null at that end, with `LIMIT 1`. It
+builds its WHERE with `listWhere`, the predicate builder `listVisible` uses too (`notFiltered` and Unread
+only / `since`, both skipped for Saved, `viewPredicate`, and the keyset range plus id tie-break), so it is
+answered from `idx_articles_sort_key` (or `idx_articles_starred_sort_key`) without a temporary sort, and
+the anchor need not be in the view. `ReaderArticle` carries `sortKey` (`sort_key`). The article service
+wraps it as `findNeighbor(context, from, direction)`. `src/ui/readerContext.ts` holds the list the reader
+was opened from in memory (`ReaderContext`: view, order, Unread only, `since`): `ReadingList` sets it on a
+row tap from its own props (Unread only off for Saved). The reader uses it when its view matches the
+route's (`READER_TAB_VIEWS`: `list` is All, `saved` is Saved); otherwise (a reload or a deep link) it builds
+one from the route's view, the stored order and Unread only and `since` = when the reader opened, and
+stores it, so paging keeps it. The footer (`ReaderFooter`) has five equal positions, `‹ Prev · Share · Aa
+· Save · Next ›`, with Share (READ-07) and Aa (READ-04) still empty; Previous (`chevronBack`) and Next
+(`chevronForward`) are icon-only 48×48 `.reader-footer-button`s (`.reader-footer-previous`,
+`.reader-footer-next`; Save adds `.reader-footer-save`), disabled at 0.38 opacity at the ends. The
+toolbar's id is `READER_FOOTER_ID` (`reader-footer`), which every reader toast anchors to. Each direction
+is a TanStack query keyed `['neighbor', id, direction, …context]` (no retry): a spinner replaces the icon
+while it is pending, and a tap after a failure refetches it, then shows "Couldn't load the next article."
+when it fails again. Paging runs `router.push(readerPath(tab, id), direction, 'replace', undefined,
+animation)`, so Back returns to the list in one step; Ionic reuses the reader page for the new id, which
+scrolls to the top and is marked read by the reader's `openArticle` effect. Next slides the new article in
+from the end edge and Previous from the start edge over 200ms (`createAnimation`); with
+`prefers-reduced-motion: reduce` it is an instant swap (direction `'none'`, no animation). Swipe paging is
+in `src/ui/gestures/swipePaging.ts`: `classifySwipe` pages Next on a left swipe and Previous on a right
+one when the travel is at least 30% of the viewport width or the average speed at least 0.3 px/ms, within
+30° of horizontal, and never for a start within `EDGE_ZONE_PX` of either edge. `useSwipePaging` puts
+passive single-touch `touchstart`/`touchend` listeners on the reader's `IonContent`, ignores gestures that
+start in a `pre` or `.reader-scroll-x` block, and moves nothing with the finger.
+`fixtures/feeds/rss2-wide-blocks.xml` has an article with a code line and a table wider than a phone.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -269,7 +299,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
-- Read-state writers (the reader, mark-all and its Undo, row swipes; later paging)
+- Read-state writers (the reader, mark-all and its Undo, row swipes, and reader
+  paging, which marks each article it opens read through `openArticle` / `setRead`)
   go through the repository's `setRead` for one article, or its bulk writers
   `markAllRead` and `markUnreadMany` for many, and update the list with
   `patchArticleInLists` or `patchArticlesInLists`. They never invalidate or
@@ -282,6 +313,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `getScrollElement()`) and paged from SQLite with keyset queries (`LIMIT` plus a
   `WHERE` on the sort key and id, never `OFFSET`) that an index answers without a
   temporary sort. Never load all articles into memory or render them all.
+- Reader Next/Prev and any future list build their WHERE with `listWhere` in
+  `src/data/repos/articles.ts`, the predicate builder `listVisible` uses, so paging
+  never walks rows the list does not show.
 - The reading list hides only positively filtered articles (a `force_hide`
   override, or a `matched = 1` verdict for an enabled, non-deleted criterion
   without a `force_show` override). Pending and failed articles stay visible.

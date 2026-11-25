@@ -3,6 +3,7 @@ import {
   type ArticleRepo,
   type ArticleView,
   createArticleRepo,
+  type NeighborDirection,
   type ReaderArticle,
   type ReadingCursor,
   type ReadingListPage,
@@ -12,6 +13,7 @@ import { appDatabase } from '../database';
 
 export type {
   ArticleView,
+  NeighborDirection,
   ReaderArticle,
   ReadingCursor,
   ReadingListPage,
@@ -55,6 +57,21 @@ export async function listReadingList(
     unreadOnly,
     since,
   });
+}
+
+// The id of the article next to `from` in the list the context describes (the one the reader was
+// opened from), or null at that end of it.
+export async function findNeighbor(
+  {
+    view,
+    order,
+    unreadOnly,
+    since,
+  }: { view: ArticleView; order: ReadingOrder; unreadOnly: boolean; since: number },
+  from: ReadingCursor,
+  direction: NeighborDirection,
+): Promise<number | null> {
+  return (await articleRepo()).neighbor({ view, order, unreadOnly, since, from, direction });
 }
 
 // One article for the reader, whether or not the reading list shows it; undefined when unknown.
