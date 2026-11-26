@@ -547,6 +547,9 @@ test('Unread only is shared with the List tab, and a read feed is All caught up'
   await visibleMenuButton(page).click();
   await expect(markAllItem(page)).not.toHaveAttribute('aria-disabled', 'true');
   await markAllItem(page).click();
+  // Wait for this menu to close: while it closes it still matches popover(page), so the List tab's
+  // checks would pass on it and Escape would be pressed before that tab's menu has presented.
+  await expect(popover(page)).toHaveCount(0);
   // Rows read in place stay, dimmed, until the list loads again (D-13).
   await expect(listRow(page, BLOG_HELLO)).toHaveClass(READ);
   await expect(page.locator('.empty-state')).toHaveCount(0);
