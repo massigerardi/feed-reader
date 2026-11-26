@@ -25,6 +25,7 @@ import {
 } from '../../services/articles';
 import { pickListEmptyState } from '../emptyStateKind';
 import { useFeeds } from '../feedsQuery';
+import { useOpmlImport } from '../opml/useOpml';
 import { patchArticlesInLists } from '../readingListCache';
 import {
   READING_ORDER_QUERY_KEY,
@@ -142,6 +143,7 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
   const hasFeeds = feeds !== undefined && feeds.length > 0;
   const refresh = useRefreshAll();
+  const importFromFile = useOpmlImport();
   const autoRefreshing = useAutoRefreshing();
   // When the list was loaded. With Unread only on, articles read since then keep their rows,
   // dimmed, until the list loads again: after a toggle, a sort change, a completed refresh or a
@@ -210,7 +212,12 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
     const { allCaughtUp, noArticles } = strings.emptyStates;
     switch (pickListEmptyState({ feedCount, rowCount, unreadOnly })) {
       case 'firstRun':
-        return <FirstRunEmptyState onAddFeed={() => setAdding(true)} />;
+        return (
+          <FirstRunEmptyState
+            onAddFeed={() => setAdding(true)}
+            onImportOpml={() => void importFromFile()}
+          />
+        );
       case 'allCaughtUp':
         return (
           <EmptyState

@@ -1,12 +1,14 @@
 // Re-fetches a saved feed and adds only the articles it does not have yet. Known articles, their
 // content and their analysis state stay untouched. The feed's own row changes only in its health
-// columns, where every outcome is recorded as a result code, never server text. For a feed set to
-// always fetch the full article, the new articles are handed to prefetch (D-10).
+// columns, where every outcome is recorded as a result code, never server text, and, for a feed
+// that was imported unfetched, in its favicon and site URL while they are still NULL. For a feed set
+// to always fetch the full article, the new articles are handed to prefetch (D-10).
 // Returns result codes; the UI maps them to catalog strings.
 import type { FeedRepo, FetchOutcome, NewArticle } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
-import { type FetchFeedError, fetchFeed, toNewArticles } from './fetchFeed';
+import { fetchFavicon } from './favicon';
+import { type FetchFeedError, type FetchFeedResult, fetchFeed, toNewArticles } from './fetchFeed';
 
 export type RefreshFeedError = 'feed-missing' | FetchFeedError | 'save-failed';
 
@@ -16,6 +18,8 @@ export type RefreshFeedResult =
   | { kind: RefreshFeedError };
 
 type FetchedResult = Exclude<RefreshFeedResult, { kind: 'feed-missing' }>;
+
+type FetchedFeed = Extract<FetchFeedResult, { kind: 'fetched' }>;
 
 export type RefreshFeedDeps = {
   http: HttpPort;
@@ -35,7 +39,7 @@ export async function refreshFeed(
     return { kind: 'feed-missing' };
   }
 
-  const result = await fetchAndSave(saved, deps);
+  const { result, fetched } = await fetchAndSave(saved, deps);
   if (result.kind === 'feed-missing') {
     // Removed while it was being fetched: nothing was saved, and there is no health to record.
     return result;
@@ -45,16 +49,33 @@ export async function refreshFeed(
   } catch {
     // The health columns are only a hint: a failed write never changes the refresh's result.
   }
+  // An imported feed is saved without a favicon and has never had new articles. A feed with a
+  // favicon makes no request here; one without that stays empty tries again on its next refresh.
+  if (fetched !== null && saved.favicon === null && saved.lastNewArticleAt === null) {
+    try {
+      const favicon = await fetchFavicon(
+        deps.http,
+        fetched.feed.siteUrl ?? saved.siteUrl ?? fetched.url,
+      );
+      await deps.feeds.fillMissingMetadata(feedId, { favicon, siteUrl: fetched.feed.siteUrl });
+    } catch {
+      // Only a hint too: the next refresh of a still empty feed tries again.
+    }
+  }
   return result;
 }
 
-async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<RefreshFeedResult> {
+// The refresh's result, with the fetched feed when it was saved.
+async function fetchAndSave(
+  saved: Feed,
+  deps: RefreshFeedDeps,
+): Promise<{ result: RefreshFeedResult; fetched: FetchedFeed | null }> {
   const fetched = await fetchFeed(deps.http, saved.url);
   if (fetched.kind === 'html-page') {
-    return { kind: 'html-page' };
+    return { result: { kind: 'html-page' }, fetched: null };
   }
   if (fetched.kind !== 'fetched') {
-    return fetched;
+    return { result: fetched, fetched: null };
   }
 
   let ids: number[] | null;
@@ -66,15 +87,15 @@ async function fetchAndSave(saved: Feed, deps: RefreshFeedDeps): Promise<Refresh
       deps.now(),
     );
   } catch {
-    return { kind: 'save-failed' };
+    return { result: { kind: 'save-failed' }, fetched: null };
   }
   if (ids === null) {
-    return { kind: 'feed-missing' };
+    return { result: { kind: 'feed-missing' }, fetched: null };
   }
   if (saved.fullArticle && ids.length > 0) {
     deps.prefetch?.(ids);
   }
-  return { kind: 'refreshed', added: ids.length };
+  return { result: { kind: 'refreshed', added: ids.length }, fetched };
 }
 
 // The items by publishedAt, newest first, undated last; ties keep the feed's order. Items sharing

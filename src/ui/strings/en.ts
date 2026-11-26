@@ -33,6 +33,9 @@ export const en = {
       },
       options: 'Options for {feed}',
     },
+    menu: {
+      importOpml: 'Import OPML',
+    },
   },
   feedSettings: {
     title: 'Feed settings',
@@ -99,6 +102,7 @@ export const en = {
       heading: 'Start with your news sources',
       body: 'Add a news site or feed, or import the feed list from another reader (OPML file).',
       addFeed: 'Add feed',
+      importOpml: 'Import OPML',
     },
     allCaughtUp: {
       heading: 'All caught up',
@@ -151,6 +155,27 @@ export const en = {
       tooLarge: 'This feed is too large to add (over 5 MB).',
       saveFailed: "Couldn't save the feed. Try again.",
     },
+  },
+  opml: {
+    importing: 'Importing feeds…',
+    summaryHeader: 'Import finished',
+    done: 'Done importing',
+    imported: {
+      one: '1 feed added',
+      other: '{count} feeds added',
+    },
+    duplicates: {
+      one: '1 already followed',
+      other: '{count} already followed',
+    },
+    invalid: {
+      one: '1 skipped (not a valid feed address)',
+      other: '{count} skipped (not a valid feed address)',
+    },
+    errorHeader: "Couldn't import this file",
+    errorUnreadable:
+      "This file doesn't look like an OPML feed list. Export your feeds from your other reader as OPML and try again.",
+    errorEmpty: "This file doesn't contain any feeds.",
   },
   refresh: {
     newArticles: {

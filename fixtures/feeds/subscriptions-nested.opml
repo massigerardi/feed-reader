@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Subscriptions</title>
+  </head>
+  <body>
+    <outline text="News">
+      <outline type="rss" text="UTF-8 content" xmlUrl="https://fixtures.local/rss2-utf8-content.xml" htmlUrl="https://fixtures.local/"/>
+      <outline text="Tech">
+        <outline type="rss" text="Atom with xml:base" xmlUrl="https://fixtures.local/atom-xml-base.xml"/>
+      </outline>
+    </outline>
+    <outline type="rss" text="RSS 1.0" xmlUrl="https://fixtures.local/rdf-rss1.xml" htmlUrl="https://fixtures.local/"/>
+    <outline type="rss" text="UTF-8 content again" xmlUrl="https://FIXTURES.LOCAL/rss2-utf8-content.xml/"/>
+    <outline type="rss" text="Script" xmlUrl="javascript:alert(1)"/>
+    <outline type="rss" text="FTP" xmlUrl="ftp://example.com/feed"/>
+    <outline text="Empty folder"/>
+  </body>
+</opml>

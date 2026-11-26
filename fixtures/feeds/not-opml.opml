@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Not a feed list</title>
+  </head>
+  <body>
+    <p>This is a web page, not an OPML file.</p>
+  </body>
+</html>
