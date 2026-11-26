@@ -46,7 +46,7 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 ### What is sent to the provider
 - **D-10:** Each article is sent as **title, article link and the feed's country code only** (plus the internal ref used to match results). No summary or article text, no feed name (publisher's or custom), no feed language. — **Reversibility:** costly — adding fields later is a prompt version bump and paid re-analysis, and changes the disclosure.
 - **D-11:** The link is the article's own link with any username and password removed. The feed's address is never sent.
-- **D-12:** The disclosure (SET-07) must name exactly what is sent, come before the first send. (Its Google free-tier statement is dropped with Gemini: D-26.)
+- **D-12:** The disclosure (SET-07) must name exactly what is sent and come before the first send. (Its Google free-tier statement is dropped with Gemini: D-26.)
 
 ### Queue, cost and failures
 - **D-13:** Connecting a key queues **every stored article, newest first**. This replaces the spec's 3-day window and 30-per-new-feed limit.
