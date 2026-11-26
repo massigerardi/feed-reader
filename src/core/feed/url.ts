@@ -31,3 +31,25 @@ export function feedUrlKey(url: string): string {
   const parsed = new URL(url);
   return `${parsed.host.toLowerCase()}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`;
 }
+
+// The URL without its user name and password, for text that leaves the device (OPML export). A
+// URL without userinfo comes back exactly as given; one with userinfo as its href with both
+// cleared; a string that does not parse as an http(s) URL as null. Other schemes are refused:
+// `alice:s3cret@host/feed` parses with the scheme `alice:` and keeps its credentials in the path.
+export function withoutUserinfo(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+  if (parsed.username === '' && parsed.password === '') {
+    return url;
+  }
+  parsed.username = '';
+  parsed.password = '';
+  return parsed.href;
+}

@@ -26,11 +26,14 @@ export {
   type ParseFeedResult,
   parseFeedBody,
 } from './feed/parse';
-export { feedUrlKey, normalizeFeedInput } from './feed/url';
+export { feedUrlKey, normalizeFeedInput, withoutUserinfo } from './feed/url';
 export type { FeedFormat, NormalizedFeed, NormalizedItem } from './model/feed';
 export {
+  generateOpml,
+  OPML_EXPORT_TITLE,
   OPML_MAX_BYTES,
   type OpmlEntry,
+  type OpmlExportFeed,
   type ParseOpmlResult,
   parseOpmlFeeds,
 } from './opml/opml';
