@@ -20,6 +20,7 @@ describe('fixture corpus', () => {
         'rss2-hostile-content.xml',
         'rss2-iso-8859-1-cp1252.xml',
         'rss2-markup-title.xml',
+        'rss2-media-thumbnail.xml',
         'rss2-missing-dates.xml',
         'rss2-relative-links.xml',
         'rss2-shift-jis.xml',
@@ -45,7 +46,11 @@ describe('fixture corpus', () => {
       expect(title).not.toMatch(MOJIBAKE);
     }
 
-    const urls = [feed.siteUrl, feed.imageUrl, ...feed.items.map((item) => item.link)];
+    const urls = [
+      feed.siteUrl,
+      feed.imageUrl,
+      ...feed.items.flatMap((item) => [item.link, item.imageUrl]),
+    ];
     for (const url of urls) {
       if (url !== null) {
         expect(url).toMatch(HTTP_URL);

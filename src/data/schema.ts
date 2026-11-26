@@ -66,6 +66,8 @@ export const articles = sqliteTable(
     isStarred: integer('is_starred', { mode: 'boolean' }).notNull().default(false),
     // When the article was saved (ms epoch), null while not saved.
     starredAt: integer('starred_at'),
+    // The article's image from the feed (absolute http(s)), the list thumbnail's source (LIST-02).
+    imageUrl: text('image_url'),
   },
   (table) => [
     unique().on(table.feedId, table.identityKey),

@@ -1,10 +1,11 @@
 // Feed bytes → NormalizedFeed via feedsmith. Never throws: failures come back as error codes.
 import '../polyfill-atob';
 import { decodeHTMLStrict } from 'entities';
-import { type AtomFeed, parseFeed, type RdfFeed, type RssFeed } from 'feedsmith';
+import { type AtomFeed, type MediaNs, parseFeed, type RdfFeed, type RssFeed } from 'feedsmith';
 import type { NormalizedFeed, NormalizedItem } from '../model/feed';
 import { parseFeedDate } from './date';
 import { decodeFeedBody } from './decode';
+import { isTrackingImage } from './trackers';
 
 export type ParseFeedInput = {
   body: Uint8Array;
@@ -25,6 +26,11 @@ const HTML_START = /^(?:\s|<\?xml[^>]*>|<!--(?:[^-]|-(?!->))*-->)*<(?:!doctype\s
 const HTML_PREFIX_CHARS = 4096;
 const TAG = /<\/?[a-z][^<>]*>/gi;
 const HTTP_URL = /^https?:\/\//i;
+// An img start tag in raw HTML, and one of its attributes (a leading space, so data-src is not src).
+// The tag body excludes `<`, so an unterminated `<img` stops at the next tag instead of scanning to
+// the end of the HTML for every start.
+const IMG_TAG = /<img\b[^<>]*>/gi;
+const IMG_ATTRIBUTE = /\s(src|width|height)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
 // Returns the first value that is a non-empty string after trimming.
 function first(...values: (string | undefined)[]): string | null {
@@ -76,6 +82,53 @@ function httpUrlOrNull(value: string | undefined): string | undefined {
   return value && HTTP_URL.test(value.trim()) ? value : undefined;
 }
 
+// The absolute http(s) URLs of the img tags in raw HTML that are not tracking pixels, in document
+// order. Each src is resolved before the tracker check, so a protocol-relative tracker is caught too.
+function htmlImages(html: string | null, base: string): string[] {
+  const urls: string[] = [];
+  for (const [tag] of (html ?? '').matchAll(IMG_TAG)) {
+    const attrs: Record<string, string> = {};
+    for (const match of tag.matchAll(IMG_ATTRIBUTE)) {
+      attrs[match[1].toLowerCase()] ??= decodeHTMLStrict(match[2] ?? match[3] ?? match[4]);
+    }
+    const src = resolveUrl(first(attrs.src), base);
+    if (src !== null && !isTrackingImage(attrs.width ?? null, attrs.height ?? null, src)) {
+      urls.push(src);
+    }
+  }
+  return urls;
+}
+
+// The item's image, from the first candidate that resolves to absolute http(s): a media thumbnail,
+// a media image, an image enclosure, then the first content image, else the first summary image.
+function itemImage(
+  media: MediaNs.ItemOrFeed | undefined,
+  enclosures: { url?: string; type?: string }[],
+  content: string | null,
+  summary: string | null,
+  base: string,
+): string | null {
+  const groups = [media, ...(media?.groups ?? [])];
+  const contents = groups.flatMap((group) => group?.contents ?? []);
+  const isImage = (type: string | undefined) => type?.trim().toLowerCase().startsWith('image/');
+  const candidates = [
+    ...[...groups, ...contents].flatMap((entry) => entry?.thumbnails ?? []).map((t) => t.url),
+    ...contents
+      .filter((entry) => entry.medium?.trim().toLowerCase() === 'image' || isImage(entry.type))
+      .map((entry) => entry.url),
+    ...enclosures.filter((enclosure) => isImage(enclosure.type)).map((enclosure) => enclosure.url),
+    ...htmlImages(content, base),
+    ...htmlImages(summary, base),
+  ];
+  for (const candidate of candidates) {
+    const url = resolveUrl(first(candidate), base);
+    if (url !== null) {
+      return url;
+    }
+  }
+  return null;
+}
+
 // The first rel="alternate" (or rel-less) link, preferring type="text/html".
 function atomAlternate(links: AtomFeed.Link<string>[] | undefined): string | undefined {
   const alternates = (links ?? []).filter(
@@ -88,14 +141,17 @@ function rssItem(item: RssFeed.Item<string>, feedBase: string): NormalizedItem {
   const base = withXmlBase(feedBase, item.xml?.base);
   const permalink = item.guid?.isPermaLink === false ? undefined : httpUrlOrNull(item.guid?.value);
   const author = item.authors?.[0];
+  const summary = first(item.description);
+  const content = first(item.content?.encoded);
   return {
     guid: first(item.guid?.value),
     link: resolveUrl(first(item.link, permalink), base),
     title: plainText(first(item.title)) ?? '',
     author: plainText(first(author?.name, author?.email, item.dc?.creators?.[0])),
-    summary: first(item.description),
-    content: first(item.content?.encoded),
+    summary,
+    content,
     publishedAt: parseFeedDate(first(item.pubDate, item.dc?.dates?.[0])),
+    imageUrl: itemImage(item.media, item.enclosures ?? [], content, summary, base),
   };
 }
 
@@ -113,14 +169,21 @@ function rss(feed: RssFeed.Feed<string>, url: string): NormalizedFeed {
 
 function atomItem(entry: AtomFeed.Entry<string>, feedBase: string): NormalizedItem {
   const base = withXmlBase(feedBase, entry.xml?.base);
+  const summary = first(entry.summary?.value);
+  const content = first(entry.content?.value);
+  // Atom's enclosures are rel="enclosure" links.
+  const enclosures = (entry.links ?? [])
+    .filter((link) => link.rel === 'enclosure')
+    .map((link) => ({ url: link.href, type: link.type }));
   return {
     guid: first(entry.id),
     link: resolveUrl(first(atomAlternate(entry.links)), base),
     title: plainText(first(entry.title?.value)) ?? '',
     author: plainText(first(entry.authors?.[0]?.name)),
-    summary: first(entry.summary?.value),
-    content: first(entry.content?.value),
+    summary,
+    content,
     publishedAt: parseFeedDate(first(entry.published, entry.updated)),
+    imageUrl: itemImage(entry.media, enclosures, content, summary, base),
   };
 }
 
@@ -138,14 +201,17 @@ function atom(feed: AtomFeed.Feed<string>, url: string): NormalizedFeed {
 
 function rdfItem(item: RdfFeed.Item<string>, feedBase: string): NormalizedItem {
   const base = withXmlBase(feedBase, item.xml?.base);
+  const summary = first(item.description);
+  const content = first(item.content?.encoded);
   return {
     guid: first(item.rdf?.about),
     link: resolveUrl(first(item.link, httpUrlOrNull(item.rdf?.about)), base),
     title: plainText(first(item.title)) ?? '',
     author: plainText(first(item.dc?.creators?.[0])),
-    summary: first(item.description),
-    content: first(item.content?.encoded),
+    summary,
+    content,
     publishedAt: parseFeedDate(first(item.dc?.dates?.[0])),
+    imageUrl: itemImage(item.media, [], content, summary, base),
   };
 }
 

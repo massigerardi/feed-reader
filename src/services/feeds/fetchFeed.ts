@@ -61,5 +61,6 @@ export function toNewArticles(items: NormalizedItem[]): NewArticle[] {
     summary: item.summary,
     content: item.content,
     publishedAt: item.publishedAt,
+    imageUrl: item.imageUrl,
   }));
 }

@@ -177,6 +177,7 @@ describe('field mapping', () => {
       content:
         '<p>The council voted <strong>7 to 2</strong> for a park by the river.</p><img src="/img/park.jpg">',
       publishedAt: Date.UTC(2026, 0, 5, 8, 30),
+      imageUrl: 'https://fixtures.local/img/park.jpg',
     });
     expect(feed.items[1].author).toBe('Luca Bianchi');
   });
@@ -199,6 +200,7 @@ describe('field mapping', () => {
         summary: 'Observers reported a bright comet.',
         content: '<p>Observers reported a <em>bright</em> comet.</p>',
         publishedAt: Date.UTC(2026, 0, 3, 17, 45),
+        imageUrl: null,
       },
       {
         guid: 'https://fixtures.local/rdf/2',
@@ -208,6 +210,7 @@ describe('field mapping', () => {
         summary: 'The observatory opened its doors.',
         content: null,
         publishedAt: Date.UTC(2026, 0, 4),
+        imageUrl: null,
       },
     ]);
   });
@@ -323,6 +326,17 @@ describe('non-feeds', () => {
 });
 
 describe('hostile prologs', () => {
+  it('scans many unterminated img starts in linear time', () => {
+    const html = '<img '.repeat(200_000);
+    const body = new TextEncoder().encode(
+      `<rss version="2.0"><channel><title>x</title><item><title>y</title><description><![CDATA[${html}]]></description></item></channel></rss>`,
+    );
+    const started = performance.now();
+    const result = parseFeedBody({ body, url: 'https://fixtures.local/x' });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok && result.feed.items[0].imageUrl).toBeNull();
+  });
+
   it('parses a feed behind a long run of comments without backtracking', () => {
     const started = performance.now();
     const feed = feedOf('rss2-leading-comments.xml');
@@ -340,5 +354,118 @@ describe('hostile prologs', () => {
       expect(performance.now() - started).toBeLessThan(1000);
       expect(result.ok).toBe(true);
     }
+  });
+});
+
+describe('article images', () => {
+  const MEDIA = 'xmlns:media="http://search.yahoo.com/mrss/"';
+  const CONTENT = 'xmlns:content="http://purl.org/rss/1.0/modules/content/"';
+  // The imageUrl of a one-item RSS feed fetched from https://ex.com/feed.
+  function rssImage(item: string): string | null {
+    const body = new TextEncoder().encode(
+      `<rss version="2.0" ${MEDIA} ${CONTENT}><channel><title>x</title><item><title>y</title>${item}</item></channel></rss>`,
+    );
+    const result = parseFeedBody({ body, url: 'https://ex.com/feed' });
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+    return result.feed.items[0].imageUrl;
+  }
+  const encoded = (html: string) => `<content:encoded><![CDATA[${html}]]></content:encoded>`;
+
+  it('resolves a relative media:thumbnail against the feed URL', () => {
+    expect(rssImage('<media:thumbnail url="/t.jpg"/>')).toBe('https://ex.com/t.jpg');
+  });
+
+  it('takes a media:content image, by medium or by type', () => {
+    expect(rssImage('<media:content url="https://ex.com/m.jpg" medium="image"/>')).toBe(
+      'https://ex.com/m.jpg',
+    );
+    expect(rssImage('<media:content url="https://ex.com/t.png" type="image/png"/>')).toBe(
+      'https://ex.com/t.png',
+    );
+    expect(rssImage('<media:content url="https://ex.com/v.mp4" medium="video"/>')).toBeNull();
+  });
+
+  it('takes an image enclosure but not an audio one', () => {
+    expect(rssImage('<enclosure url="https://ex.com/e.jpg" length="1" type="image/jpeg"/>')).toBe(
+      'https://ex.com/e.jpg',
+    );
+    expect(
+      rssImage('<enclosure url="https://ex.com/e.mp3" length="1" type="audio/mpeg"/>'),
+    ).toBeNull();
+  });
+
+  it('prefers a media thumbnail over a media image, an enclosure and the content', () => {
+    expect(
+      rssImage(
+        `<enclosure url="https://ex.com/e.jpg" length="1" type="image/jpeg"/><media:content url="https://ex.com/m.jpg" medium="image"/><media:thumbnail url="https://ex.com/t.jpg"/>${encoded('<img src="/c.jpg">')}`,
+      ),
+    ).toBe('https://ex.com/t.jpg');
+    expect(
+      rssImage(
+        `<enclosure url="https://ex.com/e.jpg" length="1" type="image/jpeg"/>${encoded('<img src="/c.jpg">')}`,
+      ),
+    ).toBe('https://ex.com/e.jpg');
+  });
+
+  it('takes the first content img, resolved to absolute, else the summary one', () => {
+    expect(rssImage(encoded('<p>x</p><img alt="a" src="img/a.jpg"><img src="/b.jpg">'))).toBe(
+      'https://ex.com/img/a.jpg',
+    );
+    expect(
+      rssImage(
+        "<description><![CDATA[<img src='https://ex.com/s.jpg?a=1&amp;b=2'>]]></description>",
+      ),
+    ).toBe('https://ex.com/s.jpg?a=1&b=2');
+  });
+
+  it('skips a 1×1 tracker img and a tracker URL for the next one', () => {
+    expect(
+      rssImage(
+        encoded('<img src="https://ex.com/open.gif" width="1" height="1"><img src="/n.jpg">'),
+      ),
+    ).toBe('https://ex.com/n.jpg');
+    expect(
+      rssImage(
+        encoded('<img src="https://pixel.wp.com/g.gif"><img data-src="/x.jpg" src="/n.jpg">'),
+      ),
+    ).toBe('https://ex.com/n.jpg');
+  });
+
+  it('skips a protocol-relative tracker, checked once resolved, for the next image', () => {
+    expect(
+      rssImage(
+        encoded(
+          '<img src="//pixel.wp.com/g.gif"><img src="//stats.wordpress.com/s.gif"><img src="/n.jpg">',
+        ),
+      ),
+    ).toBe('https://ex.com/n.jpg');
+  });
+
+  it('gives null for a data: or javascript: src and for an item without images', () => {
+    expect(rssImage(encoded('<img src="data:image/png;base64,AAAA">'))).toBeNull();
+    expect(rssImage(encoded('<img src="javascript:alert(1)">'))).toBeNull();
+    expect(rssImage('<media:thumbnail url="javascript:alert(1)"/>')).toBeNull();
+    expect(rssImage('<description>No picture.</description>')).toBeNull();
+  });
+
+  it('reads an Atom entry media thumbnail', () => {
+    const body = new TextEncoder().encode(
+      `<feed xmlns="http://www.w3.org/2005/Atom" ${MEDIA}><title>x</title><entry><id>1</id><title>y</title><media:thumbnail url="/a.jpg"/></entry></feed>`,
+    );
+    const result = parseFeedBody({ body, url: 'https://ex.com/atom' });
+    expect(result.ok && result.feed.items[0].imageUrl).toBe('https://ex.com/a.jpg');
+  });
+
+  it('maps every image source in rss2-media-thumbnail.xml', () => {
+    expect(feedOf('rss2-media-thumbnail.xml').items.map((entry) => entry.imageUrl)).toEqual([
+      'https://fixtures.local/pictures/thumbnail.jpg',
+      'https://fixtures.local/pictures/content.jpg',
+      'https://fixtures.local/pictures/enclosure.jpg',
+      'https://fixtures.local/pictures/inline.jpg',
+      null,
+      null,
+    ]);
   });
 });

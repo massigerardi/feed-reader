@@ -9,6 +9,7 @@ const base: NormalizedItem = {
   summary: null,
   content: null,
   publishedAt: null,
+  imageUrl: null,
 };
 
 describe('articleIdentityKey', () => {

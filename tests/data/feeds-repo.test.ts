@@ -16,6 +16,7 @@ function article(identityKey: string, content: string | null = null): NewArticle
     summary: null,
     content,
     publishedAt: null,
+    imageUrl: null,
   };
 }
 
@@ -610,6 +611,35 @@ describe('feed repository', () => {
         await repo.removeFeed(feed.id, 70);
         expect(await repo.insertNewArticleIds(feed.id, [article('guid:new')], 80)).toBeNull();
         expect(identityKeys(sqlite)).toEqual(['guid:a']);
+      });
+
+      it('stores image_url and never changes it for a known article', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        const imageUrls = () =>
+          sqlite.prepare('SELECT identity_key, image_url FROM articles ORDER BY id').all();
+        await repo.insertNewArticleIds(
+          feed.id,
+          [{ ...article('guid:pic'), imageUrl: 'https://ex.com/a.jpg' }, article('guid:none')],
+          60,
+        );
+        expect(imageUrls()).toContainEqual({
+          identity_key: 'guid:pic',
+          image_url: 'https://ex.com/a.jpg',
+        });
+        expect(imageUrls()).toContainEqual({ identity_key: 'guid:none', image_url: null });
+        await repo.insertNewArticleIds(
+          feed.id,
+          [
+            { ...article('guid:pic'), imageUrl: 'https://ex.com/b.jpg' },
+            { ...article('guid:none'), imageUrl: 'https://ex.com/c.jpg' },
+          ],
+          61,
+        );
+        expect(imageUrls()).toContainEqual({
+          identity_key: 'guid:pic',
+          image_url: 'https://ex.com/a.jpg',
+        });
+        expect(imageUrls()).toContainEqual({ identity_key: 'guid:none', image_url: null });
       });
     });
 

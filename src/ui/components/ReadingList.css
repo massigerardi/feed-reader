@@ -6,7 +6,7 @@
   list-style: none;
 }
 
-/* Fixed height (ROW_HEIGHT in ReadingList.tsx), with room on the right for LIST-02's thumbnail. */
+/* Fixed height (ROW_HEIGHT in ReadingList.tsx), with or without the thumbnail on the right. */
 .reading-row {
   position: absolute;
   top: 0;
@@ -42,13 +42,13 @@
   font-size: 24px;
 }
 
-/* The whole row is one native button that opens the reader, without the button's own chrome. */
+/* The whole row is one native button that opens the reader, without the button's own chrome: the
+   title and meta line, then the thumbnail at the end, when there is one. */
 .reading-row-hit {
   box-sizing: border-box;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
+  align-items: center;
+  gap: 16px;
   width: 100%;
   height: 100%;
   margin: 0;
@@ -59,6 +59,15 @@
   color: inherit;
   text-align: start;
   cursor: pointer;
+}
+
+.reading-row-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .reading-row-hit:focus-visible {
@@ -87,6 +96,7 @@
 
 .reading-row-meta {
   display: flex;
+  align-items: center;
   min-width: 0;
   margin: 0;
   font-size: 14px;
@@ -95,13 +105,27 @@
   white-space: nowrap;
 }
 
+/* The feed's favicon, or the RSS icon, before the source name. */
+.reading-row-favicon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 8px;
+  border-radius: 4px;
+  font-size: 16px;
+}
+
+/* The source name shrinks first, with an ellipsis, so the time stays whole. It does not grow, so the
+   time follows it rather than the end of the line. */
 .reading-row-source {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .reading-row-time {
-  flex-shrink: 0;
+  flex: none;
 }
 
 /* The saved bookmark at the end of the meta line. */
@@ -116,7 +140,44 @@
 /* A middle dot between the source and the time. */
 .reading-row-time::before {
   content: "\00b7";
-  margin: 0 6px;
+  margin: 0 4px;
+}
+
+/* The thumbnail (LIST-02): a 72px box on the secondary surface while it loads, then the image. */
+.reading-row-thumb {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--ion-background-color-step-50, #f2f2f2);
+}
+
+.reading-row-thumb-image {
+  display: block;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  animation: reading-row-fade-in 150ms ease-out;
+}
+
+@keyframes reading-row-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reading-row-thumb-image {
+    animation: none;
+  }
+}
+
+/* Read rows: the favicon and thumbnail dimmed with the title. */
+.reading-row--read .reading-row-favicon,
+.reading-row--read .reading-row-thumb {
+  opacity: 0.6;
 }
 
 /* Text for screen readers only, such as the read state at the end of a row's name. */
