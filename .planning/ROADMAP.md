@@ -164,7 +164,48 @@ Plans:
      - Article text that tries to give the model instructions cannot change the result.
      - Schema validation rejects invalid model output, and such articles get the category Other.
   5. The user sees the number of articles analyzed and tokens used today and this month. A daily token cap pauses analysis with a clear message when it is reached. With no backend configured, the app works as a plain reader that shows unanalyzed articles and points the user to AI setup.
-**Plans**: TBD
+**Plans**: 15 plans
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Tracer: stored articles get a category through the whole pipeline and the row shows it, with a dev fake provider (AI-01, AI-05)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-02-PLAN.md — Connect your key, consent first: disclosure, Keystore storage, test, AI analysis page (SET-07, SET-02, SET-01, SET-03, SET-04)
+- [ ] 03-03-PLAN.md — Safe payload, aligned category prompt, bounded and judged batches (AI-07, AI-02, AI-01, AI-06)
+- [ ] 03-04-PLAN.md — Gated AI SDK install and the pinned native POST transport (AI-03, SET-02)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-05-PLAN.md — Usage ledger and daily token cap, migration 0013 (SET-06, SET-05, AI-06)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-06-PLAN.md — Attempts, refunds, backoff, batch isolation and one send per link (AI-05, AI-06)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-07-PLAN.md — Run controller: triggers, persisted pauses, timers and settings changes (AI-05, SET-06)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-08-PLAN.md — Anthropic and OpenAI providers over native HTTP, key leak tests (AI-03, AI-07, SET-02, SET-03)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 03-09-PLAN.md — OpenAI-compatible connection, base URL policy and JSON mode test (AI-03, SET-03, SET-04)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 03-10-PLAN.md — Analysis status: list message, reader category line, AI page status (AI-05, SET-06)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 03-11-PLAN.md — Usage figures and the daily limit setting (SET-05, SET-06)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 03-12-PLAN.md — Source country per feed: suggestion, storage, Feed settings picker (AI-01, AI-06)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 03-13-PLAN.md — Browse by category: chip row, unread counts, category view (LIST-06)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 03-14-PLAN.md — Plain reader without a key: setup card and no AI traffic (DIST-05)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 03-15-PLAN.md — Evaluation harness, multilingual and attack fixtures, device runbook (AI-02, AI-07, SET-02, SET-07)
 **UI hint**: yes
 **Research**: Needed. Run the AI-SPEC flow (`/gsd-ai-integration-phase`). It should cover:
   - Taxonomy definitions, including what "Country" means.
@@ -239,7 +280,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 |-------|----------------|--------|-----------|
 | 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
 | 2. Complete Feed Reader | 21/21 | Complete    | 2026-11-26 |
-| 3. Cloud AI Categorization | 0/TBD | Not started | - |
+| 3. Cloud AI Categorization | 0/15 | Planned | - |
 | 4. Exclusion Filtering | 0/TBD | Not started | - |
 | 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |
 | 6. Play Store Launch | 0/TBD | Not started | - |
