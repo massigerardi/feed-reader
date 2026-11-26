@@ -1,12 +1,13 @@
 // The toast a refresh ends with (UI-SPEC I-5, I-6), or null when there is nothing to say. An
-// automatic refresh is silent when offline. `view` asks for a View action that opens the Feeds tab.
+// automatic refresh and the one after an import are silent when offline. `view` asks for a View action that opens the Feeds tab.
 import type { RefreshAllResult } from '../services/feeds/refreshAll';
 import { format, plural, strings } from './strings';
 
 export type RefreshToast = { message: string; view: boolean };
 
-// What started the refresh: a pull-to-refresh, or the automatic one on open and resume.
-export type RefreshTrigger = 'pull' | 'auto';
+// What started the refresh: a pull-to-refresh, the automatic one on open and resume, or the one
+// after an OPML import.
+export type RefreshTrigger = 'pull' | 'auto' | 'import';
 
 export function refreshToast(
   result: RefreshAllResult,
@@ -14,7 +15,7 @@ export function refreshToast(
 ): RefreshToast | null {
   const { refresh } = strings;
   if (result.kind === 'offline') {
-    return trigger === 'auto' ? null : { message: refresh.offline, view: false };
+    return trigger === 'pull' ? { message: refresh.offline, view: false } : null;
   }
   const { newArticles, failedFeeds } = result;
   if (newArticles > 0 && failedFeeds > 0) {

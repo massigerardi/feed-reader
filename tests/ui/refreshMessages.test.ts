@@ -6,7 +6,7 @@ function done(newArticles: number, failedFeeds: number, feeds = 5): RefreshAllRe
   return { kind: 'done', feeds, newArticles, failedFeeds };
 }
 
-const TRIGGERS: RefreshTrigger[] = ['pull', 'auto'];
+const TRIGGERS: RefreshTrigger[] = ['pull', 'auto', 'import'];
 
 describe.each(TRIGGERS)('refresh toast after a %s refresh', (trigger) => {
   it('counts new articles alone, without View', () => {
@@ -53,6 +53,10 @@ describe('refresh toast when offline', () => {
   it('says nothing after an automatic refresh', () => {
     expect(refreshToast({ kind: 'offline' }, 'auto')).toBeNull();
   });
+
+  it('says nothing after the refresh that follows an import', () => {
+    expect(refreshToast({ kind: 'offline' }, 'import')).toBeNull();
+  });
 });
 
 describe('automatic refresh toast', () => {
@@ -60,5 +64,16 @@ describe('automatic refresh toast', () => {
     for (const result of [done(1, 0), done(0, 1), done(2, 1), done(0, 0)]) {
       expect(refreshToast(result, 'auto')).toEqual(refreshToast(result, 'pull'));
     }
+  });
+});
+
+describe('import refresh toast', () => {
+  it('matches the automatic toast for every result', () => {
+    for (const result of [done(1, 0), done(0, 1), done(2, 1), done(0, 0), done(3, 0, 0)]) {
+      expect(refreshToast(result, 'import')).toEqual(refreshToast(result, 'auto'));
+    }
+    expect(refreshToast({ kind: 'offline' }, 'import')).toEqual(
+      refreshToast({ kind: 'offline' }, 'auto'),
+    );
   });
 });

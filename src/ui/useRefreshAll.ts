@@ -9,16 +9,18 @@ import { strings } from './strings';
 import { TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import { useAppToast } from './useAppToast';
 
-// Pull-to-refresh and the automatic refresh: refreshes every feed, shows the new articles and the
-// feeds' unread counts, and at most one toast. View on the toast opens the Feeds tab. An automatic run drives the header
-// progress bar while it lasts. Never rejects, so the refresher always completes.
+// Pull-to-refresh, the automatic refresh and the one after an import: refreshes every feed, shows
+// the new articles and the feeds' unread counts, and at most one toast. View on the toast opens the
+// Feeds tab. An automatic or import run drives the header progress bar while it lasts, as no
+// refresher shows it. Never rejects, so the refresher always completes.
 export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
   const queryClient = useQueryClient();
   const router = useIonRouter();
   const toast = useAppToast();
 
   return async (trigger) => {
-    if (trigger === 'auto') {
+    const showsProgress = trigger !== 'pull';
+    if (showsProgress) {
       setAutoRefreshing(true);
     }
     try {
@@ -43,7 +45,7 @@ export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
     } catch {
       // Nothing to show; the refresher still completes.
     } finally {
-      if (trigger === 'auto') {
+      if (showsProgress) {
         setAutoRefreshing(false);
       }
     }
