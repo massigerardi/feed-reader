@@ -1,7 +1,8 @@
 ---
 phase: "3"
 slug: "cloud-ai-categorization"
-status: draft
+status: approved
+reviewed_at: "2026-11-26"
 shadcn_initialized: false
 preset: none
 created: "2026-11-26"
@@ -226,6 +227,7 @@ The chip row, headings, reader and accessible names use the full name. The 112px
 | `ai.limit.save` / `saved` | **Save limit** / Limit saved |
 | `ai.limit.invalid` | Enter a whole number of at least {min}. |
 | `ai.limit.saveFailed` | Couldn't save the limit. Try again. |
+| `ai.saveFailed` (backend switch, consent agreement) | Couldn't save. Try again. |
 | `ai.remove.button` / `header` / `message` / `confirm` / `keep` / `done` / `failed` | Remove API key / Remove API key? / (see Destructive confirmation) / Remove key / Keep key / API key removed / Couldn't remove the key. Try again. |
 
 ### Disclosure (SET-07, D-10, D-11, D-12)
@@ -531,11 +533,107 @@ Phase 2's contract applies. In addition:
 
 ## UI Considerations
 
-> Populated by the ui-phase UI-consideration probe (Step 9.5).
+Produced by the UI-consideration probe (step 9.5) after checker approval. **All 89 applicable considerations are addressed: 70 resolved explicit, 9 resolved backstop, 10 dismissed with a reason, 0 unresolved.** Loading, save-failure and long-text defaults were confirmed by the user on 2026-11-26. Empty-state and error copy lives in the Copywriting Contract.
 
-Applicable state considerations resolved: pending (the probe has not run for this phase).
+**Elements:** E1 Category chip row · E2 Category view · E3 Row category tag · E4 Analysis status slot · E5 Setup card · E6 Reader category line · E7 Backend picker · E8 AI analysis page · E9 Consent step · E10 Connect form · E11 Feed settings country row · E12 Country picker
 
-Elements for the probe: category chip row, category view, row category tag, analysis status slot, setup card, reader category line, backend picker, AI analysis page (status, usage, limit), consent step, connect form with test, Feed settings country row and picker.
+### Resolved — explicit (lift into `must_haves.truths` as plain strings)
+
+- E1/empty: With AI off or 0 feeds the chip row is not rendered. With AI on, all 13 chips always render; a category with no articles is dimmed, shows no count and is named "{category}, no articles".
+- E1/loading: While unread counts are being read, chips show their names with no count and no spinner; counts appear once read.
+- E1/error: A failed count read shows no message; the chips keep their names and any last counts, and the read is retried on the next view entry or refresh.
+- E1/populated: Chips appear in the fixed order All, then the 12 categories; exactly one is selected, and each non-zero unread count follows its label.
+- E1/partial: Uncategorized articles count only under All, so category counts need not add up to All.
+- E1/overflow: The chip row is a single horizontally scrolling line that never wraps, and the selected chip is scrolled fully into view.
+- E1/zero-one-many: A count is hidden at 0, shown from 1, and shown as 999+ above 999; the accessible name uses plural forms and the exact number.
+- E2/empty: A category view with no rows shows the first matching empty state: All caught up with Show read articles; else "No {category} articles yet" while analysis is pending; else "No {category} articles". The last two offer Show all articles.
+- E2/loading: After a chip change the view stays empty, with no spinner or skeleton, until the category's first page is read; the previous category's rows are never shown under the new chip.
+- E2/error: A failed category read shows no message and is retried on the next view entry or refresh; a failed feed refresh uses the existing failure toast.
+- E2/populated: A category view shows only that category's articles with the same rows, sort, Unread only, pull-to-refresh and menu; Mark all as read applies to that category only.
+- E2/partial: Pending and failed articles appear only under All; an empty category view reloads by itself when analysis adds matching articles.
+- E2/overflow: Long category lists stay virtualized with keyset paging and 112px rows.
+- E2/zero-one-many: Zero rows shows an empty state; one or many rows use the normal list; counts in toasts use plural forms.
+- E3/empty: An article with no stored category renders no tag, no placeholder and zero width.
+- E3/populated: A categorized row shows a 20px muted tag with the short category name, in All, category, feed and Saved views, whether or not AI is on.
+- E3/partial: In a list mixing categorized and uncategorized rows, only categorized rows show a tag and row height is unchanged.
+- E3/overflow: On the meta line the source name shrinks first (40px minimum), then the tag with an ellipsis; time and bookmark never shrink.
+- E4/empty: When no status condition applies, the slot is not rendered.
+- E4/loading: While a run is active and no higher-priority condition applies, the slot shows a spinner and the remaining count.
+- E4/error: Each pause cause shows its fixed message and action from the priority table, never provider messages, URLs or keys.
+- E4/populated: Exactly one message shows, chosen by the first matching priority; it cannot be dismissed and leaves when its cause ends.
+- E4/overflow: The slot grows in height when text wraps, and a scrolled list keeps visible rows in place (A-8).
+- E5/empty: The setup card is not rendered with 0 feeds, with a key ever connected, with AI on, or after dismissal.
+- E5/loading: The setup card is not rendered while the values that decide its visibility are loading.
+- E5/error: If saving the dismissal fails, the card stays hidden for now and may return on the next start.
+- E5/populated: The card shows heading, body, Don't show again and Set up AI above the first row or empty state, and scrolls with the list.
+- E5/overflow: The card scrolls with the list, and the virtualizer accounts for its height as scrollMargin.
+- E6/empty: With AI off and no category, the reader category line is not rendered.
+- E6/loading: With AI on, a pending article shows "Waiting for a category", replaced in place by the result without moving the body.
+- E6/error: With AI on, a failed article shows "Not categorized" with no retry control.
+- E6/populated: A categorized article shows its full category name with a tag icon, whether AI is on or off.
+- E6/long-text: The longest value, Entertainment/Gossip, fits on the single category line at default font size.
+- E7/empty: With nothing saved, the picker shows No AI selected.
+- E7/loading: The picker shows no selection until the saved backend has been read, with no spinner.
+- E7/error: If saving a backend switch fails, the previous choice is restored and the toast "Couldn't save. Try again." appears.
+- E7/partial: Choosing Own API key with no saved connection opens the connect page, and the radio stays on No AI until a connection is saved.
+- E7/overflow: Both options and their helper text scroll with the page.
+- E7/long-text: Radio helper text wraps fully and is never truncated.
+- E8/empty: Without a saved connection the Connection, Daily token limit and Remove API key sections are absent; Usage appears only if the ledger has rows, and zeros show as 0.
+- E8/loading: Status counts, connection rows, usage figures and the limit stay empty until read, with no spinner.
+- E8/error: A failed limit save or key removal shows its toast and keeps the previous state; a failed read shows no message and is retried on the next page entry.
+- E8/populated: Sections appear in order: backend picker, Status, Connection, Usage, Daily token limit, What is sent, Remove API key.
+- E8/partial: Estimated tokens are included in totals with "Includes {count} estimated"; a keyless connection shows API key: None.
+- E8/overflow: The page scrolls; the usage bar is capped at full when use exceeds the limit.
+- E8/zero-one-many: The status message distinguishes pending, finished with failures (plural forms) and up to date.
+- E8/long-text: Long base URL and model values wrap fully on their Connection rows.
+- E9/error: If saving the agreement fails, the consent step stays and the toast "Couldn't save. Try again." appears; the form is not shown and nothing is sent.
+- E9/populated: The consent step shows heading, all disclosure strings, then Agree and continue and Not now at the end of the content.
+- E9/overflow: The disclosure scrolls, and the buttons are at the end of the content rather than pinned.
+- E9/long-text: Disclosure text wraps fully at the largest font scale, with nothing truncated.
+- E10/empty: On first setup no provider is preselected, the other fields appear after one is chosen, and Test key and the primary button stay disabled until required fields are valid.
+- E10/loading: While testing, a header progress bar and "Testing the key and model…" show, inputs and buttons are disabled, and compatible servers get the slow-model note.
+- E10/error: A failed test shows its message in danger with role=alert and saves nothing; a failed save shows "Couldn't save the connection. Try again."
+- E10/populated: When editing, saved values are pre-filled except the key, which is empty with the keep-key hint.
+- E10/partial: Invalid or missing fields show inline errors and keep both buttons disabled; changing provider or address origin requires a new key.
+- E10/zero-one-many: The first-setup backlog line uses plural forms and a separate message for zero articles.
+- E10/long-text: A long base URL, key or model stays on one line inside its input and scrolls horizontally.
+- E11/empty: A feed with no country shows "No country (international)" and the extra no-country helper.
+- E11/loading: The country value stays empty until read, with no spinner.
+- E11/error: A failed country write restores the previous value and shows "Couldn't save the country. Try again."
+- E11/populated: The row shows the localized country name and saves immediately on selection, apart from Save changes.
+- E11/partial: An app-suggested country carries a "Suggested" label.
+- E11/overflow: The country name at the end of the row truncates with an ellipsis and the row label stays visible.
+- E12/empty: A search with no match shows "No country matches \"{query}\". Try another spelling or clear the search."
+- E12/error: A failed selection write is reported on the Feed settings row, which restores the previous value and shows the failure toast.
+- E12/populated: The picker lists No country (international) first, then countries sorted by localized name, with the current value checked.
+- E12/overflow: The full country list scrolls under a fixed header and search field.
+- E12/zero-one-many: Search shows the no-match text for zero results and a normal list for one or many; No country (international) is hidden while searching.
+- E12/long-text: Long country names wrap fully in the picker.
+
+### Resolved — backstop (lift as flat scalars)
+
+- E1/long-text: { statement: "At 360px width and Android's largest font scale, the longest chip labels (Culture/Cinema, Entertainment/Gossip) with a 999+ count are not clipped inside the 56px toolbar.", verification: backstop }
+- E3/long-text: { statement: "A 360px-wide screenshot with a long source name, the longest short tag, narrow time and bookmark keeps one 112px row with no overlap.", verification: backstop }
+- E4/long-text: { statement: "At Android's largest font scale the longest status message and its action wrap without truncation or overlap at 360px.", verification: backstop }
+- E5/long-text: { statement: "At Android's largest font scale the card heading, body and both buttons wrap without clipping at 360px.", verification: backstop }
+- E6/overflow: { statement: "At Android's largest font scale the category line stays readable and does not overlap the byline or the status slot below it.", verification: backstop }
+- E9/loading: { statement: "Opening the connect page never flashes the wrong step while the agreed disclosure version is being read, and nothing is sent.", verification: backstop }
+- E10/overflow: { statement: "With the Android keyboard open, the focused field, test result and buttons can be scrolled into view.", verification: backstop }
+- E11/long-text: { statement: "A 360px screenshot with the longest localized country name keeps the Country label and chevron-side layout intact.", verification: backstop }
+- E12/partial: { statement: "A region code with no localized name never produces a blank row.", verification: backstop }
+
+### Dismissed
+
+- E3/loading: No pending state on rows by decision D-20; the tag appears in place when a result is saved.
+- E3/error: No failed label on rows by decision D-20; failure is shown on the reader category line and AI analysis page.
+- E3/zero-one-many: An article has at most one category, so there is never more than one tag.
+- E5/partial: The card has only bundled static content; it cannot be partly filled.
+- E5/zero-one-many: There is at most one setup card.
+- E9/empty: The disclosure is bundled static copy and is never empty.
+- E9/partial: All disclosure lines always show, including the Google note; there is no partial variant.
+- E9/zero-one-many: The disclosure has a fixed set of items.
+- E11/zero-one-many: A feed has exactly zero or one source country, covered by empty and populated.
+- E12/loading: The country list is generated on the device from bundled data; there is no asynchronous load.
 
 ---
 
@@ -578,12 +676,12 @@ No new UI dependencies.
 
 ## Checker Sign-Off
 
-- [ ] Dimension 1 Copywriting: PASS
-- [ ] Dimension 2 Visuals: PASS
-- [ ] Dimension 3 Color: PASS
-- [ ] Dimension 4 Typography: PASS
-- [ ] Dimension 5 Spacing: PASS
-- [ ] Dimension 6 Registry Safety: PASS
-- [ ] Dimension 7 Inventory Provenance: PASS
+- [x] Dimension 1 Copywriting: PASS
+- [x] Dimension 2 Visuals: PASS
+- [x] Dimension 3 Color: PASS
+- [x] Dimension 4 Typography: PASS
+- [x] Dimension 5 Spacing: PASS
+- [x] Dimension 6 Registry Safety: PASS
+- [x] Dimension 7 Inventory Provenance: PASS
 
-**Approval:** pending
+**Approval:** approved 2026-11-26
