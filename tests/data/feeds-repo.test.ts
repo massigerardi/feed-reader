@@ -707,4 +707,141 @@ describe('feed repository', () => {
       });
     });
   });
+
+  describe('insertFeeds', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => newFeed(`feed-${i}`));
+
+    it('saves every feed unfetched, created at now, in chunks, and returns the count', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      expect(await repo.insertFeeds(many(120), 7)).toBe(120);
+      expect(count(sqlite, 'feeds')).toBe(120);
+      expect(
+        sqlite
+          .prepare(
+            'SELECT count(*) AS n FROM feeds WHERE created_at = 7 AND last_fetched_at IS NULL AND last_new_article_at IS NULL',
+          )
+          .get(),
+      ).toEqual({ n: 120 });
+      expect(count(sqlite, 'articles')).toBe(0);
+    });
+
+    it('stores a null favicon even when the input has one', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      await repo.insertFeeds(
+        [
+          {
+            ...newFeed('One'),
+            siteUrl: 'https://example.com/',
+            favicon: 'data:image/png;base64,AA==',
+          },
+        ],
+        1,
+      );
+      expect(sqlite.prepare('SELECT favicon, site_url FROM feeds').all()).toEqual([
+        { favicon: null, site_url: 'https://example.com/' },
+      ]);
+    });
+
+    it('saves no feed when a later chunk fails', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      await repo.insertWithArticles(newFeed('Existing'), [], 1);
+      sqlite.exec(
+        "CREATE TRIGGER fail_feed_60 BEFORE INSERT ON feeds WHEN NEW.url_key = 'example.com/feed-60' BEGIN SELECT RAISE(ABORT, 'boom'); END",
+      );
+      await expect(repo.insertFeeds(many(120), 2)).rejects.toThrow();
+      expect((await repo.list()).map((feed) => feed.title)).toEqual(['Existing']);
+    });
+
+    it('saves nothing for an empty list', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      expect(await createFeedRepo(db).insertFeeds([], 1)).toBe(0);
+      expect(count(sqlite, 'feeds')).toBe(0);
+    });
+  });
+
+  describe('fillMissingMetadata', () => {
+    const row = (
+      sqlite: Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'],
+      id: number,
+    ) => sqlite.prepare('SELECT favicon, site_url FROM feeds WHERE id = ?').get(id);
+
+    it('fills favicon and site_url where they are NULL', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [], 1);
+      await repo.fillMissingMetadata(feed.id, {
+        favicon: 'data:image/png;base64,AA==',
+        siteUrl: 'https://example.com/',
+      });
+      expect(row(sqlite, feed.id)).toEqual({
+        favicon: 'data:image/png;base64,AA==',
+        site_url: 'https://example.com/',
+      });
+    });
+
+    it('never overwrites a stored value, and leaves NULL when given null', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const both = await repo.insertWithArticles(
+        {
+          ...newFeed('Both'),
+          favicon: 'data:image/png;base64,OLD=',
+          siteUrl: 'https://old.example/',
+        },
+        [],
+        1,
+      );
+      const siteOnly = await repo.insertWithArticles(
+        { ...newFeed('Site'), siteUrl: 'https://old.example/' },
+        [],
+        1,
+      );
+      const neither = await repo.insertWithArticles(newFeed('Neither'), [], 1);
+      const fill = { favicon: 'data:image/png;base64,NEW=', siteUrl: 'https://new.example/' };
+      await repo.fillMissingMetadata(both.id, fill);
+      await repo.fillMissingMetadata(siteOnly.id, fill);
+      await repo.fillMissingMetadata(neither.id, { favicon: null, siteUrl: null });
+      expect(row(sqlite, both.id)).toEqual({
+        favicon: 'data:image/png;base64,OLD=',
+        site_url: 'https://old.example/',
+      });
+      expect(row(sqlite, siteOnly.id)).toEqual({
+        favicon: 'data:image/png;base64,NEW=',
+        site_url: 'https://old.example/',
+      });
+      expect(row(sqlite, neither.id)).toEqual({ favicon: null, site_url: null });
+    });
+
+    it('changes only those two columns, of that feed only', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [], 1);
+      await repo.insertWithArticles(newFeed('Two'), [], 1);
+      const before = sqlite.prepare('SELECT * FROM feeds ORDER BY id').all() as object[];
+      await repo.fillMissingMetadata(feed.id, {
+        favicon: 'data:image/png;base64,AA==',
+        siteUrl: 'https://example.com/',
+      });
+      expect(sqlite.prepare('SELECT * FROM feeds ORDER BY id').all()).toEqual([
+        { ...before[0], favicon: 'data:image/png;base64,AA==', site_url: 'https://example.com/' },
+        before[1],
+      ]);
+    });
+
+    it('changes nothing for a removed feed', async () => {
+      const { db, sqlite } = await createMigratedDatabase();
+      const repo = createFeedRepo(db);
+      const feed = await repo.insertWithArticles(newFeed('One'), [article('guid:a')], 1);
+      sqlite.prepare('UPDATE articles SET is_starred = 1').run();
+      await repo.removeFeed(feed.id, 2);
+      await repo.fillMissingMetadata(feed.id, {
+        favicon: 'data:image/png;base64,AA==',
+        siteUrl: 'https://example.com/',
+      });
+      expect(row(sqlite, feed.id)).toEqual({ favicon: null, site_url: null });
+    });
+  });
 });

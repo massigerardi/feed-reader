@@ -188,6 +188,39 @@ export function createFeedRepo(db: AppDatabase) {
       );
     },
 
+    // Saves imported feeds, unfetched and without articles, in one transaction: all or nothing.
+    // The favicon is always null, whatever the input; the first refresh fills it. Returns how many
+    // were saved.
+    insertFeeds(newFeeds: NewFeed[], now: number): Promise<number> {
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          for (const chunk of chunks(newFeeds)) {
+            await tx
+              .insert(feeds)
+              .values(chunk.map((feed) => ({ ...feed, favicon: null, createdAt: now })));
+          }
+          return newFeeds.length;
+        }),
+      );
+    },
+
+    // Fills the favicon and site URL of a followed feed where they are still NULL; a stored value
+    // is never overwritten.
+    fillMissingMetadata(
+      id: number,
+      { favicon, siteUrl }: { favicon: string | null; siteUrl: string | null },
+    ): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({
+            favicon: sql`COALESCE(${feeds.favicon}, ${favicon})`,
+            siteUrl: sql`COALESCE(${feeds.siteUrl}, ${siteUrl})`,
+          })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
     insertNewArticleIds,
 
     // insertNewArticleIds, counting the articles it added.
