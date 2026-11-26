@@ -84,7 +84,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **SET-04**: User can choose the model per provider, with a cheap recommended default pre-filled
 - [ ] **SET-05**: User sees articles analyzed and tokens used today and this month
 - [ ] **SET-06**: User can set a daily token cap; analysis pauses when reached and the app says so
-- [ ] **SET-07**: The app discloses that article titles and text are sent to the chosen provider, during setup and in Settings
+- [ ] **SET-07**: The app discloses that article titles, links and feed country codes are sent to the chosen provider, during setup and in Settings
 - [ ] **SET-08**: The app requires no account and contains no analytics or trackers; all data stays on the device
 - [x] **SET-09**: The UI is in English with all strings externalized for future translation
 

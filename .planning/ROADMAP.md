@@ -152,7 +152,7 @@ Plans:
 **Requirements**: AI-01, AI-02, AI-03, AI-05, AI-06, AI-07, SET-01, SET-02, SET-03, SET-04, SET-05, SET-06, SET-07, LIST-06, DIST-05
 **Success Criteria** (what must be TRUE):
   1. API key setup works end to end:
-     - The user picks "Own API key" in a backend picker. The picker explains the privacy and cost implications of each option and discloses that article titles and text are sent to the chosen provider.
+     - The user picks "Own API key" in a backend picker. The picker explains the privacy and cost implications of each option and discloses that article titles, links and feed country codes are sent to the chosen provider.
      - The user connects an Anthropic, OpenAI, Google Gemini or OpenAI-compatible key and picks a model. A cheap model is pre-filled as the default.
      - One tap confirms that the key and model work.
      - The key is masked in the UI, encrypted with the Keystore, never logged and absent from Android backups.
