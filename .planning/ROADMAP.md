@@ -153,7 +153,7 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. API key setup works end to end:
      - The user picks "Own API key" in a backend picker. The picker explains the privacy and cost implications of each option and discloses that article titles, links and feed country codes are sent to the chosen provider.
-     - The user connects an Anthropic, OpenAI, Google Gemini or OpenAI-compatible key and picks a model. A cheap model is pre-filled as the default.
+     - The user connects an Anthropic, OpenAI or OpenAI-compatible key and picks a model. A cheap model is pre-filled as the default.
      - One tap confirms that the key and model work.
      - The key is masked in the UI, encrypted with the Keystore, never logged and absent from Android backups.
   2. Every newly fetched article, in any language, gets exactly one preset category: Politics, World, Country, Society, Economy, Tech, Science, Health, Sport, Culture/Cinema, Entertainment/Gossip or Other. Each article shows a pending, analyzed or failed status. Failures retry with backoff, and the UI stays responsive throughout.

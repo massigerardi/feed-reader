@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-With the user's own API key (Anthropic, OpenAI, Google Gemini or an OpenAI-compatible base URL), each article is sorted into exactly one of 12 preset categories, in any language, within a daily token cap, and the reading list can be browsed by category. Without a key the app stays a plain reader.
+With the user's own API key (Anthropic, OpenAI or an OpenAI-compatible base URL), each article is sorted into exactly one of 12 preset categories, in any language, within a daily token cap, and the reading list can be browsed by category. Without a key the app stays a plain reader.
 
 Not in this phase: filtering by user criteria, hiding unanalyzed articles (FILT-11), category override, background or on-device analysis.
 
@@ -46,7 +46,7 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 ### What is sent to the provider
 - **D-10:** Each article is sent as **title, article link and the feed's country code only** (plus the internal ref used to match results). No summary or article text, no feed name (publisher's or custom), no feed language. — **Reversibility:** costly — adding fields later is a prompt version bump and paid re-analysis, and changes the disclosure.
 - **D-11:** The link is the article's own link with any username and password removed. The feed's address is never sent.
-- **D-12:** The disclosure (SET-07) must name exactly what is sent, come before the first send, and state that Google's free tier uses submitted data.
+- **D-12:** The disclosure (SET-07) must name exactly what is sent, come before the first send. (Its Google free-tier statement is dropped with Gemini: D-26.)
 
 ### Queue, cost and failures
 - **D-13:** Connecting a key queues **every stored article, newest first**. This replaces the spec's 3-day window and 30-per-new-feed limit.
@@ -66,6 +66,10 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 - **D-23:** A prompt or taxonomy version change re-analyzes **nothing**. Stored results are kept; only articles without a result use the new prompt. This drops the spec's version-based requeue condition and its tests.
 - **D-24:** Reading-list rows carry no pending or failed label (confirms UI-SPEC open point 1). Status shows on the reader's category line and as counts on the AI analysis page.
 - **D-25:** The title, link and country payload (D-10) stays in Phase 3. The reserved filter verdicts keep their place in the output schema; Phase 4 decides whether to send more, knowing that means paid analysis.
+- **D-26:** **Google Gemini is not offered in Phase 3.** Research found its API terms restrict clients offered to users in the EEA, Switzerland and the UK to paid services and require users to be 18+. No Google provider option, adapter, SDK package, default model or Google disclosure or connect copy. This overrides the AI-SPEC, UI-SPEC and RESEARCH wherever they name Google.
+- **D-27:** An attempt is refunded **only when the request was certainly not billed**. A billed failure counts, so no article is paid for more than 3 times.
+- **D-28:** Saved articles of removed feeds are **not analyzed**. This narrows D-13 to articles of current feeds.
+- **D-29:** A backlog may use the whole daily cap; newer articles then wait for the next day. No reserve; newest first.
 
 ### Claude's Discretion
 - Progress indication during analysis, banner layout and copy (string catalog).
@@ -123,7 +127,7 @@ The planner must apply these and flag anything it cannot reconcile.
 - **Payload (D-08, D-10):** replaces feed title, host name, language and 600-character summary in §4/4b, rubric D10, token estimates, truncation limits, the prompt's source rule and `DEFINITIONS`, and the "label from the same input" evaluation note. Cost and batch figures need recomputing. The article link is now untrusted input to injection fixtures.
 - **Window (D-13):** replaces the 3-day / newest-30 queue and its tests. Estimates assuming a 600-article first run no longer bound the backlog.
 - **Definitions (D-02 to D-05):** align `prompts.ts` definitions with these rules.
-- **Known spec gaps to fix:** refund attempts only when a request was billed or never sent without allowing unbounded resends; count rejected and coerced items; send the same link once; honour a stopped run (§5, "Gaps These Checks Are Expected to Expose").
+- **Known spec gaps to fix:** refund attempts only when a request was certainly not billed (D-27), without allowing unbounded resends; count rejected and coerced items; send the same link once; honour a stopped run (§5, "Gaps These Checks Are Expected to Expose").
 
 ## Open for the user
 
@@ -134,6 +138,7 @@ Resolved at planning: re-analysis (D-23), Phase 4 payload (D-25). The SET-07 and
 <deferred>
 ## Deferred Ideas
 
+- **Google Gemini as a cloud provider (D-26):** revisit after the terms are read in full at the privacy review (DIST-03).
 - **Phase 4 (FILT-11), already decided here:** unanalyzed articles are hidden until analyzed; they are shown while analysis is paused (cap, key, offline), and shown as they are after 3 failed attempts. FILT-11's banner and setting stay in Phase 4.
 
 </deferred>

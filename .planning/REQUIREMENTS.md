@@ -46,7 +46,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 - [ ] **AI-01**: Each article is assigned exactly one category from the preset taxonomy — Politics, World, Country (domestic/national news for the source's country), Society, Economy, Tech, Science, Health, Sport, Culture/Cinema, Entertainment/Gossip, Other — with invalid model output mapped to Other
 - [ ] **AI-02**: Categorization and filtering work for articles in any language
-- [ ] **AI-03**: User can connect their own API key for Anthropic, OpenAI, Google Gemini, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …)
+- [ ] **AI-03**: User can connect their own API key for Anthropic, OpenAI, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …). Google Gemini is deferred pending a terms review (DIST-03)
 - [ ] **AI-04**: On supported devices user can select on-device AI (Gemini Nano); the app probes device capability, explains when it is unavailable, and analyzes while the app is open with visible progress
 - [ ] **AI-05**: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI
 - [ ] **AI-06**: Each article is analyzed at most once per criteria/prompt/taxonomy version — results are cached and articles are sent to the model in batches

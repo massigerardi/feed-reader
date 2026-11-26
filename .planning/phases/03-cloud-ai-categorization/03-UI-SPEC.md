@@ -248,7 +248,6 @@ Used by the consent step and by the "What is sent" section, from the same keys.
 | `ai.disclosure.linkNote` | A link from a private feed can contain personal codes added by the publisher. |
 | `ai.disclosure.when` | Every article stored on this phone is analyzed, newest first, then new articles as they arrive. |
 | `ai.disclosure.cost` | Your provider bills your key for this. A daily token limit caps the use. |
-| `ai.disclosure.google` | On Google Gemini's free tier, Google uses the data you send to improve its products. The paid tier doesn't. |
 | `ai.disclosure.terms` | Your provider handles this data under its own terms. |
 | `ai.disclosure.agree` / `decline` | **Agree and continue** / **Not now** |
 
@@ -260,9 +259,8 @@ If the planner changes the payload, the disclosure strings change in the same pl
 |---|---|
 | `ai.connect.title` / `editTitle` | Connect your key / Edit connection |
 | `ai.connect.providerHeader` | Provider |
-| `ai.connect.anthropic` / `openai` / `google` / `compatible` | Anthropic / OpenAI / Google Gemini / OpenAI-compatible |
+| `ai.connect.anthropic` / `openai` / `compatible` | Anthropic / OpenAI / OpenAI-compatible |
 | `ai.connect.compatibleHelp` | OpenRouter, Groq, a server on your network and others |
-| `ai.connect.googleNote` | On the free tier, Google uses the data you send to improve its products. |
 | `ai.connect.addressLabel` / `addressPlaceholder` | Base URL / https://openrouter.ai/api/v1 |
 | `ai.connect.cleartext` | This address isn't encrypted. Others on this network could read your key and the data sent. |
 | `ai.connect.keyLabel` / `keyOptionalLabel` | API key / API key (leave empty if your server needs none) |
@@ -456,12 +454,12 @@ New first section **AI analysis** (above Appearance) [default]: one `IonItem but
 ### Connect page `/settings/ai/connect`
 
 **Step 1, consent** (shown until the current disclosure version has been agreed; always before any article is sent):
-- Heading "Before you turn on analysis" (20/500), then the disclosure: intro, list header, 4 bullets, not sent, link note, when, cost, Google, terms. 16px body, 16px side padding, scrollable.
+- Heading "Before you turn on analysis" (20/500), then the disclosure: intro, list header, 4 bullets, not sent, link note, when, cost, terms. 16px body, 16px side padding, scrollable.
 - At the end of the content (not pinned, so it is read first): full-width **Agree and continue** (filled primary), then **Not now** (clear, `color="medium"`), 8px apart.
 - Not now or Back: return to the previous page, nothing stored or sent.
 
 **Step 2, form** (same route, replaces step 1), top to bottom, 16px between fields:
-1. **Provider** radio list: Anthropic, OpenAI, Google Gemini, OpenAI-compatible (with helper). No preselection on first setup [default]; the rest of the form appears once one is chosen. Google selected: the Google note below it with `warningOutline`.
+1. **Provider** radio list: Anthropic, OpenAI, OpenAI-compatible (with helper). No preselection on first setup [default]; the rest of the form appears once one is chosen.
 2. **Base URL** (compatible only), `type="url"`. Checked on blur and on submit. A local `http://` address shows the cleartext warning block (secondary surface, radius 8px, `warningOutline`) and is allowed (D-18); a public `http://` address is an error.
 3. **API key**, `type="password"`, `autocomplete="off"`, `autocorrect="off"`, `spellcheck="false"`. No reveal button [default]. When editing: empty field with "Leave empty to keep the saved key." If the provider or the address origin changes, that hint is replaced and a new key is required.
 4. **Model** (SET-04), free text, pre-filled with the provider's recommended default (AI-SPEC §4); empty for compatible. Helper: "Recommended low-cost model: {model}". When the value differs from the default: "Other models may cost more." and **Use recommended model**. Each provider remembers its typed model while the page is open.
@@ -630,7 +628,7 @@ Produced by the UI-consideration probe (step 9.5) after checker approval. **All 
 - E5/partial: The card has only bundled static content; it cannot be partly filled.
 - E5/zero-one-many: There is at most one setup card.
 - E9/empty: The disclosure is bundled static copy and is never empty.
-- E9/partial: All disclosure lines always show, including the Google note; there is no partial variant.
+- E9/partial: All disclosure lines always show; there is no partial variant.
 - E9/zero-one-many: The disclosure has a fixed set of items.
 - E11/zero-one-many: A feed has exactly zero or one source country, covered by empty and populated.
 - E12/loading: The country list is generated on the device from bundled data; there is no asynchronous load.
@@ -669,6 +667,8 @@ No new UI dependencies.
 12. The source country is suggested silently and shown in Feed settings only.
 
 **Not decided here:** which articles are re-analyzed after a prompt or taxonomy change (open in CONTEXT). No UI is specified for it.
+
+**Google Gemini removed (CONTEXT D-26):** the provider option, its note and its disclosure line were taken out after approval.
 
 **Superseded AI-SPEC items:** the 5-attempt cap and manual retry (D-16: 3 attempts, no button), the 600-character summary and feed name in the payload (D-10), and the 3-day window (D-13).
 
