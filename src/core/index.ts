@@ -28,3 +28,9 @@ export {
 } from './feed/parse';
 export { feedUrlKey, normalizeFeedInput } from './feed/url';
 export type { FeedFormat, NormalizedFeed, NormalizedItem } from './model/feed';
+export {
+  OPML_MAX_BYTES,
+  type OpmlEntry,
+  type ParseOpmlResult,
+  parseOpmlFeeds,
+} from './opml/opml';

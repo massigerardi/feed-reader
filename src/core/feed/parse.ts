@@ -44,7 +44,7 @@ function first(...values: (string | undefined)[]): string | null {
 }
 
 // Strips tags, decodes leftover entities (CDATA, double escaping) and collapses whitespace.
-function plainText(value: string | null): string | null {
+export function plainText(value: string | null): string | null {
   if (value === null) {
     return null;
   }
