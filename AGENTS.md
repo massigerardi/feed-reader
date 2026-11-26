@@ -28,7 +28,8 @@ repository in `src/data/`, the HTTP and DB adapters with their web stand-ins in
 tab shell in `src/ui/`. Re-fetching a feed exists (FEED-07): the refresh service
 `src/services/feeds/refreshFeed.ts` (exported as `refreshFeedById`) adds only
 articles the feed does not have, through the repository's `insertNewArticleIds`; on
-the feed's own row it writes only the health columns (FEED-06).
+the feed's own row it writes only the health columns (FEED-06), and a NULL `favicon` /
+`site_url` through `fillMissingMetadata` (DATA-01).
 The schema holds the analysis-state tables (`article_classification`, `criteria`,
 `criterion_matches`, `analysis_state`, `article_override`), without repositories
 that write them yet. The reading list
@@ -119,8 +120,8 @@ menu open; a sort choice and Mark all as read close it. `listVisible` takes
 LIST-07) loaded the list, so
 an article read while the list is shown (in the reader or by Mark all as read) keeps its
 row, dimmed, until the list loads again. The page resets it to `Date.now()` when Unread
-only is toggled, when the sort order changes, when a refresh completes with `done` (pull
-or automatic; `useRefreshAll` bumps `useRefreshesDone()` in `src/ui/refreshStatus.ts`)
+only is toggled, when the sort order changes, when a refresh completes with `done` (pull,
+automatic or after an import; `useRefreshAll` bumps `useRefreshesDone()` in `src/ui/refreshStatus.ts`)
 and when the List tab is entered again from another tab. Coming back from the reader is
 not a reset: a row tap sets a flag that the next `useIonViewWillEnter` clears. With
 Unread only on, `since` is part of the list's query key, and the previous cutoff's rows
@@ -457,7 +458,9 @@ unreadable copy, `empty` the same header with the empty copy, and no refresh run
 after the gear (`src/ui/components/FeedsMenu.tsx`, the `ReadingOrderMenu` popover pattern) with one item, Import OPML
 (`cloudDownloadOutline`), and `FirstRunEmptyState` takes `onImportOpml`; both tabs pass the hook's
 `importFromFile`. The fixtures are `fixtures/feeds/subscriptions-nested.opml`, `subscriptions-empty.opml` and
-`not-opml.opml` (`tests/e2e/opml.spec.ts`).
+`not-opml.opml` (`tests/e2e/opml.spec.ts`). The `QueryClient` in `src/main.tsx` defaults every query to
+`networkMode: 'always'`, since all of them read the local database or Preferences, so an import made offline
+shows its feeds at once (the refresh after it returns `offline`).
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.

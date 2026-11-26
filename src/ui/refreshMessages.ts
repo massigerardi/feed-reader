@@ -1,5 +1,6 @@
 // The toast a refresh ends with (UI-SPEC I-5, I-6), or null when there is nothing to say. An
-// automatic refresh and the one after an import are silent when offline. `view` asks for a View action that opens the Feeds tab.
+// automatic refresh and the one after an import are silent when offline. `view` asks for a View
+// action that opens the Feeds tab.
 import type { RefreshAllResult } from '../services/feeds/refreshAll';
 import { format, plural, strings } from './strings';
 
