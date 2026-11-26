@@ -62,8 +62,12 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 - **D-21:** When analysis is paused (daily cap, rejected key, offline), a banner says why (SET-06).
 - **D-22:** Without a key: one card above the list pointing to AI setup, dismissible for good; setup stays in Settings; no chip row until a key is connected.
 
+### Decided at planning (2026-11-26)
+- **D-23:** A prompt or taxonomy version change re-analyzes **nothing**. Stored results are kept; only articles without a result use the new prompt. This drops the spec's version-based requeue condition and its tests.
+- **D-24:** Reading-list rows carry no pending or failed label (confirms UI-SPEC open point 1). Status shows on the reader's category line and as counts on the AI analysis page.
+- **D-25:** The title, link and country payload (D-10) stays in Phase 3. The reserved filter verdicts keep their place in the output schema; Phase 4 decides whether to send more, knowing that means paid analysis.
+
 ### Claude's Discretion
-- How pending and failed status is surfaced (AI-05, success criterion 2). The user asked for failed articles to appear "as they are", so avoid per-row labels unless the criterion cannot be met without them; confirm with the user if so.
 - Progress indication during analysis, banner layout and copy (string catalog).
 - Not discussed, so the AI-SPEC proposals stand until revisited: default models per provider, evaluation languages, labelers, quality pass marks, the Phase 3 exit, and whether real feed text may enter the public repository (use hand-written fixtures until agreed). The AI-08 threshold stays with Phase 4.
 
@@ -121,11 +125,9 @@ The planner must apply these and flag anything it cannot reconcile.
 - **Definitions (D-02 to D-05):** align `prompts.ts` definitions with these rules.
 - **Known spec gaps to fix:** refund attempts only when a request was billed or never sent without allowing unbounded resends; count rejected and coerced items; send the same link once; honour a stopped run (§5, "Gaps These Checks Are Expected to Expose").
 
-## Open for the user (raise during planning)
+## Open for the user
 
-- **Re-analysis after a prompt or taxonomy change:** the spec re-analyzes the window; with D-13 the window is every stored article, which the user pays for. Which articles should be re-analyzed is undecided.
-- **Wording:** SET-07 and success criterion 1 say "titles and text" are sent; D-10 sends no text.
-- **Phase 4 impact:** the same call reserves filter verdicts, so filtering would judge titles and links only unless the payload changes (a paid re-analysis).
+Resolved at planning: re-analysis (D-23), Phase 4 payload (D-25). The SET-07 and success criterion 1 wording was aligned with D-10 in commit 80a2053.
 
 </specifics>
 
