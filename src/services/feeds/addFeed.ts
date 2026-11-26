@@ -5,16 +5,14 @@ import {
   feedUrlKey,
   type NormalizedFeed,
   normalizeFeedInput,
-  sniffFaviconType,
 } from '../../core';
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
 import type { HttpPort } from '../../platform/httpPort';
-import { bytesToBase64 } from '../bytes';
-import { FEED_MAX_BYTES, type FetchedPage, fetchFeed, isSuccess, toNewArticles } from './fetchFeed';
+import { fetchFavicon } from './favicon';
+import { FEED_MAX_BYTES, type FetchedPage, fetchFeed, toNewArticles } from './fetchFeed';
 
 export { FEED_MAX_BYTES };
-export const FAVICON_MAX_BYTES = 100 * 1024;
 
 export type AddFeedError =
   | 'invalid-url'
@@ -42,18 +40,6 @@ export type AddFeedDeps = {
 
 // `discover: false` adds the URL only as a feed, so a picked candidate never starts another round.
 export type AddFeedOptions = { discover: boolean };
-
-// /favicon.ico on the page's origin as a data: URI, or null. Never blocks adding the feed.
-async function fetchFavicon(http: HttpPort, pageUrl: string): Promise<string | null> {
-  const response = await http.get(new URL('/favicon.ico', pageUrl).href, {
-    maxBytes: FAVICON_MAX_BYTES,
-  });
-  if (!response.ok || !isSuccess(response.status)) {
-    return null;
-  }
-  const type = sniffFaviconType(response.body);
-  return type === null ? null : `data:${type};base64,${bytesToBase64(response.body)}`;
-}
 
 // What fetching a URL that should be a feed came to: a feed, one feed found on a web page (to be
 // used as if its URL had been typed), several for the user to choose from, or an error.

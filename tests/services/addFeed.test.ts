@@ -3,12 +3,8 @@ import type { FeedCandidate } from '../../src/core';
 import { parseFeedBody } from '../../src/core/feed/parse';
 import { createFeedRepo } from '../../src/data/repos/feeds';
 import type { HttpPort, HttpResult } from '../../src/platform/httpPort';
-import {
-  type AddFeedDeps,
-  addFeed,
-  FAVICON_MAX_BYTES,
-  FEED_MAX_BYTES,
-} from '../../src/services/feeds/addFeed';
+import { type AddFeedDeps, addFeed, FEED_MAX_BYTES } from '../../src/services/feeds/addFeed';
+import { FAVICON_MAX_BYTES } from '../../src/services/feeds/favicon';
 import { readFixture } from '../core/feed/fixtures';
 import { count, createMigratedDatabase } from '../data/testDatabase';
 

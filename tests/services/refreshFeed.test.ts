@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createFeedRepo } from '../../src/data/repos/feeds';
 import type { HttpPort, HttpResult } from '../../src/platform/httpPort';
 import { addFeed, FEED_MAX_BYTES } from '../../src/services/feeds/addFeed';
+import { FAVICON_MAX_BYTES } from '../../src/services/feeds/favicon';
 import { type RefreshFeedDeps, refreshFeed } from '../../src/services/feeds/refreshFeed';
 import { readFixture } from '../core/feed/fixtures';
 import { count, createMigratedDatabase } from '../data/testDatabase';
@@ -434,6 +435,118 @@ describe('refreshFeed', () => {
 
       serve({ ok: false, error: 'network' });
       expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({ kind: 'network' });
+    });
+  });
+
+  describe('the favicon of an imported feed', () => {
+    const FAVICON_URL = 'https://fixtures.local/favicon.ico';
+    const FAVICON = `data:image/x-icon;base64,${Buffer.from(readFixture('favicon.ico')).toString('base64')}`;
+
+    // Imports FEED_URL the way an OPML import saves it (unfetched, no favicon, no site URL) and
+    // serves the rss2-utf8-content fixture for it, and the favicon unless left out.
+    async function imported({ favicon = true } = {}) {
+      const { db, sqlite } = await createMigratedDatabase();
+      const responses: Record<string, HttpResult> = {
+        [FEED_URL]: ok(FEED_URL, readFixture('rss2-utf8-content.xml')),
+        ...(favicon && { [FAVICON_URL]: ok(FAVICON_URL, readFixture('favicon.ico')) }),
+      };
+      const { http, calls } = fakeHttp(responses);
+      const feeds = createFeedRepo(db);
+      await feeds.insertFeeds(
+        [
+          {
+            url: FEED_URL,
+            urlKey: 'fixtures.local/rss2-utf8-content.xml',
+            title: 'Imported',
+            siteUrl: null,
+            favicon: null,
+          },
+        ],
+        ADDED_AT,
+      );
+      const [feed] = await feeds.list();
+      const deps: RefreshFeedDeps = { http, feeds, now: () => REFRESHED_AT };
+      const row = () =>
+        sqlite
+          .prepare('SELECT title, favicon, site_url FROM feeds WHERE id = ?')
+          .get(feed.id) as Record<string, unknown>;
+      return { calls, feeds, deps, row, feedId: feed.id };
+    }
+
+    it('fills the favicon and site URL on the first successful refresh, once', async () => {
+      const { calls, deps, row, feedId } = await imported();
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 2 });
+      expect(row()).toEqual({
+        title: 'Imported',
+        favicon: FAVICON,
+        site_url: 'https://fixtures.local/',
+      });
+      expect(row().favicon).toMatch(/^data:image\//);
+      expect(calls).toEqual([
+        { url: FEED_URL, maxBytes: FEED_MAX_BYTES },
+        { url: FAVICON_URL, maxBytes: FAVICON_MAX_BYTES },
+      ]);
+
+      calls.length = 0;
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 0 });
+      expect(calls).toEqual([{ url: FEED_URL, maxBytes: FEED_MAX_BYTES }]);
+    });
+
+    it('makes no favicon request for a feed that already has one', async () => {
+      const { db } = await createMigratedDatabase();
+      const { http, calls } = fakeHttp({
+        [FEED_URL]: ok(FEED_URL, readFixture('rss2-utf8-content.xml')),
+      });
+      const feeds = createFeedRepo(db);
+      const feed = await feeds.insertWithArticles(
+        {
+          url: FEED_URL,
+          urlKey: 'fixtures.local/rss2-utf8-content.xml',
+          title: 'Added',
+          siteUrl: null,
+          favicon: FAVICON,
+        },
+        [],
+        ADDED_AT,
+      );
+      expect(feed.lastNewArticleAt).toBeNull();
+      expect(await refreshFeed(feed.id, { http, feeds, now: () => REFRESHED_AT })).toEqual({
+        kind: 'refreshed',
+        added: 2,
+      });
+      expect(calls).toEqual([{ url: FEED_URL, maxBytes: FEED_MAX_BYTES }]);
+    });
+
+    it('keeps the result refreshed when the favicon fetch fails, and tries again while the feed is empty', async () => {
+      const { calls, deps, row, feedId } = await imported({ favicon: false });
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 2 });
+      expect(row()).toMatchObject({ favicon: null, site_url: 'https://fixtures.local/' });
+      expect(calls.map((call) => call.url)).toEqual([FEED_URL, FAVICON_URL]);
+    });
+
+    it('keeps the result refreshed when the metadata write fails', async () => {
+      const { deps, row, feedId } = await imported();
+      const feeds = {
+        ...deps.feeds,
+        fillMissingMetadata: async () => {
+          throw new Error('boom');
+        },
+      };
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({
+        kind: 'refreshed',
+        added: 2,
+      });
+      expect(row()).toMatchObject({ favicon: null });
+    });
+
+    it('makes no favicon request when the refresh fails', async () => {
+      const { deps, row, feedId } = await imported();
+      const { http, calls } = fakeHttp({
+        [FAVICON_URL]: ok(FAVICON_URL, readFixture('favicon.ico')),
+      });
+      expect(await refreshFeed(feedId, { ...deps, http })).toEqual({ kind: 'network' });
+      expect(row()).toMatchObject({ favicon: null, site_url: null });
+      expect(calls.map((call) => call.url)).toEqual([FEED_URL]);
     });
   });
 });
