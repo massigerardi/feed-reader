@@ -20,7 +20,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 ### Reading List
 
 - [x] **LIST-01**: User sees a reading list of non-filtered articles, newest first (oldest-first option), that scrolls smoothly with thousands of articles
-- [ ] **LIST-02**: Each article row shows title, source name and favicon, relative time, category chip, and thumbnail when available
+- [x] **LIST-02**: Each article row shows title, source name and favicon, relative time, category chip, and thumbnail when available
 - [x] **LIST-03**: Opening an article marks it read; user can toggle read/unread manually; read rows are visually dimmed
 - [x] **LIST-04**: User can mark all articles in the current view (all / category / feed) as read, with an undo
 - [x] **LIST-05**: User can toggle "unread only" and the choice persists
@@ -165,7 +165,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FEED-06 | Phase 2 | Complete |
 | FEED-07 | Phase 1 | Complete |
 | LIST-01 | Phase 1 | Complete |
-| LIST-02 | Phase 2 | Pending |
+| LIST-02 | Phase 2 | Complete |
 | LIST-03 | Phase 2 | Complete |
 | LIST-04 | Phase 2 | Complete |
 | LIST-05 | Phase 2 | Complete |
