@@ -14,7 +14,7 @@ are ticked in `.planning/REQUIREMENTS.md`, and checks it off with its job id.
 - [x] FEED-04: User can rename a feed, change its URL, or remove it [phase 2] (after LIST-07, FEED-02) → 024-feed-settings
 - [x] FEED-05: User sees a feed list with title, favicon and unread count per feed [phase 2] (after READ-07) → 021-feed-list-counts
 - [x] FEED-06: User sees per-feed health: last fetch time, last error, and a "not updated in N days" indicator [phase 2] (after FEED-05) → 022-feed-health
-- [ ] LIST-02: Each article row shows title, source name and favicon, relative time, category chip, and thumbnail when available [phase 2] (after READ-08)
+- [x] LIST-02: Each article row shows title, source name and favicon, relative time, category chip, and thumbnail when available [phase 2] (after READ-08) → 029-full-article-row
 - [x] LIST-03: Opening an article marks it read; user can toggle read/unread manually; read rows are visually dimmed [phase 2] (after READ-01) → 011-read-state
 - [x] LIST-04: User can mark all articles in the current view (all / category / feed) as read, with an undo [phase 2] (after BG-03) → 014-mark-all-read
 - [x] LIST-05: User can toggle "unread only" and the choice persists [phase 2] (after LIST-04) → 015-unread-only-toggle
@@ -30,6 +30,7 @@ are ticked in `.planning/REQUIREMENTS.md`, and checks it off with its job id.
 - [x] READ-05: User can move to the next/previous article within the current list context [phase 2] (after LIST-10) → 019-reader-prev-next
 - [x] READ-07: User can share an article's link via the Android share sheet [phase 2] (after READ-05) → 020-share-article-link
 - [x] READ-08: User can read previously fetched articles (feed content and extracted text) while offline [phase 2] (after READ-04) → 028-offline-reading
-- [ ] DATA-01: User can import feeds from an OPML file (nested outlines, duplicates tolerated) and sees a summary (imported / duplicates / invalid) [phase 2] (after LIST-02)
-- [ ] DATA-02: User can export feeds as an OPML file [phase 2] (after DATA-01)
+- [x] DATA-01: User can import feeds from an OPML file (nested outlines, duplicates tolerated) and sees a summary (imported / duplicates / invalid) [phase 2] (after LIST-02) → 030-opml-import
+- [x] DATA-02: User can export feeds as an OPML file [phase 2] (after DATA-01) → 031-opml-export
 - [x] BG-03: When opened, the app refreshes automatically if data is older than 15 minutes [phase 2] (after LIST-08) → 013-auto-refresh-on-open
+- [ ] Fix the flaky e2e test "Unread only is shared with the List tab, and a read feed is All caught up" (`tests/e2e/feeds.spec.ts:542`): the popover can stay open after Escape, failing about 8 runs in 15 on development
