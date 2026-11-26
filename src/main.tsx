@@ -23,7 +23,10 @@ import './ui/theme/theme.css';
 
 setupIonicReact({ mode: 'md' });
 
-const queryClient = new QueryClient();
+// Every query reads the device's own database or preferences, so none waits for a connection:
+// TanStack Query would otherwise pause them while offline, and a list would not show what was just
+// saved (an import, say) until the connection came back.
+const queryClient = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } });
 
 const root = document.getElementById('root');
 if (!root) {

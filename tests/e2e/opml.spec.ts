@@ -203,6 +203,35 @@ for (const [name, file, message] of [
   });
 }
 
+test('an import made offline shows its feeds at once on both tabs', async ({ page, context }) => {
+  await start(page, '/list');
+  await context.setOffline(true);
+  await pick(
+    page,
+    () =>
+      emptyState(page)
+        .getByRole('button', { name: strings.emptyStates.firstRun.importOpml })
+        .click(),
+    NESTED,
+  );
+  await expectSummary(page);
+  await alertButtons(page).click();
+  await expect(alert(page)).toHaveCount(0);
+
+  // The List tab leaves the first-run state for its empty list; nothing could be fetched.
+  await expect(emptyState(page).locator('h2')).toHaveText(strings.emptyStates.noArticles.heading);
+  await page.locator('ion-tab-button[tab="feeds"]').click();
+  await expect(page).toHaveURL(/\/feeds$/);
+  await expect(feedRows(page).locator('.feed-title')).toHaveText(IMPORTED_TITLES);
+  await expect(feedRows(page).locator('.feed-health').first()).toHaveText(
+    strings.feeds.row.neverUpdated,
+  );
+  await expect(emptyState(page)).toHaveCount(0);
+  // The refresh after the import is silent offline.
+  await expect(page.locator('ion-toast')).toHaveCount(0);
+  await context.setOffline(false);
+});
+
 test('a cancelled picker shows no loading, no alert and adds nothing', async ({ page }) => {
   await start(page, '/feeds');
   const chooser = page.waitForEvent('filechooser');
