@@ -27,8 +27,9 @@ test.afterEach(() => {
 const sheet = (page: Page) => page.locator('ion-modal.show-modal');
 const rows = (page: Page) => page.locator('.reading-row');
 const titles = (page: Page) => page.locator('.reading-row-title');
+// The ⋮ of the page on screen; the Feeds tab has one too, and stays mounted when hidden.
 const menuButton = (page: Page) =>
-  page.getByRole('button', { name: strings.readingList.moreOptions });
+  page.getByRole('button', { name: strings.readingList.moreOptions }).filter({ visible: true });
 // The open popover; a dismissed inline one stays in the DOM, hidden.
 const popover = (page: Page) => page.locator('ion-popover:not(.overlay-hidden)');
 
@@ -42,9 +43,16 @@ async function addFeed(page: Page, url: string) {
   await expect(sheet(page)).toHaveCount(0, { timeout: 30_000 });
 }
 
+// Waits until the tab switch has shown the page titled `title` alone, so a ⋮ found next is not the
+// previous page's (the Feeds tab has one too).
+async function expectOnlyPageShown(page: Page, title: string) {
+  await expect(page.locator('ion-header ion-title').filter({ visible: true })).toHaveText([title]);
+}
+
 async function openList(page: Page) {
   await page.locator('ion-tab-button[tab="list"]').click();
   await expect(page).toHaveURL(/\/list$/);
+  await expectOnlyPageShown(page, strings.app.name);
 }
 
 async function chooseOrder(page: Page, label: string) {
@@ -208,13 +216,16 @@ const firstRunAddFeed = (page: Page) =>
   emptyState(page).getByRole('button', { name: strings.emptyStates.firstRun.addFeed });
 const { firstRun } = strings.emptyStates;
 
-// The first-run state's icon, copy and filled Add feed button, inside the content with the refresher.
+// The first-run state's icon, copy, filled Add feed button and outlined Import OPML button, inside
+// the content with the refresher.
 async function expectFirstRun(page: Page) {
   await expect(emptyState(page).locator('h2')).toHaveText(firstRun.heading);
   await expect(emptyState(page).locator('p')).toHaveText(firstRun.body);
   await expect(emptyState(page).locator('ion-icon')).toHaveAttribute('aria-hidden', 'true');
-  await expect(emptyState(page).locator('ion-button')).toHaveCount(1);
-  await expect(emptyState(page).locator('ion-button')).toHaveAttribute('fill', 'solid');
+  const buttons = emptyState(page).locator('ion-button');
+  await expect(buttons).toHaveText([firstRun.addFeed, firstRun.importOpml]);
+  await expect(buttons.nth(0)).toHaveAttribute('fill', 'solid');
+  await expect(buttons.nth(1)).toHaveAttribute('fill', 'outline');
   await expect(firstRunAddFeed(page)).toBeVisible();
   const content = page.locator('ion-content').filter({ has: emptyState(page) });
   await expect(content.locator(':scope > ion-refresher')).toHaveCount(1);

@@ -1,0 +1,4 @@
+/* The import summary holds one sentence per line. */
+.opml-summary-alert .alert-message {
+  white-space: pre-line;
+}

@@ -34,8 +34,9 @@ const sheet = (page: Page) => page.locator('ion-modal.show-modal');
 const rows = (page: Page) => page.locator('.reading-row');
 const titles = (page: Page) => page.locator('.reading-row-title');
 const articleRow = (page: Page, title: string) => rows(page).filter({ hasText: title });
+// The ⋮ of the page on screen; the Feeds tab has one too, and stays mounted when hidden.
 const menuButton = (page: Page) =>
-  page.getByRole('button', { name: strings.readingList.moreOptions });
+  page.getByRole('button', { name: strings.readingList.moreOptions }).filter({ visible: true });
 // The open popover; a dismissed inline one stays in the DOM, hidden.
 const popover = (page: Page) => page.locator('ion-popover:not(.overlay-hidden)');
 const markAllItem = (page: Page) =>
@@ -60,9 +61,16 @@ async function addFeed(page: Page, url: string) {
   await expect(sheet(page)).toHaveCount(0, { timeout: 30_000 });
 }
 
+// Waits until the tab switch has shown the page titled `title` alone, so a ⋮ found next is not the
+// previous page's (the Feeds tab has one too).
+async function expectOnlyPageShown(page: Page, title: string) {
+  await expect(page.locator('ion-header ion-title').filter({ visible: true })).toHaveText([title]);
+}
+
 async function openList(page: Page) {
   await page.locator('ion-tab-button[tab="list"]').click();
   await expect(page).toHaveURL(/\/list$/);
+  await expectOnlyPageShown(page, strings.app.name);
 }
 
 // Opens ⋮ and taps Mark all as read once the item is enabled; the popover closes.
@@ -76,6 +84,7 @@ async function markAllRead(page: Page) {
 async function openFeeds(page: Page) {
   await page.locator('ion-tab-button[tab="feeds"]').click();
   await expect(page).toHaveURL(/\/feeds$/);
+  await expectOnlyPageShown(page, strings.feeds.title);
 }
 
 // Opens ⋮, flips Unread only to `on` and closes the menu, which the switch leaves open.

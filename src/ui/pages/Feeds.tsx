@@ -22,10 +22,12 @@ import {
 import { add, alertCircle, ellipsisVertical, logoRss, timeOutline } from 'ionicons/icons';
 import { useState } from 'react';
 import { AddFeedSheet } from '../components/AddFeedSheet';
+import { FeedsMenu } from '../components/FeedsMenu';
 import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
 import { SettingsButton } from '../components/SettingsButton';
 import { type FeedHealthFields, feedHealthHint } from '../feedHealth';
 import { useFeeds } from '../feedsQuery';
+import { useOpmlImport } from '../opml/useOpml';
 import { useAutoRefreshing } from '../refreshStatus';
 import { formatRelativeTime } from '../relativeTime';
 import { format, locale, plural, strings } from '../strings';
@@ -76,7 +78,8 @@ function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
 }
 
 // The Feeds tab: the saved feeds with their health and unread counts, or the first-run state
-// without any, and the add button. A tap on a feed opens its articles, a tap on its ⋮ its settings.
+// without any, the add button and the ⋮ menu with Import OPML. A tap on a feed opens its articles,
+// a tap on its ⋮ its settings.
 // Pulling down refreshes every feed. The feeds are read again each time the tab is entered, since
 // reading elsewhere changes the counts while the tab stays mounted.
 export function Feeds() {
@@ -84,6 +87,7 @@ export function Feeds() {
   const [adding, setAdding] = useState(false);
   const { data: feeds, refetch } = useFeeds();
   const refresh = useRefreshAll();
+  const importFromFile = useOpmlImport();
   const autoRefreshing = useAutoRefreshing();
 
   useIonViewWillEnter(() => {
@@ -103,6 +107,7 @@ export function Feeds() {
         <IonToolbar>
           <IonTitle>{strings.feeds.title}</IonTitle>
           <SettingsButton />
+          <FeedsMenu onImportOpml={() => void importFromFile()} />
           {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
       </IonHeader>
@@ -110,7 +115,12 @@ export function Feeds() {
         <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>
           <IonRefresherContent />
         </IonRefresher>
-        {feeds?.length === 0 && <FirstRunEmptyState onAddFeed={() => setAdding(true)} />}
+        {feeds?.length === 0 && (
+          <FirstRunEmptyState
+            onAddFeed={() => setAdding(true)}
+            onImportOpml={() => void importFromFile()}
+          />
+        )}
         {feeds !== undefined && feeds.length > 0 && (
           <IonList>
             {feeds.map((feed) => (
