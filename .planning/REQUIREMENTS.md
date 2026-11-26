@@ -90,7 +90,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 ### Export / Import
 
-- [ ] **DATA-01**: User can import feeds from an OPML file (nested outlines, duplicates tolerated) and sees a summary (imported / duplicates / invalid)
+- [x] **DATA-01**: User can import feeds from an OPML file (nested outlines, duplicates tolerated) and sees a summary (imported / duplicates / invalid)
 - [ ] **DATA-02**: User can export feeds as an OPML file
 - [ ] **DATA-03**: User can export and import a versioned JSON file of settings, criteria, keyword rules and overrides; API keys are excluded
 
@@ -217,7 +217,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SET-07 | Phase 3 | Pending |
 | SET-08 | Phase 6 | Pending |
 | SET-09 | Phase 1 | Complete |
-| DATA-01 | Phase 2 | Pending |
+| DATA-01 | Phase 2 | Complete |
 | DATA-02 | Phase 2 | Pending |
 | DATA-03 | Phase 4 | Pending |
 | DIST-01 | Phase 1 | Complete |
