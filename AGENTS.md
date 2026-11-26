@@ -139,7 +139,7 @@ Unread only off through `changeUnreadOnly`) and No articles yet (no button) show
 List tab, with the ⋮ menu. `ReadingList` asks `Home` for them through its `emptyState`
 prop only once the query's own first page has loaded: never while the list loads nor over the
 previous cutoff's placeholder rows, so rows read in place stay until the list loads again
-(D-13). Import OPML in the first-run state comes with DATA-01.
+(D-13). The first-run state has Import OPML as its second, outlined button (DATA-01, below).
 Saved articles exist (LIST-09): `articles.is_starred` and `starred_at` (migration
 `0004_saved`) and the partial index `idx_articles_starred_sort_key` on
 `(COALESCE(published_at, fetched_at), id) WHERE is_starred = 1` (hand-written migration
@@ -424,6 +424,40 @@ for rendered rows with an `imageUrl` while `useLoadImages()` is `true`. The slot
 rendered with the setting off (or still being read) or without an image, is a 72×72 box (radius 8px, the
 secondary surface) while loading, then holds the `img` (`alt=""`, `object-fit: cover`, a 150ms fade, none with
 reduced motion), and is removed when the thumbnail resolves to null or errors.
+OPML import exists (DATA-01). `parseOpmlFeeds(bytes)` in `src/core/opml/opml.ts` (DOM-free, re-exported from
+`src/core`) returns `{ ok: true, entries, invalid }` (`OpmlEntry`: `url`, `title`, `siteUrl`) or `{ ok: false,
+error: 'unreadable' | 'empty' | 'too-large' }` and never throws: a body over `OPML_MAX_BYTES` (2 MB) is `too-large`
+before decoding; the text (`decodeFeedBody`) is `unreadable` when it contains `<!DOCTYPE` or `<!ENTITY` in any case,
+so no entity is ever expanded, or when feedsmith's `parseOpml` throws; the outlines are walked with an explicit
+stack, not recursion, and nothing below depth 64 is read (feedsmith's XML parser itself refuses more than 100 nested
+tags, which is `unreadable`). Folders (no `xmlUrl`) are flattened and not kept; each `xmlUrl` goes through
+`normalizeFeedInput`, and a null is counted as `invalid`; the title is the plain text (`plainText`, exported from
+`parse.ts`) of `title`, else `text`; `siteUrl` is an absolute http(s) `htmlUrl`, else null. feedsmith drops a body
+without outlines, so a file with no entries and no invalid ones is `empty`. The parser does not de-duplicate.
+`importOpml(bytes, { feeds, now })` in `src/services/opml/importOpml.ts` (wired as `importOpmlFile` in
+`src/services/opml/index.ts`) counts an entry whose `feedUrlKey` is already followed or seen earlier in the file as a
+duplicate and saves the rest with one call to the feed repository's `insertFeeds(newFeeds, now)`: one transaction in
+chunks of 50 on the write queue, all or nothing, `favicon` always null, `last_fetched_at` null (the Feeds row says
+"Not updated yet"), the title the entry's or else the URL's host. It fetches nothing; a database error is thrown.
+Imported feeds get their favicon on their first successful refresh: `fetchFavicon` and `FAVICON_MAX_BYTES` are in
+`src/services/feeds/favicon.ts` (shared with `addFeed`), and `refreshFeed`, after a `refreshed` result for a feed
+whose stored row has `favicon` and `last_new_article_at` both null, fetches `/favicon.ico` on the fetched feed's
+site (else the stored site URL, else the feed URL) and calls `fillMissingMetadata(id, { favicon, siteUrl })`, one
+`UPDATE` (followed feeds only) that sets each column to `COALESCE(column, ?)`; a feed with a favicon makes no such
+request, and a failure there never changes the refresh result. The file comes from `pickOpmlFile()` in
+`src/platform/filePicker.ts` (`text/x-opml`, `application/xml`, `text/xml` and `application/octet-stream`, one file,
+read as base64; null on cancel). `useOpmlImport()` in `src/ui/opml/useOpml.ts` returns `importFromFile()`: it picks a
+file (a cancel does nothing), shows the "Importing feeds…" `useIonLoading` (role `status`) while importing, then an
+"Import finished" alert with one plural line each for the feeds added (always) and, when non-zero, the duplicates and
+the invalid addresses (joined with a newline, shown with `white-space: pre-line` through `.opml-summary-alert`), and a
+single Done importing button. Its dismissal invalidates `FEEDS_QUERY_KEY` and runs `useRefreshAll()` with the
+`'import'` trigger, which shows the header progress bar like `'auto'` and the same toasts, silent offline; the user
+stays on the tab. An `unreadable` or `too-large` result or any failure shows "Couldn't import this file" with the
+unreadable copy, `empty` the same header with the empty copy, and no refresh runs. The Feeds header has a ⋮ menu
+after the gear (`src/ui/components/FeedsMenu.tsx`, the `ReadingOrderMenu` popover pattern) with one item, Import OPML
+(`cloudDownloadOutline`), and `FirstRunEmptyState` takes `onImportOpml`; both tabs pass the hook's
+`importFromFile`. The fixtures are `fixtures/feeds/subscriptions-nested.opml`, `subscriptions-empty.opml` and
+`not-opml.opml` (`tests/e2e/opml.spec.ts`).
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -498,6 +532,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   picker), many feeds (picker overflow) and no feed. No common feed path (`/feed`,
   `/rss.xml`, …) exists as a fixture, so every common-path probe on
   `fixtures.local` is a 404.
+- The OPML file picker (`src/platform/filePicker.ts`) works in the browser through the
+  plugin's web implementation, a hidden `<input type="file">`, which Playwright drives
+  with its `filechooser` event. The OPML fixtures are `fixtures/feeds/*.opml`, outside
+  the `.xml` feed corpus.
 - The browser database is `jeep-sqlite`, persisted in IndexedDB, so it survives a
   reload; a fresh browser profile starts empty. `sql.js` is pinned to 1.11.0 in
   `package.json` `overrides`, because jeep-sqlite 2.8 only works with that wasm.
@@ -513,7 +551,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 ## Rules
 
 - `src/core/` is pure TypeScript: no DOM, no `window`, no `@capacitor/*`. Only
-  `src/platform/` imports Capacitor plugins.
+  `src/platform/` imports Capacitor plugins, and only `src/platform/filePicker.ts` imports
+  `@capawesome/capacitor-file-picker`.
 - Native HTTP goes through the `CapacitorHttp` direct API in `src/platform/http.ts`.
   Global fetch patching stays off. It follows redirects only to http/https targets
   and refuses an https→http downgrade with a network error. Native requests store and send no
@@ -528,7 +567,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   overrides survive: no `INSERT OR REPLACE`, `onConflictDoUpdate` or delete-and-reinsert
   on `articles`. Only the feed repository's `removeFeed` and `pruneRemovedFeeds` delete
   articles, never ingest. The feed's own row is written by a refresh only in its health
-  columns, through `recordFetchResult`, and by Feed settings only in `custom_title`
+  columns, through `recordFetchResult`, and in a NULL `favicon` / `site_url`, through
+  `fillMissingMetadata`, which never overwrites a stored value; by an OPML import only as new
+  rows, through `insertFeeds`; and by Feed settings only in `custom_title`
   (`setCustomTitle`), `url` / `url_key` (`updateFeedUrl`), `full_article` (`setFullArticle`) and
   `removed_at` (`removeFeed`);
   article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
