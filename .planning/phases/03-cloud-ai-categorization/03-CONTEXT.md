@@ -70,6 +70,9 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 - **D-27:** An attempt is refunded **only when the request was certainly not billed**. A billed failure counts, so no article is paid for more than 3 times.
 - **D-28:** Saved articles of removed feeds are **not analyzed**. This narrows D-13 to articles of current feeds.
 - **D-29:** A backlog may use the whole daily cap; newer articles then wait for the next day. No reserve; newest first.
+- **D-30:** A change of provider, model or base URL **clears waits and pauses only**. Attempt counts are kept, so D-27's limit holds across connections; an article that failed 3 times stays uncategorized.
+- **D-31:** An article the provider rejects when sent alone **counts that attempt**, although the request is not billed. This is the one agreed exception to D-27's refund rule.
+- **D-32:** On a phone where consent was not given, nothing is sent until the user agrees there. A **restored** connection, with or without a key, asks for consent again before analysis resumes (D-12).
 
 ### Claude's Discretion
 - Progress indication during analysis, banner layout and copy (string catalog).
