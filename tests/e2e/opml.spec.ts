@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { shareOutline } from 'ionicons/icons';
 import { plural, strings } from '../../src/ui/strings';
 
 test.use({ viewport: { width: 412, height: 915 } });
@@ -61,15 +63,34 @@ const feedsHeaderBar = (page: Page) =>
   feedsContent(page).locator('xpath=..').locator(':scope > ion-header ion-progress-bar');
 const emptyState = (page: Page) => page.locator('.empty-state').filter({ visible: true });
 
-async function openFeedsMenuImport(page: Page) {
+async function openFeedsMenu(page: Page) {
   await page
     .getByRole('button', { name: strings.readingList.moreOptions })
     .filter({ visible: true })
     .click();
-  await page
-    .locator('ion-popover:not(.overlay-hidden) ion-item')
-    .filter({ hasText: strings.feeds.menu.importOpml })
-    .click();
+}
+
+const menuItems = (page: Page) => page.locator('ion-popover:not(.overlay-hidden) ion-item');
+const menuItem = (page: Page, text: string) => menuItems(page).filter({ hasText: text });
+
+async function openFeedsMenuImport(page: Page) {
+  await openFeedsMenu(page);
+  await menuItem(page, strings.feeds.menu.importOpml).click();
+}
+
+async function addFeed(page: Page, url: string) {
+  await page.locator('ion-fab-button').click();
+  const sheet = page.locator('ion-modal.show-modal');
+  await sheet.locator('input').fill(url);
+  await sheet.locator('ion-button[type="submit"]').click();
+  await expect(sheet).toHaveCount(0, { timeout: 30_000 });
+}
+
+// The local date as the export's file name writes it.
+function localDate(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 // Runs `open`, which opens the file picker, and picks `file` in it.
@@ -242,4 +263,49 @@ test('a cancelled picker shows no loading, no alert and adds nothing', async ({ 
   await expect(loading(page)).toHaveCount(0);
   await expect(alert(page)).toHaveCount(0);
   await expect(feedRows(page)).toHaveCount(0);
+});
+
+test('exports the followed feeds as an OPML download from the Feeds ⋮ menu', async ({ page }) => {
+  await start(page, '/feeds');
+  const urls = ['https://fixtures.local/rdf-rss1.xml', 'https://fixtures.local/atom-xml-base.xml'];
+  for (const url of urls) {
+    await addFeed(page, url);
+  }
+  await expect(feedRows(page)).toHaveCount(2);
+  const titles = await feedRows(page).locator('.feed-title').allTextContents();
+
+  await openFeedsMenu(page);
+  await expect(menuItems(page).locator('ion-label')).toHaveText([
+    strings.feeds.menu.importOpml,
+    strings.feeds.menu.exportOpml,
+  ]);
+  const exportItem = menuItem(page, strings.feeds.menu.exportOpml);
+  expect(
+    await exportItem
+      .locator('ion-icon')
+      .evaluate((icon) => (icon as HTMLElement & { icon?: string }).icon),
+  ).toBe(shareOutline);
+  await expect(exportItem).not.toHaveAttribute('disabled');
+  const download = page.waitForEvent('download');
+  await exportItem.click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`feed-reader-feeds-${localDate()}.opml`);
+  const text = await readFile(await file.path(), 'utf8');
+  for (const url of urls) {
+    expect(text).toContain(`xmlUrl="${url}"`);
+  }
+  for (const title of titles) {
+    expect(text).toContain(`title="${title}"`);
+  }
+  await expect(page.locator('ion-popover:not(.overlay-hidden)')).toHaveCount(0);
+  await expect(page.locator('ion-toast')).toHaveCount(0);
+});
+
+test('disables Export OPML with no feeds', async ({ page }) => {
+  await start(page, '/feeds');
+  await expect(emptyState(page)).toBeVisible();
+  await openFeedsMenu(page);
+  const exportItem = menuItem(page, strings.feeds.menu.exportOpml);
+  await expect(exportItem).toHaveAttribute('disabled', '');
+  await expect(exportItem).toHaveClass(/item-disabled/);
 });

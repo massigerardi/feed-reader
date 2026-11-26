@@ -1,9 +1,13 @@
 import { useIonAlert, useIonLoading } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { pickOpmlFile } from '../../platform/filePicker';
-import { type ImportOpmlResult, importOpmlFile } from '../../services/opml';
+import { writeCacheFile } from '../../platform/files';
+import { shareFile } from '../../platform/share';
+import { exportOpmlFile, type ImportOpmlResult, importOpmlFile } from '../../services/opml';
 import { FEEDS_QUERY_KEY } from '../feedsQuery';
 import { plural, strings } from '../strings';
+import { TAB_BAR_ID } from '../tabBar';
+import { useAppToast } from '../useAppToast';
 import { useRefreshAll } from '../useRefreshAll';
 import './useOpml.css';
 
@@ -69,5 +73,23 @@ export function useOpmlImport(): () => Promise<void> {
       message: result?.kind === 'empty' ? opml.errorEmpty : opml.errorUnreadable,
       buttons: [opml.done],
     });
+  };
+}
+
+// Export OPML (D-22, UI-SPEC I-11): generates the whole file, writes it to the cache and only then
+// opens the share sheet. A closed sheet shows nothing; any failure shows a toast above the tab bar.
+// No loading overlay and no alert.
+export function useOpmlExport(): () => Promise<void> {
+  const showToast = useAppToast();
+
+  return async () => {
+    const { opml } = strings;
+    try {
+      const { fileName, text } = await exportOpmlFile();
+      const uri = await writeCacheFile(fileName, text);
+      await shareFile({ uri, fileName, dialogTitle: opml.exportTitle });
+    } catch {
+      await showToast({ message: opml.exportFailed, anchor: TAB_BAR_ID });
+    }
   };
 }

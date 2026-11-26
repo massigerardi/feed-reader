@@ -27,7 +27,7 @@ import { FirstRunEmptyState } from '../components/FirstRunEmptyState';
 import { SettingsButton } from '../components/SettingsButton';
 import { type FeedHealthFields, feedHealthHint } from '../feedHealth';
 import { useFeeds } from '../feedsQuery';
-import { useOpmlImport } from '../opml/useOpml';
+import { useOpmlExport, useOpmlImport } from '../opml/useOpml';
 import { useAutoRefreshing } from '../refreshStatus';
 import { formatRelativeTime } from '../relativeTime';
 import { format, locale, plural, strings } from '../strings';
@@ -78,8 +78,8 @@ function FeedHealth({ feed, now }: { feed: FeedHealthFields; now: number }) {
 }
 
 // The Feeds tab: the saved feeds with their health and unread counts, or the first-run state
-// without any, the add button and the ⋮ menu with Import OPML. A tap on a feed opens its articles,
-// a tap on its ⋮ its settings.
+// without any, the add button and the ⋮ menu with Import OPML and Export OPML. A tap on a feed
+// opens its articles, a tap on its ⋮ its settings.
 // Pulling down refreshes every feed. The feeds are read again each time the tab is entered, since
 // reading elsewhere changes the counts while the tab stays mounted.
 export function Feeds() {
@@ -88,6 +88,7 @@ export function Feeds() {
   const { data: feeds, refetch } = useFeeds();
   const refresh = useRefreshAll();
   const importFromFile = useOpmlImport();
+  const exportToShare = useOpmlExport();
   const autoRefreshing = useAutoRefreshing();
 
   useIonViewWillEnter(() => {
@@ -107,7 +108,11 @@ export function Feeds() {
         <IonToolbar>
           <IonTitle>{strings.feeds.title}</IonTitle>
           <SettingsButton />
-          <FeedsMenu onImportOpml={() => void importFromFile()} />
+          <FeedsMenu
+            onImportOpml={() => void importFromFile()}
+            onExportOpml={() => void exportToShare()}
+            canExport={feeds !== undefined && feeds.length > 0}
+          />
           {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
       </IonHeader>

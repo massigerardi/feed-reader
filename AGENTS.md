@@ -461,6 +461,27 @@ after the gear (`src/ui/components/FeedsMenu.tsx`, the `ReadingOrderMenu` popove
 `not-opml.opml` (`tests/e2e/opml.spec.ts`). The `QueryClient` in `src/main.tsx` defaults every query to
 `networkMode: 'always'`, since all of them read the local database or Preferences, so an import made offline
 shows its feeds at once (the refresh after it returns `offline`).
+OPML export exists (DATA-02). `generateOpml(feeds, now)` in `src/core/opml/opml.ts` (re-exported from `src/core`)
+builds the file on feedsmith's `generateOpml`: the head title `OPML_EXPORT_TITLE` ("feed-reader feeds") and
+`dateCreated` from `now`, then one top-level `type="rss"` outline per feed with `text` and `title` (the title),
+`xmlUrl` and, when there is one, `htmlUrl`, and nothing else (no folders). Every URL it writes goes through
+`withoutUserinfo(url)` in `src/core/feed/url.ts`: a URL without userinfo comes back byte for byte, one with a user
+name or password as its href with both cleared, and anything that is not an http(s) URL as null, which leaves that
+`htmlUrl` out (and the feed, for an `xmlUrl`); every URL in a title goes through it too. The stored feeds keep their
+URLs as stored: userinfo is pruned from the exported text only. feedsmith refuses a document without outlines, so an
+empty list throws. `exportOpml({ feeds, now })` in `src/services/opml/exportOpml.ts` (wired as `exportOpmlFile` in
+`src/services/opml/index.ts`) reads the followed feeds with one `list()` call, so removed feeds are never exported,
+passes each one's display name (`customTitle`, else `title`), `url` and `siteUrl` unchanged, and returns `{ fileName,
+text }` with `fileName` `feed-reader-feeds-YYYY-MM-DD.opml` from the local date; it writes and fetches nothing.
+`writeCacheFile(fileName, text)` in `src/platform/files.ts` writes it to `exports/` in `Directory.Cache` (UTF-8,
+`recursive`) and returns the file URI, and `shareFile({ uri, fileName, dialogTitle })` in `src/platform/share.ts`
+opens the share sheet with that one file, swallowing `'Share canceled'`. `useOpmlExport()` in
+`src/ui/opml/useOpml.ts` returns `exportToShare()`, which runs the three in turn with the dialog title "Export
+feeds"; a closed sheet shows nothing, any failure the "Couldn't export your feeds. Try again." toast anchored to
+`TAB_BAR_ID`, and there is no overlay or alert. `FeedsMenu` lists Export OPML (`shareOutline`) under Import OPML,
+disabled unless the Feeds tab's `useFeeds()` list is loaded and not empty (`canExport`); a tap closes the menu and
+exports. `android/app/src/main/res/xml/file_paths.xml` grants the FileProvider only `<cache-path name="exports"
+path="exports/" />` (01-SECURITY T-1-22).
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -517,8 +538,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 
 - `src/platform/` has web stand-ins for the native adapters: `jeep-sqlite` for
   the database and fixtures for HTTP now; the share adapter
-  (`src/platform/share.ts`) and the haptics adapter (`src/platform/haptics.ts`)
-  are no-ops in the browser. Plain storage for secrets (dev only) and a no-op for
+  (`src/platform/share.ts`, except `shareFile`, below) and the haptics adapter
+  (`src/platform/haptics.ts`) are no-ops in the browser. Plain storage for secrets (dev only) and a no-op for
   the background runner come with those features.
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
@@ -539,6 +560,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   plugin's web implementation, a hidden `<input type="file">`, which Playwright drives
   with its `filechooser` event. The OPML fixtures are `fixtures/feeds/*.opml`, outside
   the `.xml` feed corpus.
+- Export OPML downloads the file in the browser: `writeCacheFile` returns a
+  `data:text/x-opml` URI and `shareFile` clicks an anchor with `download` set to the file
+  name, which Playwright sees as a `download` event. On a device they write to the cache
+  and open the share sheet.
 - The browser database is `jeep-sqlite`, persisted in IndexedDB, so it survives a
   reload; a fresh browser profile starts empty. `sql.js` is pinned to 1.11.0 in
   `package.json` `overrides`, because jeep-sqlite 2.8 only works with that wasm.
@@ -556,6 +581,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - `src/core/` is pure TypeScript: no DOM, no `window`, no `@capacitor/*`. Only
   `src/platform/` imports Capacitor plugins, and only `src/platform/filePicker.ts` imports
   `@capawesome/capacitor-file-picker`.
+- Only `src/platform/files.ts` imports `@capacitor/filesystem`. The FileProvider
+  (`android/app/src/main/res/xml/file_paths.xml`) grants only the cache's `exports/`
+  directory, so files to share are written only there (`writeCacheFile`). Exported files
+  carry no username or password from any URL (`withoutUserinfo`).
 - Native HTTP goes through the `CapacitorHttp` direct API in `src/platform/http.ts`.
   Global fetch patching stays off. It follows redirects only to http/https targets
   and refuses an https→http downgrade with a network error. Native requests store and send no

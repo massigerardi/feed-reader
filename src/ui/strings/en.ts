@@ -35,6 +35,7 @@ export const en = {
     },
     menu: {
       importOpml: 'Import OPML',
+      exportOpml: 'Export OPML',
     },
   },
   feedSettings: {
@@ -176,6 +177,8 @@ export const en = {
     errorUnreadable:
       "This file doesn't look like an OPML feed list. Export your feeds from your other reader as OPML and try again.",
     errorEmpty: "This file doesn't contain any feeds.",
+    exportTitle: 'Export feeds',
+    exportFailed: "Couldn't export your feeds. Try again.",
   },
   refresh: {
     newArticles: {
