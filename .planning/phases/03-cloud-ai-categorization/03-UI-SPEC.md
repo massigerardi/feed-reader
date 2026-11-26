@@ -107,7 +107,7 @@ Section headers use `IonListHeader` at its md default. Text size settings contin
 | Secondary (30%) | `#f2f2f2` / `#1f1f1f` (light `--ion-background-color-step-50`; dark toolbar default) | Status slot, setup card, row category tag, cleartext warning block, "What is sent" block, tab bar |
 | Accent (10%) | `#c2410c` / `#fb923c`, or the Material You primary (`--ion-color-primary`) | Only the elements listed below |
 | Destructive | `#c5000f` / `#f24c58` (`--ion-color-danger`) | Remove API key button and alert confirm button; inline form errors; failed test result icon and text; the status-slot icon when the user must fix something |
-| Muted text | `--ion-color-medium` | Helper text, row category tag text, empty chips, reader category line, status icons for cap, offline and waiting |
+| Muted text | `--ion-color-medium` | Helper text, row category tag text, dimmed chips, reader category line, status icons for cap, offline and waiting |
 
 Accent reserved for (in addition to the Phase 2 list):
 1. The **selected** category chip: fill `--ion-color-primary`, text `--ion-color-primary-contrast`.
@@ -116,6 +116,11 @@ Accent reserved for (in addition to the Phase 2 list):
 4. The determinate usage bar fill and the header progress bar while testing a key.
 5. The spinner in the analysis status slot and test result line.
 6. Text buttons: status slot actions and **Use recommended model**.
+7. Outline buttons that move the user on: **Test key** (both places), **Show all articles**, and the existing empty-state **Show read articles** and **Import OPML**.
+8. The non-destructive alert button **Keep key** (md default, as the existing **Keep feed**).
+9. The focused outline and label of an `IonInput` (md default).
+
+Dismissive and neutral buttons do **not** use the accent: **Don't show again** and **Not now** are `fill="clear" color="medium"`; **Keep current country** sets no colour and takes the toolbar text colour; **Edit connection** is an item button in text colour. **Remove API key** and **Remove key** use the destructive colour.
 
 Accent is **not** used for unselected chips, chip counts, row category tags, category names in the reader, or status text. There are **no per-category colours** [default]: category is always conveyed by its name. No success or warning colour is introduced; success and warning states use an icon plus text in `--ion-text-color`.
 
@@ -124,8 +129,8 @@ Chip states:
 | State | Fill | Border | Text |
 |-------|------|--------|------|
 | Selected | primary | none | primary-contrast |
-| Unselected, has articles in view | transparent | 1px `var(--ion-background-color-step-150, #d9d9d9)` | `--ion-text-color` |
-| Unselected, empty (D-19 dimmed) | transparent | 1px same | `--ion-color-medium` (no opacity, so contrast stays at least 4.5:1) |
+| Unselected, not dimmed | transparent | 1px `var(--ion-background-color-step-150, #d9d9d9)` | `--ion-text-color` |
+| Unselected, dimmed (D-19; see "Chip row" for when) | transparent | 1px same | `--ion-color-medium` (no opacity, so contrast stays at least 4.5:1) |
 
 In dark mode the status slot and the toolbar share `#1f1f1f`, so the slot has a 1px top divider (`--ion-background-color-step-150`) in both palettes.
 
@@ -174,16 +179,17 @@ The chip row, headings, reader and accessible names use the full name. The 112px
 | `categoryRow.label` | Categories |
 | `categoryRow.chipUnread` (plural, accessible name) | {category}, 1 unread / {category}, {count} unread |
 | `categoryRow.chipNoUnread` (accessible name) | {category} |
+| `categoryRow.chipAllRead` (accessible name) | {category}, no unread articles |
 | `categoryRow.chipEmpty` (accessible name) | {category}, no articles |
 | `categoryRow.overflowCount` (visible) | 999+ |
 | `aiStatus.analyzing` (plural) | Analyzing articles · 1 left / Analyzing articles · {count} left |
 | `aiStatus.missingKey` + action `aiStatus.enterKey` | Analysis paused: enter your API key again. / **Enter key** |
 | `aiStatus.auth` + action `aiStatus.checkKey` | Analysis paused: your API key was rejected. / **Check key** |
-| `aiStatus.quota` + action `aiStatus.settings` | Analysis paused: your provider account is out of credit. Add credit, then test the key. / **AI settings** |
-| `aiStatus.badRequest` + `aiStatus.settings` | Analysis paused: the provider rejected the request. Check the model and address. / **AI settings** |
-| `aiStatus.redirect` + `aiStatus.settings` | Analysis paused: the address redirected the request. Check the base URL. / **AI settings** |
-| `aiStatus.badAddress` + `aiStatus.settings` | Analysis paused: this base URL isn't allowed. Check the address. / **AI settings** |
-| `aiStatus.unusable` + `aiStatus.settings` | Analysis paused: the model's replies couldn't be used. Try another model. / **AI settings** |
+| `aiStatus.quota` + action `aiStatus.openSettings` | Analysis paused: your provider account is out of credit. Add credit, then test the key. / **Open AI settings** |
+| `aiStatus.badRequest` + `aiStatus.openSettings` | Analysis paused: the provider rejected the request. Check the model and address. / **Open AI settings** |
+| `aiStatus.redirect` + `aiStatus.openSettings` | Analysis paused: the address redirected the request. Check the base URL. / **Open AI settings** |
+| `aiStatus.badAddress` + `aiStatus.openSettings` | Analysis paused: this base URL isn't allowed. Check the address. / **Open AI settings** |
+| `aiStatus.unusable` + `aiStatus.openSettings` | Analysis paused: the model's replies couldn't be used. Try another model. / **Open AI settings** |
 | `aiStatus.cap` + action `aiStatus.changeLimit` | Analysis paused: today's token limit is reached. It resumes tomorrow. / **Change limit** |
 | `aiStatus.offline` | Analysis paused: you're offline. It resumes when you're back online. |
 | `aiStatus.retryLater` | The provider isn't responding. Analysis will retry later. |
@@ -205,6 +211,8 @@ The chip row, headings, reader and accessible names use the full name. The 112px
 | `ai.backend.ownKey` / `ownKeyHelp` | Own API key / Article titles, links and feed country codes are sent to the provider you choose. The provider bills your key. |
 | `ai.status.header` | Status |
 | `ai.status.upToDate` | All articles are analyzed |
+| `ai.status.idlePending` | Some articles are still waiting. Analysis continues after a later refresh or when you reopen the app. |
+| `ai.status.finishedWithFailures` (plural) | Analysis finished. 1 article couldn't be categorized and stays in your list. / Analysis finished. {count} articles couldn't be categorized and stay in your list. |
 | `ai.status.waiting` / `ai.status.failed` | Waiting for analysis / Not categorized after 3 tries |
 | `ai.connection.header` / `provider` / `model` / `address` | Connection / Provider / Model / Base URL |
 | `ai.connection.key` / `keyHidden` / `keyNone` | API key / Saved, hidden / None |
@@ -302,7 +310,7 @@ Provider messages, response bodies, URLs and keys are **never** shown or interpo
 | `feedSettings.countryHelp` | Tells home news from world news, and is sent to your AI provider with this feed's articles. Changes apply only to articles analyzed afterwards. |
 | `feedSettings.countryNoneHelp` | With no country, this feed's news is never filed under Country, and its politics goes to World. |
 | `feedSettings.countryPicker.title` / `search` | Source country / Search countries |
-| `feedSettings.countryPicker.noMatch` | No country matches "{query}". |
+| `feedSettings.countryPicker.noMatch` | No country matches "{query}". Try another spelling or clear the search. |
 | `feedSettings.countryPicker.keep` | Keep current country |
 | `feedSettings.countrySaveFailed` | Couldn't save the country. Try again. |
 
@@ -343,18 +351,29 @@ Per-feed lists get the status slot but **no chip row** [default]. The Saved and 
 - Chips: **All** first, then the 12 categories in the fixed order above. All 13 are always rendered.
 - Each chip is a native `button type="button" aria-pressed` (48px tall hit area) containing a non-interactive `IonChip` (32px, no margin). Label 14px 400, then a 4px gap and the unread count.
 - **Counts:** unread articles in that category, independent of Unread only. All counts every unread visible article, including uncategorized ones, so the category counts need not add up to All. Hidden at 0; `999+` above 999 (the accessible name keeps the exact number).
-- **Dimmed:** a category chip is "empty" when tapping it would show no rows: no articles at all with Unread only off, or no unread articles with Unread only on [assumption on D-19]. Dimmed chips stay tappable. All is never dimmed.
+- **Dimmed and named:** a category chip is dimmed when tapping it would show no rows [assumption on D-19]. Dimming and the accessible name follow this table. "Articles" means the category's visible articles, read or unread.
+
+  | Category has | Unread only | Dimmed | Accessible name |
+  |---|---|---|---|
+  | Unread articles | either | no | `chipUnread` |
+  | Articles, all read | off | no | `chipNoUnread` |
+  | Articles, all read | on | yes | `chipAllRead` |
+  | No articles | either | yes | `chipEmpty` |
+
+  `chipEmpty` is used only when the category has no articles. Dimmed chips stay tappable; a selected chip keeps the selected style. All is never dimmed and is named with `chipUnread` or `chipNoUnread`.
 - **Selection:** exactly one chip is selected; All by default and on every cold start [default]. It survives tab switches and a trip to the reader. Tapping the selected chip does nothing. The selected chip is scrolled fully into view (no animation under reduced motion). If the row is hidden, the selection resets to All.
 
 ### Category view
 
 The List tab restricted to one category: same rows, sort, Unread only, pull-to-refresh (all feeds) and ⋮ menu. The header title stays the app name. **Mark all as read** applies to the selected category only (LIST-04), with the same toast and Undo. Uncategorized articles appear only under All.
 
+The first matching row wins.
+
 | State | Shown | Icon | Button |
 |---|---|---|---|
-| 0 rows, pending > 0 | "No {category} articles yet" | `hourglassOutline` | **Show all articles** (outline) |
-| 0 rows, nothing pending, and (Unread only off, or the category has no articles) | "No {category} articles" | `pricetagOutline` | **Show all articles** (outline) |
 | Unread only on, 0 unread, category has read articles | All caught up (existing) | `checkmarkDoneCircleOutline` | **Show read articles** |
+| 0 rows, pending > 0 | "No {category} articles yet" | `hourglassOutline` | **Show all articles** (outline) |
+| 0 rows, nothing pending | "No {category} articles" | `pricetagOutline` | **Show all articles** (outline) |
 
 ### Reading-list row: category tag (LIST-02)
 
@@ -371,20 +390,22 @@ Fills the reserved `data-slot="category"` at the end of the meta line. This repl
 
 A block in the header: secondary surface, 1px top divider, minimum height 48px (grows if text wraps, never truncates), 16px side and 8px vertical padding, 8px gap, icon or spinner 16px, text 14px `--ion-text-color`, optional text button (primary, 48px hit height) at the end. One message at a time; the first matching row wins. It cannot be dismissed; it leaves when its cause ends.
 
-| Priority | Condition | Icon | Text key | Action goes to | Shown when |
-|---|---|---|---|---|---|
-| 1 | Saved connection but key missing (for example after a restore) | `alertCircleOutline` danger | `missingKey` | `/settings/ai/connect` | backend is Own API key |
-| 2 | Key rejected | `alertCircleOutline` danger | `auth` | `/settings/ai/connect` | AI on |
-| 3 | Out of credit | `alertCircleOutline` danger | `quota` | `/settings/ai` | AI on |
-| 4 | Rejected request, redirect or disallowed base URL | `alertCircleOutline` danger | `badRequest` / `redirect` / `badAddress` | `/settings/ai` | AI on |
-| 5 | Stopped after repeated unusable replies (D-15) | `alertCircleOutline` danger | `unusable` | `/settings/ai` | AI on |
-| 6 | Daily limit reached | `pauseCircleOutline` medium | `cap` | `/settings/ai` | pending > 0 |
-| 7 | Offline | `cloudOfflineOutline` medium | `offline` | none | pending > 0 |
-| 8 | Backing off after rate limit, server, timeout or network failure | `timeOutline` medium | `retryLater` | none | pending > 0 |
-| 9 | Running | circular spinner | `analyzing` | none | a run is active |
-| none | Otherwise | | | | slot not rendered |
+| Priority | Condition | Icon | Text key | Action from a list | Action in the `/settings/ai` Status section | Shown when |
+|---|---|---|---|---|---|---|
+| 1 | Saved connection but key missing (for example after a restore) | `alertCircleOutline` danger | `missingKey` | `/settings/ai/connect` | **Enter key** opens `/settings/ai/connect` | backend is Own API key |
+| 2 | Key rejected | `alertCircleOutline` danger | `auth` | `/settings/ai/connect` | **Check key** opens `/settings/ai/connect` | AI on |
+| 3 | Out of credit | `alertCircleOutline` danger | `quota` | `/settings/ai` | hidden (Connection is directly below) | AI on |
+| 4 | Rejected request, redirect or disallowed base URL | `alertCircleOutline` danger | `badRequest` / `redirect` / `badAddress` | `/settings/ai` | hidden (Connection is directly below) | AI on |
+| 5 | Stopped after repeated unusable replies (D-15) | `alertCircleOutline` danger | `unusable` | `/settings/ai` | hidden (Connection is directly below) | AI on |
+| 6 | Daily limit reached | `pauseCircleOutline` medium | `cap` | `/settings/ai`, scrolled to Daily token limit with the input focused | **Change limit** scrolls to Daily token limit and focuses the input | pending > 0 |
+| 7 | Offline | `cloudOfflineOutline` medium | `offline` | none | none | pending > 0 |
+| 8 | Backing off after rate limit, server, timeout or network failure | `timeOutline` medium | `retryLater` | none | none | pending > 0 |
+| 9 | Running | circular spinner | `analyzing` | none | none | a run is active |
+| none | Otherwise | | | | | slot not rendered |
 
 In the missing-key state the chip row is hidden (no key, D-22) but this slot still shows.
+
+**Paused** means the current message is priority 1 to 7, including offline; each of those begins "Analysis paused". Retry later (8) and running (9) are not paused. Priorities 6 and 7 apply only while pending > 0.
 
 ### Setup card without a key (DIST-05, D-22)
 
@@ -408,7 +429,7 @@ The line is plain text, not tappable, with no retry (D-16). It updates in place 
 
 ### Settings page
 
-New first section **AI analysis** (above Appearance) [default]: one `IonItem button` with `sparklesOutline`, label "AI analysis", end `IonNote` "Off" / the provider name / "Paused", and a `chevronForward`. Opens `/settings/ai`.
+New first section **AI analysis** (above Appearance) [default]: one `IonItem button` with `sparklesOutline`, label "AI analysis", end `IonNote`, and a `chevronForward`. The note is "Off" when the backend is No AI; otherwise "Paused" while paused (status priorities 1 to 7, as defined under "Analysis status slot"); otherwise the provider name, including during retry later and running. Opens `/settings/ai`.
 
 ### AI analysis page `/settings/ai`
 
@@ -417,7 +438,13 @@ New first section **AI analysis** (above Appearance) [default]: one `IonItem but
 1. **Analyze articles with** (backend picker, SET-01): `IonRadioGroup` with two items, each a 16px name over 14px muted helper text that wraps: **No AI** (default) and **Own API key**.
    - Choosing Own API key with no saved connection opens `/settings/ai/connect`; the radio stays on No AI until the connection is saved.
    - With a saved connection the switch applies at once, both ways, with no confirmation. Choosing No AI keeps the key.
-2. **Status** (only when AI on, or the key is missing): the same message and action as the status slot (or "All articles are analyzed"), then rows "Waiting for analysis" and "Not categorized after 3 tries" with counts as `IonNote`.
+2. **Status** (only when AI on, or the key is missing): one message, then rows "Waiting for analysis" (pending) and "Not categorized after 3 tries" (failed) with counts as `IonNote`. The message is the status-slot message when one applies, with the action from the slot table's `/settings/ai` column. When none applies:
+
+   | Pending | Failed | Message key |
+   |---|---|---|
+   | above 0 | any | `ai.status.idlePending` |
+   | 0 | above 0 | `ai.status.finishedWithFailures` |
+   | 0 | 0 | `ai.status.upToDate` |
 3. **Connection** (only with a saved connection): read-only rows Provider, Model, Base URL (compatible only), API key ("Saved, hidden" or "None"; no characters of the key are ever shown). The cleartext warning block when the address is `http://`. Then **Test key** (outline, full width) with its result line, and an item button "Edit connection".
 4. **Usage** (SET-05; shown when a connection exists or the ledger has rows): two groups, **Today** and **This month**, each with "Articles analyzed" and "Tokens used". Token totals include estimates; when estimates are above 0, a 14px muted line "Includes {count} estimated" sits under the value. Under Today: a determinate `IonProgressBar` (used / limit, capped at 1) and "{used} of {limit} tokens today". Zeros show as 0. Help text below.
 5. **Daily token limit** (SET-06; only with a saved connection): numeric `IonInput` (`inputmode="numeric"`), default **200,000** (D-14), helper text, filled **Save limit** (disabled until changed). Minimum `{min}`: the smallest limit that fits one full request reservation, computed by the planner from the new payload; use 20,000 if that is higher [default]. Saving a higher limit clears a cap pause and resumes at once.
@@ -428,7 +455,7 @@ New first section **AI analysis** (above Appearance) [default]: one `IonItem but
 
 **Step 1, consent** (shown until the current disclosure version has been agreed; always before any article is sent):
 - Heading "Before you turn on analysis" (20/500), then the disclosure: intro, list header, 4 bullets, not sent, link note, when, cost, Google, terms. 16px body, 16px side padding, scrollable.
-- At the end of the content (not pinned, so it is read first): full-width **Agree and continue** (filled primary), then **Not now** (clear), 8px apart.
+- At the end of the content (not pinned, so it is read first): full-width **Agree and continue** (filled primary), then **Not now** (clear, `color="medium"`), 8px apart.
 - Not now or Back: return to the previous page, nothing stored or sent.
 
 **Step 2, form** (same route, replaces step 1), top to bottom, 16px between fields:
@@ -493,7 +520,7 @@ Phase 2's contract applies. In addition:
 
 - Chips, status-slot actions, radios and all buttons have at least 48×48px targets.
 - The chip row is a `role="group"` named "Categories"; each chip has `aria-pressed` and the accessible name from `categoryRow.*`. The visible count is `aria-hidden`.
-- State is never colour-only: selected chips also set `aria-pressed` and a solid fill; empty chips say "no articles" in their name; errors carry an icon and text.
+- State is never colour-only: selected chips also set `aria-pressed` and a solid fill; dimmed chips say "no articles" or "no unread articles" in their name; errors carry an icon and text.
 - Inline errors are `role="alert"`; testing and status text are `role="status"`.
 - Decorative icons are `aria-hidden`.
 - Body, helper, tag and chip text meet 4.5:1 in both palettes, including dimmed chips and the Material You primary pair.
@@ -525,7 +552,7 @@ No new UI dependencies.
 
 ## Assumptions and Open Points
 
-**Wording conflict (planner must raise):** SET-07 and ROADMAP success criterion 1 say "titles and text" are sent. D-10 sends title, link and country code only. This spec's copy follows D-10, as D-12 requires the disclosure to name exactly what is sent.
+**Payload wording (resolved):** the user confirmed that D-10 is right: title, link and country code only. The orchestrator is correcting the "titles and text" wording in REQUIREMENTS.md SET-07 and ROADMAP Phase 3 success criterion 1. This spec's disclosure copy follows D-10, as D-12 requires.
 
 **To confirm with the user:**
 1. Status without row labels: rows show only the category tag; pending and failed are shown on the reader category line and as counts on the AI analysis page (discretion under AI-05).
