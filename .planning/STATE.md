@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 02
-current_phase_name: Complete Feed Reader
-status: executing
-stopped_at: LIST-11 merged (factory job 016)
-last_updated: "2026-11-24T18:00:00.000Z"
-last_activity: 2026-11-24
-last_activity_desc: Phase 2 factory jobs 009–016 merged (8/23 requirements)
-state_head: e2da39a18e16a67e737f58905fd6bffbeb43269b
+current_phase: 03
+current_phase_name: Cloud AI Categorization
+status: planning
+stopped_at: Phase 2 complete; Phase 3 ready for AI-SPEC
+last_updated: "2026-11-26T12:00:00.000Z"
+last_activity: 2026-11-26
+last_activity_desc: Phase 2 complete (23/23 requirements, factory jobs 009–031)
+state_head: f8e39e1305fae8e1b1b1ebbd4c6ef5b876cba695
 progress:
   total_phases: 6
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 21
-  completed_plans: 5
-  percent: 24
+  completed_plans: 21
+  percent: 33
 ---
 
 # Project State
@@ -23,17 +23,17 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-24)
 
 **Core value:** The user sees only the news they want: articles from their feeds are correctly categorized and anything matching their free-text exclusion criteria is reliably kept out of the reading list.
-**Current focus:** Phase 2 - Complete Feed Reader
+**Current focus:** Phase 3 - Cloud AI Categorization
 
 ## Current Position
 
-Phase: 02 (Complete Feed Reader) — EXECUTING (software factory)
-Plans: 5/21 complete (02-01, 02-02, 02-03, 02-05, 02-09); 02-04 partly (health recording waits for FEED-06)
-Requirements: 8/23 merged (FEED-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-11, READ-01, BG-03)
-Next: LIST-09 (Saved view), then the rest of `factory/backlog.md`
-Last activity: 2026-11-24 — LIST-11 merged (factory job 016)
+Phase: 03 (Cloud AI Categorization) — NOT STARTED
+Plans: not planned yet (Phases 1–2: all done)
+Previous phase: 02 (Complete Feed Reader) complete, 23/23 requirements merged (factory jobs 009–031)
+Next: `/gsd-ai-integration-phase 3` (AI-SPEC) before planning
+Last activity: 2026-11-26 — DATA-02 merged (factory job 031)
 
-Progress: [██░░░░░░░░] 24%
+Progress: [███░░░░░░░] 33% (2/6 phases)
 
 ## Performance Metrics
 
@@ -68,6 +68,7 @@ Recent decisions affecting current work:
 - [Roadmap]: When a backend is configured, unanalyzed articles are held back (FILT-11). With no backend, the app is a plain reader (DIST-05).
 - [Phase 1]: Built by the software factory (jobs 001–008), no GSD PLAN/SUMMARY files; UAT 13/14 pass (release/Play deferred to Phase 6), verification 12/12, security 28/28 closed.
 - [Phase 2]: Built by the software factory, one requirement per job (009 onward), reusing the GSD plans as specs. The factory ticks REQUIREMENTS.md only; ROADMAP.md and STATE.md are refreshed by hand.
+- [Phase 2]: OPML export strips usernames and passwords from every exported URL; stored URLs are unchanged (job 031, 01-SECURITY.md R-1-03).
 - [Phase 1]: Strict production-only CSP (job 008): `script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`.
 
 ### Pending Todos
@@ -76,7 +77,7 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 2]: Before rendering feed/reader HTML, restrict media, forms and fonts (DOMPurify config or `media-src 'none'; form-action 'none'; font-src 'self'`). Reader mode must live with `img-src 'self' data:` (remote images need an explicit decision + tracking-pixel stripping), `frame-src 'none'` and `base-uri 'none'` (`<base>` only inside a DOMParser document). See 01-SECURITY.md forward flags.
+- [Phase 2]: No GSD verification, UAT or security audit has been run for the phase; it was reviewed job by job in the factory. Jobs 030 and 031 were approved by hand after device-check escalations.
 - [Phase 6]: One release only, at the end (D-05, revised 2026-11-23). Closed testing (12 testers, 14 continuous days) plus Google's production-access review run after the upload, so the launch takes at least two weeks. Line up the 12 testers before uploading.
 - [Phase 3/4]: Run AI-SPEC before planning. The taxonomy definitions (including what "Country" means) and the AI-08 accuracy threshold are not agreed yet.
 - [Phase 5]: Needs a physical Gemini Nano-capable device plus Samsung and Xiaomi phones. The background mechanism (Background Runner or WorkManager) stays open until the spike.
@@ -91,6 +92,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-25
-Stopped at: Session resumed after READ-02 (job 025), proceeding to `/factory next` (READ-03)
-Resume file: factory/backlog.md
+Last session: 2026-11-26
+Stopped at: Phase 2 complete (jobs 030–031 merged), housekeeping done
+Resume file: None

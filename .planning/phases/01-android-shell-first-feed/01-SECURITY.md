@@ -79,7 +79,7 @@ No Repudiation surface: single-user, local-only app with no server or multi-part
 |---------|------------|-----------|-------------|------|
 | R-1-01 | T-1-06 | Keep app-wide cleartext so http-only feeds work (`network_security_config.xml:7`). Condition: Phase 3 must reject non-`https:` AI base URLs in code; the XML comment's "AI provider calls use https" is not yet enforced. Data Safety (Phase 6) must cover it. | User (factory job 005 `rework-1.md`, merged) | 2026-11-23 |
 | R-1-02 | T-1-13 | Favicon GET to a feed-chosen origin: GET only, no credentials, 100 KB cap, image-sniffed. Revisit for background refresh. | User (job 005 `decision.md` "Recorded for later phases", merged as 83138c4) | 2026-11-23 |
-| R-1-03 | T-1-14 | Userinfo in feed URLs is stored in the backed-up DB. Decide before the OPML export job. | User (job 005 `decision.md`, merged) | 2026-11-23 |
+| R-1-03 | T-1-14 | Userinfo in feed URLs is stored in the backed-up DB. Decided 2026-11-26: OPML export strips usernames and passwords from every exported URL (factory job 031, DATA-02). Stored URLs are unchanged, so the backed-up DB risk stays accepted. | User (job 005 `decision.md`, merged; export decision during job 031) | 2026-11-26 |
 | R-1-04 | T-1-23 | Plugin-merged permissions and ML Kit datatransport stay until Phase 6 (DIST-03); no code requests or calls them. | User (job 001 `decision.md` item 4, merged) | 2026-11-23 |
 | R-1-05 | T-1-27 | No article pruning yet; pruning is BG-05 and Phase 1 has no automatic refresh trigger. | User (job 006 `decision.md`, merged) | 2026-11-23 |
 

@@ -20,7 +20,7 @@ Dependency chain: 1 → 2 → 3 → 4 → 6 (launch). Phase 5 also depends on Ph
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Android Shell & First Feed** - Signed Android build where a user adds a feed and scrolls its articles, built on foundations that never need retrofitting (completed 2026-11-24)
-- [ ] **Phase 2: Complete Feed Reader** - Full non-AI RSS reader: feed management, OPML, reading-list triage and a sanitized reader mode that works offline
+- [x] **Phase 2: Complete Feed Reader** - Full non-AI RSS reader: feed management, OPML, reading-list triage and a sanitized reader mode that works offline (completed 2026-11-26)
 - [ ] **Phase 3: Cloud AI Categorization** - The user's own API key sorts every article into the preset taxonomy, in any language, safely and within budget
 - [ ] **Phase 4: Exclusion Filtering** - Free-text criteria reliably keep unwanted news out, with a Filtered section the user can review and correct (core value)
 - [ ] **Phase 5: Background Refresh & On-Device AI** - Optional bonuses: the list is ready on open through background refresh, and capable phones analyze for free on-device
@@ -85,62 +85,62 @@ Plans:
 - [x] 02-03-PLAN.md — Read state: migration 0003, opening marks read, dimmed rows, Mark as unread (LIST-03) *(factory job 011)*
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-04-PLAN.md — All-feeds refresh: pull-to-refresh, auto refresh on open/resume after 15 min, per-feed health recording, scroll anchoring (LIST-08, BG-03, FEED-06) *(refresh parts merged in factory jobs 012–013; per-feed health recording waits for FEED-06)*
+- [x] 02-04-PLAN.md — All-feeds refresh: pull-to-refresh, auto refresh on open/resume after 15 min, per-feed health recording, scroll anchoring (LIST-08, BG-03, FEED-06) *(factory jobs 012–013, 022)*
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 02-05-PLAN.md — List triage menu: persistent Unread only, Mark all as read with Undo, shared EmptyState and ReadingListPage (LIST-04, LIST-05, LIST-11) *(factory jobs 014–016)*
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 02-06-PLAN.md — Saved tab, swipe actions with edge dead-zone and haptics, full row layout (LIST-09, LIST-10, LIST-02)
+- [x] 02-06-PLAN.md — Saved tab, swipe actions with edge dead-zone and haptics, full row layout (LIST-09, LIST-10, LIST-02) *(factory jobs 017–018, 029)*
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 02-07-PLAN.md — Reader footer: Prev/Next over the list context, swipe paging, Share, Save (READ-05, READ-07)
+- [x] 02-07-PLAN.md — Reader footer: Prev/Next over the list context, swipe paging, Share, Save (READ-05, READ-07) *(factory jobs 019–020)*
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 02-08-PLAN.md — Feeds tab rows (unread counts, health hints) and per-feed article lists (FEED-05, FEED-06, LIST-07)
+- [x] 02-08-PLAN.md — Feeds tab rows (unread counts, health hints) and per-feed article lists (FEED-05, FEED-06, LIST-07) *(factory jobs 021–023)*
 
 **Wave 9** *(blocked on Wave 8 completion)*
 - [x] 02-09-PLAN.md — Feed autodiscovery from a website URL with picker (FEED-02) *(factory job 009)*
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 02-10-PLAN.md — Feed settings: rename, change URL, health details, remove while keeping saved articles; migration also adds the full-text columns (FEED-04)
+- [x] 02-10-PLAN.md — Feed settings: rename, change URL, health details, remove while keeping saved articles; migration also adds the full-text columns (FEED-04) *(factory job 024)*
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 02-11-PLAN.md — Full text on open: Readability extraction with the fallback chain, cached for offline reading, loading/failed/offline notices (READ-02, READ-08)
+- [x] 02-11-PLAN.md — Full text on open: Readability extraction with the fallback chain, cached for offline reading, loading/failed/offline notices (READ-02, READ-08) *(factory jobs 025, 028)*
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 02-12-PLAN.md — Extraction on real pages: page charset detection, HTML Accept header, content-quality and consent-wall checks (READ-02)
+- [x] 02-12-PLAN.md — Extraction on real pages: page charset detection, HTML Accept header, content-quality and consent-wall checks (READ-02) *(factory job 025)*
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 02-13-PLAN.md — Per-feed "Always fetch full article": immediate-save toggle and prefetch after refresh (READ-03)
+- [x] 02-13-PLAN.md — Per-feed "Always fetch full article": immediate-save toggle and prefetch after refresh (READ-03) *(factory job 026)*
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 02-14-PLAN.md — Appearance: app-wide light/dark/system theme, reader text size, Settings page, Aa sheet (READ-04)
+- [x] 02-14-PLAN.md — Appearance: app-wide light/dark/system theme, reader text size, Settings page, Aa sheet (READ-04) *(factory job 027)*
 
 **Wave 15** *(blocked on Wave 14 completion)*
-- [ ] 02-15-PLAN.md — Tap-to-load reader images: native Accept-only fetch, magic-byte validation, data: URIs, placeholder states (READ-01)
+- [x] 02-15-PLAN.md — Tap-to-load reader images: native Accept-only fetch, magic-byte validation, data: URIs, placeholder states (READ-01) *(factory job 028)*
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 02-16-PLAN.md — Image cache: SQLite data: URI cache with a 50 MB LRU cap, loaded images available offline (READ-08)
+- [x] 02-16-PLAN.md — Image cache: SQLite data: URI cache with a 50 MB LRU cap, loaded images available offline (READ-08) *(factory job 028)*
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 02-17-PLAN.md — "Load images automatically" setting: Settings Images section, reader auto-load, independent persistence (READ-01)
+- [x] 02-17-PLAN.md — "Load images automatically" setting: Settings Images section, reader auto-load, independent persistence (READ-01) *(factory job 028)*
 
 **Wave 18** *(blocked on Wave 17 completion)*
-- [ ] 02-18-PLAN.md — List thumbnails: item image URL at ingest, downscaled cached thumbnails, 72x72 slot states (LIST-02)
+- [x] 02-18-PLAN.md — List thumbnails: item image URL at ingest, downscaled cached thumbnails, 72x72 slot states (LIST-02) *(factory job 029)*
 
 **Wave 19** *(blocked on Wave 18 completion)*
-- [ ] 02-19-PLAN.md — OPML import from the Feeds ⋮ menu with summary, hostile-file hardening, atomic insert (DATA-01)
+- [x] 02-19-PLAN.md — OPML import from the Feeds ⋮ menu with summary, hostile-file hardening, atomic insert (DATA-01) *(factory job 030)*
 
 **Wave 20** *(blocked on Wave 19 completion)*
-- [ ] 02-20-PLAN.md — Import OPML in the first-run state, favicon fill on first refresh, import error alerts (DATA-01)
+- [x] 02-20-PLAN.md — Import OPML in the first-run state, favicon fill on first refresh, import error alerts (DATA-01) *(factory job 030)*
 
 **Wave 21** *(blocked on Wave 20 completion)*
-- [ ] 02-21-PLAN.md — OPML export through the share sheet, FileProvider narrowed to exports/ (DATA-02)
+- [x] 02-21-PLAN.md — OPML export through the share sheet, FileProvider narrowed to exports/ (DATA-02) *(factory job 031)*
 **UI hint**: yes
 **Research**: Standard patterns. Skip research.
 **Notes**:
-  - Built by the software factory, one requirement per job, reusing these plans. A plan is ticked once every part of it is merged. Requirements done: FEED-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-11, READ-01, BG-03 (8/23).
+  - Built by the software factory, one requirement per job, reusing these plans. A plan is ticked once every part of it is merged. All 23 requirements merged (factory jobs 009–031).
   - LIST-02 reserves a slot for the category chip, which fills once Phase 3 assigns categories.
   - The "analyzes new articles" part of LIST-08 needs no extra work later. Phase 3 derives analysis work from article state, so everything pull-to-refresh fetches gets analyzed.
   - BG-03 is a foreground check when the app opens. It is deliberately kept out of the high-risk background phase.
@@ -238,7 +238,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
-| 2. Complete Feed Reader | 5/21 | In progress | - |
+| 2. Complete Feed Reader | 21/21 | Complete    | 2026-11-26 |
 | 3. Cloud AI Categorization | 0/TBD | Not started | - |
 | 4. Exclusion Filtering | 0/TBD | Not started | - |
 | 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |
