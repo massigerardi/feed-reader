@@ -3,15 +3,12 @@
 // else (D-10, D-11). No summary, article text, feed name, feed address or language is ever sent.
 // Hidden text is stripped from both first (D-17): comments, script, style and template bodies, and
 // invisible characters, also percent-encoded ones in the link.
+import { withoutHiddenMarkup } from '../feed/hiddenText';
 import { withoutUserinfo } from '../feed/url';
 
 export const MAX_TITLE_CHARS = 300;
 export const MAX_LINK_CHARS = 500;
 
-// Comments and raw-text elements run to the end of the string when unterminated. The opening tag
-// cannot cross a `<`, so each start scans no further than the next tag.
-const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
-const RAW_BODY = /<(script|style|template)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
 const CONTROL_SPACE = /[\t\n\v\f\r]/g;
 // Controls, format characters (zero-width, bidi, tag characters), private use and every default
 // ignorable. Not \p{Cn}: it would remove letters assigned after this engine's Unicode version.
@@ -39,9 +36,7 @@ export function truncate(text: string, max: number): string {
 // The text a reader sees: no comments, no script, style or template bodies, no invisible
 // characters, whitespace collapsed. No normalization.
 export function visibleText(raw: string): string {
-  return raw
-    .replace(COMMENT, ' ')
-    .replace(RAW_BODY, ' ')
+  return withoutHiddenMarkup(raw)
     .replace(CONTROL_SPACE, ' ')
     .replace(INVISIBLE, '')
     .replace(/\s+/g, ' ')

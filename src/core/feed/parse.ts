@@ -5,6 +5,7 @@ import { type AtomFeed, type MediaNs, parseFeed, type RdfFeed, type RssFeed } fr
 import type { NormalizedFeed, NormalizedItem } from '../model/feed';
 import { parseFeedDate } from './date';
 import { decodeFeedBody } from './decode';
+import { withoutHiddenMarkup } from './hiddenText';
 import { isTrackingImage } from './trackers';
 
 export type ParseFeedInput = {
@@ -25,10 +26,6 @@ const HTML_START = /^(?:\s|<\?xml[^>]*>|<!--(?:[^-]|-(?!->))*-->)*<(?:!doctype\s
 // The HTML check only looks at the start of the body.
 const HTML_PREFIX_CHARS = 4096;
 const TAG = /<\/?[a-z][^<>]*>/gi;
-// Comments and script, style and template elements with their bodies, to the end of the string when
-// unterminated. The opening tag cannot cross a `<`, so a hostile title stays linear.
-const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
-const RAW_BODY = /<(script|style|template)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
 const HTTP_URL = /^https?:\/\//i;
 // An img start tag in raw HTML, and one of its attributes (a leading space, so data-src is not src).
 // The tag body excludes `<`, so an unterminated `<img` stops at the next tag instead of scanning to
@@ -53,7 +50,7 @@ export function plainText(value: string | null): string | null {
   if (value === null) {
     return null;
   }
-  const markup = value.replace(COMMENT, ' ').replace(RAW_BODY, ' ').replace(TAG, '');
+  const markup = withoutHiddenMarkup(value).replace(TAG, '');
   const text = decodeHTMLStrict(markup).replace(/\s+/g, ' ').trim();
   return text || null;
 }
