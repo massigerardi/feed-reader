@@ -628,21 +628,22 @@ plain index on `articles.link` (migration `0014_articles_link`).
 
 Article text cannot alter the analysis instructions, and every reply is validated before use (AI-07). Hidden text
 never leaves the device (D-17): `payload.ts` has `visibleText(raw)`, which removes HTML comments and `script`, `style`
-and `template` elements with their bodies (unterminated ones to the end), turns tab, line feed, vertical tab, form
-feed and carriage return into spaces, removes every `\p{Cc}`, `\p{Cf}`, `\p{Co}` and
-`\p{Default_Ignorable_Code_Point}` character (zero-width, ZWJ/ZWNJ, bidi overrides, tag characters; never `\p{Cn}`)
-and collapses whitespace, with no normalization; and `promptLink(link)`, which runs `withoutUserinfo`, decodes each
-percent-escape run that is valid UTF-8 with its invisible characters removed, keeps ASCII percent-encoded (so only
-non-ASCII text such as an Arabic slug appears decoded), leaves an invalid run as it was, removes raw invisible
-characters and cuts at 500 code points. `toPromptInput` sends `truncate(visibleText(title), 300)` and
-`promptLink(link)`. `plainText` in `src/core/feed/parse.ts` removes comments and script, style and template bodies
-before the tag removal, with linear patterns whose opening tag never crosses a `<`; both use
-`withoutHiddenMarkup` in `src/core/feed/hiddenText.ts`, the one definition of those patterns. Markup that only
-appears after entity decoding (a double-escaped comment) is still stored as literal text and removed by
-`visibleText` when sent; titles stored before are not rewritten. `fixtures/feeds/rss2-hidden-text.xml` carries each hidden
-construct in its titles and links. `runAnalysis` passes every `ok` reply through `validateItems` with the refs it
-sent, before `judge` and the save, adding the new `rejected` and `coerced` counts to the provider's own, so an unsent
-or repeated ref, a category that is not a key and a malformed `lang` are handled the same whatever the provider did.
+and `template` elements with their bodies, only when closed (an unclosed one stays text, and the tag name must be
+followed by whitespace, `/` or `>`), turns tab, line feed, vertical tab, form feed and carriage return into spaces,
+removes every `\p{Cc}`, `\p{Cf}`, `\p{Co}` and `\p{Default_Ignorable_Code_Point}` character (zero-width, ZWJ/ZWNJ,
+bidi overrides, tag characters; never `\p{Cn}`) and collapses whitespace, with no normalization; and
+`promptLink(link)`, which runs `withoutUserinfo`, decodes each percent-escape run that is valid UTF-8 with its
+invisible characters removed, keeps ASCII percent-encoded (so only non-ASCII text such as an Arabic slug appears
+decoded), leaves an invalid run as it was, removes raw invisible characters and cuts at 500 code points.
+`toPromptInput` sends `truncate(visibleText(title), 300)` and `promptLink(link)`. `plainText` in
+`src/core/feed/parse.ts` removes comments and script, style and template bodies before the tag removal, by the same
+rule, in linear time (an opener with no closer later in the text is skipped without searching); both use
+`withoutHiddenMarkup` in `src/core/feed/hiddenText.ts`, the one definition of those patterns. Markup that only appears
+after entity decoding (a double-escaped comment) is still stored as literal text and removed by `visibleText` when
+sent; titles stored before are not rewritten. `fixtures/feeds/rss2-hidden-text.xml` carries each hidden construct in
+its titles and links. `runAnalysis` passes every `ok` reply through `validateItems` with the refs it sent, before
+`judge` and the save, adding the new `rejected` and `coerced` counts to the provider's own, so an unsent or repeated
+ref, a category that is not a key and a malformed `lang` are handled the same whatever the provider did.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
