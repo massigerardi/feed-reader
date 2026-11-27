@@ -500,16 +500,12 @@ feeds with no classification, fewer than `MAX_ATTEMPTS` 3 attempts and `next_att
 by the `idx_articles_sort_key` expression then id, with no prompt or taxonomy version condition, D-23, D-28),
 `markStarted(ids)` (attempts + 1, committed before the request) and `saveResults(rows, stamp)` (one transaction:
 the classification stamped with provider, model, versions and the country sent, then the attempt rows deleted).
-`src/services/analysis/runAnalysis.ts` loops until nothing is pending or a batch saves nothing: a fresh random ref
-per article, `markStarted`, one `analyze`, `judge`, then the results mapped back by ref and saved; a failed or
-judged-failed reply saves nothing and ends the run (no backoff yet, AI-05). `src/services/analysis/index.ts` has
-`requestAnalysis()` (single-flight; it reads nothing unless the Preferences backend is `own-key`, this phone's
-consent record, `readDeviceConsent()` from `src/platform/secretStore.ts`, equals `CONSENT_VERSION`, and a saved
-connection builds a provider; then it applies the suggested source countries and runs) and `subscribeAnalysis`.
+`src/services/analysis/runAnalysis.ts` sends batch after batch: a fresh random ref per article, `markStarted`, one
+`analyze`, `judge`, then the results mapped back by ref and saved; a failure is settled as described under AI-05
+below. `src/services/analysis/index.ts` has `requestAnalysis()` and `subscribeAnalysis` over the AI-05 controller.
 `createProvider` returns the browser-dev fake (`src/services/analysis/fakeProvider.ts`) only outside the app
 (`isNativeApp()` from `src/platform/appLifecycle.ts`) and in `import.meta.env.DEV`: on a device or in a production
-build no provider exists yet, so nothing is categorized there until AI-03. `AppShell` calls `requestAnalysis()` on
-start and on every resume, and patches each saved result into the cached rows with `patchArticleInLists(queryClient,
+build no provider exists yet, so nothing is categorized there until AI-03. `AppShell` patches each saved result into the cached rows with `patchArticleInLists(queryClient,
 id, { categoryKey })`, never refetching a list, so no row moves. `listVisible` left-joins `article_classification` and
 returns `categoryKey` (alias `category_key`); the row fills its category slot only for a key `isCategoryKey` accepts:
 the short name (`strings.categoriesShort`) in an `aria-hidden` span and the full one (`strings.categories`) in a
@@ -531,6 +527,69 @@ Feed settings opens. Feed settings has a Source country section between Feed and
 `CountryPicker` (`src/ui/components/CountryPicker.tsx`, a full-height `IonModal` with a search that ignores case and
 accents); a pick saves at once through `setFeedSourceCountry`, and a failed write restores the previous value with a
 toast. The new country applies only to articles analyzed afterwards (D-09).
+
+Analysis status, bounded retries and non-blocking analysis exist (AI-05). Pending work stays derived from stored state;
+the analysis repository also has `fail(outcomes)` (the counted attempt stands, with each article's `last_error` and
+`next_attempt_at`), `refund(outcomes)` (attempts − 1, never below 0, for a request certainly not billed, D-27),
+`sweepStuck()` (an article at `MAX_ATTEMPTS` with no `last_error`, whose request never settled because the app was
+killed, gets `INTERRUPTED`), `countFailed()` (followed, unclassified, 3 attempts and an error), `countPending(now)`,
+`nextDueAt(now)` (the earliest future `next_attempt_at` of a pending article) and `clearWaits()` (every
+`next_attempt_at` to NULL, attempts kept), all writes on the write queue. A `next_attempt_at` equal to now is due.
+`src/services/analysis/policy.ts` is the pure failure policy: `failureAction(kind)` pauses on `auth`, `quota` and
+`redirect`, holds on `rate-limit`, `server`, `network`, `timeout` and `unknown`, rejects on `bad-request`, counts
+`invalid-output` and `truncated` as barren and retries `refused`; `nextAttemptAt` waits 5 minutes before the second
+attempt and 2 hours before the third (D-16; no manual retry); `holdDelay` holds 1, 5, 30, then 120 minutes for the
+1st to 4th hold in a row, or the provider's longer `retryAfterMs`; `barrenStep` pauses `unusable` after
+`BARREN_PAUSE` (3) barren replies, counting a reply only when it held an article no barren reply held before (D-15,
+D-33); `rejectionStep` refunds and isolates a rejected request of several articles (their error `isolate`, so each is
+sent alone in the same run), keeps the counted attempt of an article rejected alone (`rejected`, D-31) and pauses
+`bad-request` after `REJECTED_PAUSE` (2) previously unmarked articles rejected alone with no stored result between;
+a remembered `rejected` article never counts again. In `runAnalysis` a billed failure keeps the attempt and an
+unbilled one is refunded; an article on its last attempt, or marked `isolate` or `rejected`, is sent alone, so its
+failure is never shared; an article a reply left out fails as `missing` with its wait; a stored result resets every
+streak. It returns `done`, `paused` (with the reason), `hold` (with `until`) or `stopped` (its `shouldContinue`, checked
+before every batch, said no), each with the streaks. `src/services/analysis/controller.ts`
+(`createAnalysisController`) owns every run: a request during a run asks for exactly one more after it, so no article
+is sent twice. Each run checks, in order, and stops at the first that fails before anything later is read or sent: the
+own-key backend, this phone's consent record for `CONSENT_VERSION` (`hasCurrentConsent`), a saved connection, the key
+when the connection needs one (a cloud provider always, a compatible server when `hasKey`; `hasApiKey()` in
+`src/platform/secretStore.ts` checks `ai.apiKey` without reading it), a valid connection (`isValidConnection`: a
+compatible server needs an http(s) base URL with a host), the foreground (`isForeground()` in
+`src/platform/appLifecycle.ts`: `appStateChange` on a device, page visibility in the browser), online, no stored pause or
+running hold, and room under the daily cap (`readRoomUnderCap`, always true until the usage ledger and cap exist, SET-05
+and SET-06). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
+`AnalysisPauseState` from `src/core/analysis/pause.ts` as JSON; anything malformed reads as no pause), so every instance
+and every reload sees them. `connectionChanged()` (a newly saved connection) and `testPassed()` (a passing key test)
+store no pause and `clearWaits()` (D-30), then request a run; `settingsChanged()` (backend, cap or consent) only requests
+one. Each of them ends a run in progress before its next batch while the reply in flight is settled and saved, and a
+run started before a clear never stores its pause. Timers arm only in the foreground: at a hold's end, at the next
+`nextDueAt` after a run, and at the next local midnight over the cap. Triggers call `requestAnalysis()` without awaiting
+it: `AppShell` on start, on every resume and on every `onNetworkChange` (`src/platform/network.ts`: the plugin's
+`networkStatusChange`, the window's `online`/`offline` in the browser), `useRefreshAll` after a `done` refresh,
+`AddFeedSheet` after an added feed and Feed settings after a changed URL. `src/services/analysis/status.ts` has the pure
+`deriveStatus` (the first of `consent`, `missing-key`, `auth`, `quota`, `bad-request`, `redirect`, `bad-address`,
+`unusable`, `cap`, `offline`, `retry-later`, `running`, else `idle`; `off` without the own-key backend or a connection;
+cap, offline and retry later only with pending > 0), `categoryState` and `currentAnalysisStatus()`; the controller emits
+`{ kind: 'status', status: { condition, pending, failed } }` after every gate stop and batch. `useAnalysisStatus()` in
+`src/ui/analysisStatus.ts` reads it, and `analysisMessage` in `src/ui/analysisMessages.ts` maps each condition to one
+catalog message (`strings.aiStatus`, never provider text, an address or a key), its tone and its action: **Review**
+(consent, D-35: "Analysis paused: agree again to what is sent from this phone."), **Enter key** and **Check key**, which
+open `AI_CONNECT_PATH` (`/settings/ai/connect`); the others have none until the AI settings page exists (SET-01).
+`AnalysisStatusSlot` (`src/ui/components/AnalysisStatusSlot.tsx`) renders it in `ReadingListPage`'s header, under the
+toolbar (the List tab and feed lists; Saved and Feeds have none), as one non-dismissible `role="status"` block (48px
+minimum, 16px/8px padding, a 16px icon or spinner, wrapping 14px text, the action at the end); the auto-refresh bar sits
+over the header's lower edge in `.reading-list-progress`. When the slot's height changes, before paint, the page adds the
+change to the list's `scrollTop` when it is above 0, so the rows on screen stay still; at the top they move with it
+(A-8). `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
+continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
+(`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
+catalog message and changes nothing). The connect form itself is SET-01 to SET-04. `getArticle` returns `categoryKey`,
+`analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
+its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
+category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
+with an error, and no line with AI off and no category. Every status or saved event invalidates the active queries under
+`ARTICLE_QUERY_KEY` only, never a list; categories reach rows only through `patchArticleInLists`, and rows carry no
+pending or failed label.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -627,7 +686,13 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   them yet. The fake (`src/services/analysis/fakeProvider.ts`) never touches the network: it appends each batch it
   receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
-  else other). An analysis run starts on load and on a `visibilitychange` to visible.
+  else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
+  provider would report: `ok` (default), `auth`, `quota`, `rate-limit` (retry-after 2 minutes), `bad-request`,
+  `redirect`, `network` and `server` (none billed), `timeout` and `refused` (billed), `unusable` (a reply with no
+  items), `slow` (answers after 1.5 s) and `expensive` (a large token count). An analysis run starts on load, on a
+  `visibilitychange` to visible, on the window's `online` and `offline` events, after a refresh and after an added
+  feed. Offline, secure storage's web code cannot load on first use, so a run started offline in a fresh page reads
+  no consent record and shows the consent banner; on a device it reads normally.
 
 View pages at 412×915 (a common Android phone size), in light and dark mode:
 `agent-browser --session <name> set viewport 412 915` and
