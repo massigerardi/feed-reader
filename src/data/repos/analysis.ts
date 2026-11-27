@@ -1,12 +1,15 @@
 // Analysis work and results. Pending work is derived from stored state, never queued: an article of a
 // followed feed with no classification, fewer than MAX_ATTEMPTS attempts and no wait still running.
-// Results are written only by saveResults; attempts are counted by markStarted and given back only
-// by refund; failures are recorded by fail and sweepStuck.
+// Results are written by saveResults (a provider's reply) and copied from a stored result with the
+// same link and country by reuseByLink (no request); attempts are counted by markStarted and given
+// back only by refund; failures are recorded by fail and sweepStuck.
 import {
+  type AnyColumn,
   and,
   count,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -14,10 +17,12 @@ import {
   isNull,
   lt,
   lte,
+  ne,
+  notExists,
   or,
   sql,
 } from 'drizzle-orm';
-import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
+import { alias, type SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core';
 import type { AppDatabase } from '../database';
 import { analysisState, articleClassification, articles, feeds } from '../schema';
 import { serialized } from '../writeQueue';
@@ -33,7 +38,17 @@ export type PendingArticle = {
   // The feed's source country, sent with the article, or null for none.
   country: string | null;
   lastError: string | null;
+  // COALESCE(published_at, fetched_at), the queue order with the id.
+  sortKey: number;
+  // Another article of the same feed has the same link, so the link does not identify this one.
+  linkSharedInFeed: boolean;
 };
+
+// The link and country a group of pending articles shares (pendingTwins).
+export type LinkKey = { link: string; country: string | null };
+
+// One result copied by reuseByLink.
+export type CopiedResult = { id: number; categoryKey: string };
 
 // How one attempt ended for one article: the error to record and when it may be sent again.
 export type AttemptOutcome = { id: number; error: string; nextAt: number | null };
@@ -65,6 +80,39 @@ export type AnalysisStamp = {
 const sortKey = sql<number>`COALESCE(${articles.publishedAt}, ${articles.fetchedAt})`;
 
 const attemptsSoFar = sql<number>`COALESCE(${analysisState.attempts}, 0)`;
+
+// Another article of the same feed with the same link, looked up through idx_articles_link.
+function linkTwinInFeed(
+  db: AppDatabase,
+  article: { id: AnyColumn; feedId: AnyColumn; link: AnyColumn },
+  name: string,
+) {
+  const other = alias(articles, name);
+  return db
+    .select({ one: sql`1` })
+    .from(other)
+    .where(
+      and(eq(other.link, article.link), eq(other.feedId, article.feedId), ne(other.id, article.id)),
+    );
+}
+
+// The columns of a PendingArticle. Aliased: the SQLite plugin returns rows keyed by column name.
+function pendingColumns(db: AppDatabase) {
+  return {
+    id: sql<number>`${articles.id}`.as('pending_id'),
+    attempts: attemptsSoFar.as('pending_attempts'),
+    title: sql<string>`${articles.title}`.as('pending_title'),
+    link: sql<string | null>`${articles.link}`.as('pending_link'),
+    country: sql<string | null>`${feeds.sourceCountry}`.as('pending_country'),
+    lastError: sql<string | null>`${analysisState.lastError}`.as('pending_last_error'),
+    sortKey: sortKey.as('pending_sort_key'),
+    linkSharedInFeed: sql<boolean>`${exists(linkTwinInFeed(db, articles, 'pending_twin'))}`
+      .mapWith((value) => Number(value) === 1)
+      .as('pending_link_shared'),
+  };
+}
+
+const linkKey = (link: string, country: string | null) => JSON.stringify([link, country]);
 
 // Ids per statement, so the bound parameters stay under SQLite's historical limit of 999.
 const IDS_PER_STATEMENT = 500;
@@ -116,15 +164,7 @@ export function createAnalysisRepo(db: AppDatabase) {
     // followed feeds (D-28). No prompt or taxonomy version condition: a stored result is final (D-23).
     pending(limit: number, now: number): Promise<PendingArticle[]> {
       return db
-        .select({
-          // Aliased: the SQLite plugin returns rows keyed by column name.
-          id: sql<number>`${articles.id}`.as('pending_id'),
-          attempts: attemptsSoFar.as('pending_attempts'),
-          title: sql<string>`${articles.title}`.as('pending_title'),
-          link: sql<string | null>`${articles.link}`.as('pending_link'),
-          country: sql<string | null>`${feeds.sourceCountry}`.as('pending_country'),
-          lastError: sql<string | null>`${analysisState.lastError}`.as('pending_last_error'),
-        })
+        .select(pendingColumns(db))
         .from(articles)
         .innerJoin(feeds, and(eq(feeds.id, articles.feedId), isNull(feeds.removedAt)))
         .leftJoin(articleClassification, eq(articleClassification.articleId, articles.id))
@@ -138,6 +178,116 @@ export function createAnalysisRepo(db: AppDatabase) {
         )
         .orderBy(desc(sortKey), desc(articles.id))
         .limit(limit);
+    },
+
+    // Every unclassified article of a followed feed with attempts left that has one of these links
+    // and countries, whatever its due time or place in the queue, and whose link occurs once in its
+    // feed. Looked up through idx_articles_link.
+    async pendingTwins(items: LinkKey[]): Promise<PendingArticle[]> {
+      const wanted = new Set(items.map(({ link, country }) => linkKey(link, country)));
+      const links = [...new Set(items.map(({ link }) => link))];
+      const twins: PendingArticle[] = [];
+      for (const chunk of chunks(links, IDS_PER_STATEMENT)) {
+        const rows = await db
+          .select(pendingColumns(db))
+          .from(articles)
+          .innerJoin(feeds, and(eq(feeds.id, articles.feedId), isNull(feeds.removedAt)))
+          .leftJoin(articleClassification, eq(articleClassification.articleId, articles.id))
+          .leftJoin(analysisState, eq(analysisState.articleId, articles.id))
+          .where(
+            and(
+              inArray(articles.link, chunk),
+              isNull(articleClassification.articleId),
+              lt(attemptsSoFar, MAX_ATTEMPTS),
+              notExists(linkTwinInFeed(db, articles, 'pending_twin')),
+            ),
+          );
+        twins.push(
+          ...rows.filter((row) => row.link !== null && wanted.has(linkKey(row.link, row.country))),
+        );
+      }
+      return twins;
+    },
+
+    // Copies a stored result to unclassified articles of followed feeds with attempts left that have
+    // the same non-null link and country (null matches null), from a donor stamped with these
+    // versions, when the link occurs once in each feed involved. One transaction, at most
+    // IDS_PER_STATEMENT articles per call; each copy clears the article's attempt state. Returns the
+    // copied rows.
+    reuseByLink({
+      promptVersion,
+      taxonomyVersion,
+    }: {
+      promptVersion: number;
+      taxonomyVersion: number;
+    }): Promise<CopiedResult[]> {
+      const donor = alias(articles, 'donor');
+      const donorResult = alias(articleClassification, 'donor_result');
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          const matches = await tx
+            .select({
+              id: sql<number>`${articles.id}`.as('reuse_id'),
+              donorId: sql<number>`MIN(${donor.id})`.as('reuse_donor_id'),
+            })
+            .from(articles)
+            .innerJoin(feeds, and(eq(feeds.id, articles.feedId), isNull(feeds.removedAt)))
+            .leftJoin(articleClassification, eq(articleClassification.articleId, articles.id))
+            .leftJoin(analysisState, eq(analysisState.articleId, articles.id))
+            .innerJoin(donor, and(eq(donor.link, articles.link), ne(donor.id, articles.id)))
+            .innerJoin(
+              donorResult,
+              and(
+                eq(donorResult.articleId, donor.id),
+                eq(donorResult.promptVersion, promptVersion),
+                eq(donorResult.taxonomyVersion, taxonomyVersion),
+                sql`${donorResult.sourceCountry} IS ${feeds.sourceCountry}`,
+              ),
+            )
+            .where(
+              and(
+                isNotNull(articles.link),
+                isNull(articleClassification.articleId),
+                lt(attemptsSoFar, MAX_ATTEMPTS),
+                notExists(linkTwinInFeed(db, articles, 'recipient_twin')),
+                notExists(linkTwinInFeed(db, donor, 'donor_twin')),
+              ),
+            )
+            .groupBy(articles.id)
+            .limit(IDS_PER_STATEMENT);
+          if (matches.length === 0) {
+            return [];
+          }
+          const donors = new Map(
+            (
+              await tx
+                .select()
+                .from(articleClassification)
+                .where(
+                  inArray(
+                    articleClassification.articleId,
+                    matches.map((match) => match.donorId),
+                  ),
+                )
+            ).map((row) => [row.articleId, row]),
+          );
+          const copies = matches.flatMap(({ id, donorId }) => {
+            const result = donors.get(donorId);
+            return result === undefined ? [] : [{ ...result, articleId: id }];
+          });
+          for (const part of chunks(copies, ROWS_PER_INSERT)) {
+            await tx.insert(articleClassification).values(part);
+          }
+          const ids = copies.map((copy) => copy.articleId);
+          if (ids.length > 0) {
+            await tx.delete(analysisState).where(inArray(analysisState.articleId, ids));
+          }
+          return copies.map((copy) => ({
+            id: copy.articleId,
+            categoryKey: copy.categoryKey as string,
+          }));
+        }),
+      );
     },
 
     // Counts one more attempt for each article, committed before its request is sent, so a request

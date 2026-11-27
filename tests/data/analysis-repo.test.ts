@@ -73,9 +73,18 @@ describe('analysis repository: pending', () => {
       link: 'https://example.com/new',
       country: 'IT',
       lastError: null,
+      sortKey: 300,
+      linkSharedInFeed: false,
     });
     const query = queries.at(-1)?.query ?? '';
-    for (const alias of ['pending_id', 'pending_attempts', 'pending_title', 'pending_link']) {
+    for (const alias of [
+      'pending_id',
+      'pending_attempts',
+      'pending_title',
+      'pending_link',
+      'pending_sort_key',
+      'pending_link_shared',
+    ]) {
       expect(query).toContain(`"${alias}"`);
     }
   });
@@ -376,5 +385,321 @@ describe('analysis repository: saveResults', () => {
     expect(sqlite.prepare('SELECT category_key FROM article_classification').get()).toEqual({
       category_key: 'tech',
     });
+  });
+});
+
+// An article with this link (null for none).
+function linked(title: string, link: string | null, publishedAt = 1): NewArticle {
+  return { ...article(title, publishedAt), link };
+}
+
+// Feeds A and B with these countries and articles, A's first.
+async function twoFeeds(
+  a: { country?: string | null; items: NewArticle[] },
+  b: { country?: string | null; items: NewArticle[] },
+) {
+  const test = await createMigratedDatabase();
+  const feeds = createFeedRepo(test.db);
+  const feedA = await feeds.insertWithArticles(newFeed('A', a.country ?? null), a.items, 500);
+  const feedB = await feeds.insertWithArticles(newFeed('B', b.country ?? null), b.items, 500);
+  const repo = createAnalysisRepo(test.db);
+  const idOf = (title: string) =>
+    (test.sqlite.prepare('SELECT id FROM articles WHERE title = ?').get(title) as { id: number })
+      .id;
+  const classify = (title: string, stamp: Partial<AnalysisStamp> = {}, sourceCountry = null) =>
+    repo.saveResults(
+      [{ id: idOf(title), categoryKey: 'sport', detectedLang: 'it', sourceCountry }],
+      { ...STAMP, ...stamp },
+    );
+  const categorized = () =>
+    (
+      test.sqlite
+        .prepare(
+          'SELECT a.title FROM article_classification c JOIN articles a ON a.id = c.article_id ORDER BY a.title',
+        )
+        .all() as { title: string }[]
+    ).map((row) => row.title);
+  return { ...test, feeds, feedA, feedB, repo, idOf, classify, categorized };
+}
+
+const CURRENT = { promptVersion: 1, taxonomyVersion: 1 };
+const SHARED = 'https://example.com/shared';
+
+function planOf(
+  sqlite: Awaited<ReturnType<typeof twoFeeds>>['sqlite'],
+  { query, params }: { query: string; params: unknown[] },
+): string {
+  return (sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
+    .map((row) => row.detail)
+    .join('\n');
+}
+
+describe('analysis repository: pending links', () => {
+  it('marks an article whose link another article of its feed has', async () => {
+    const { repo } = await twoFeeds(
+      {
+        items: [
+          linked('twin 1', SHARED, 1),
+          linked('twin 2', SHARED, 2),
+          linked('no link 1', null, 3),
+          linked('no link 2', null, 4),
+        ],
+      },
+      { items: [linked('elsewhere', SHARED, 5)] },
+    );
+    const rows = await repo.pending(100, NOW);
+    expect(Object.fromEntries(rows.map((row) => [row.title, row.linkSharedInFeed]))).toEqual({
+      'twin 1': true,
+      'twin 2': true,
+      'no link 1': false,
+      'no link 2': false,
+      elsewhere: false,
+    });
+    expect(rows.map((row) => row.sortKey)).toEqual([5, 4, 3, 2, 1]);
+  });
+});
+
+describe('analysis repository: reuseByLink', () => {
+  it('copies a stored result with the same link and country from another feed', async () => {
+    const { repo, sqlite, idOf } = await twoFeeds(
+      { country: 'IT', items: [linked('donor', SHARED)] },
+      { country: 'IT', items: [linked('recipient', SHARED)] },
+    );
+    await repo.saveResults(
+      [{ id: idOf('donor'), categoryKey: 'sport', detectedLang: 'it', sourceCountry: 'IT' }],
+      { ...STAMP, analyzedAt: NOW - 5 },
+    );
+    await repo.markStarted([idOf('recipient')]);
+    expect(await repo.reuseByLink(CURRENT)).toEqual([
+      { id: idOf('recipient'), categoryKey: 'sport' },
+    ]);
+    expect(count(sqlite, 'analysis_state')).toBe(0);
+    expect(
+      sqlite
+        .prepare(
+          'SELECT category_key, confidence, detected_lang, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at, source_country FROM article_classification WHERE article_id = ?',
+        )
+        .get(idOf('recipient')),
+    ).toEqual({
+      category_key: 'sport',
+      confidence: null,
+      detected_lang: 'it',
+      provider_id: 'compatible',
+      model_id: 'local-model',
+      prompt_version: 1,
+      taxonomy_version: 1,
+      analyzed_at: NOW - 5,
+      source_country: 'IT',
+    });
+    expect(await repo.pending(100, NOW)).toEqual([]);
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+  });
+
+  it('matches no country with no country', async () => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor');
+    expect(await repo.reuseByLink(CURRENT)).toHaveLength(1);
+    expect(categorized()).toEqual(['donor', 'recipient']);
+  });
+
+  it('copies nothing across a different country', async () => {
+    const { repo, idOf, categorized } = await twoFeeds(
+      { country: 'IT', items: [linked('donor', SHARED)] },
+      { country: 'FR', items: [linked('recipient', SHARED)] },
+    );
+    await repo.saveResults(
+      [{ id: idOf('donor'), categoryKey: 'sport', detectedLang: 'it', sourceCountry: 'IT' }],
+      STAMP,
+    );
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it('copies nothing between a country and no country', async () => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { country: 'IT', items: [linked('recipient', SHARED)] },
+    );
+    // The donor was sent with no country; the recipient's feed has one.
+    await classify('donor');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it.each([
+    ['prompt', { promptVersion: 0 }],
+    ['taxonomy', { taxonomyVersion: 0 }],
+  ])('copies nothing from a donor with an older %s version', async (_, stamp) => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor', stamp);
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it('copies nothing for a null link', async () => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', null)] },
+      { items: [linked('recipient', null)] },
+    );
+    await classify('donor');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it("copies nothing when the link appears twice in the recipient's feed", async () => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED, 1), linked('same page', SHARED, 2)] },
+    );
+    await classify('donor');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it("copies nothing when the link appears twice in the donor's feed", async () => {
+    const { repo, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED, 1), linked('same page', SHARED, 2)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor');
+    await classify('same page');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor', 'same page']);
+  });
+
+  it('copies nothing to an article of a removed feed', async () => {
+    const { repo, feeds, feedB, sqlite, idOf, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor');
+    sqlite.prepare('UPDATE articles SET is_starred = 1 WHERE id = ?').run(idOf('recipient'));
+    expect(await feeds.removeFeed(feedB.id, NOW)).toBe('removed');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it('copies from a saved article of a removed feed', async () => {
+    const { repo, feeds, feedA, sqlite, idOf, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor');
+    sqlite.prepare('UPDATE articles SET is_starred = 1 WHERE id = ?').run(idOf('donor'));
+    expect(await feeds.removeFeed(feedA.id, NOW)).toBe('removed');
+    expect(await repo.reuseByLink(CURRENT)).toHaveLength(1);
+    expect(categorized()).toEqual(['donor', 'recipient']);
+  });
+
+  it(`copies nothing to an article with ${MAX_ATTEMPTS} attempts`, async () => {
+    const { repo, idOf, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      await repo.markStarted([idOf('recipient')]);
+    }
+    await classify('donor');
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(categorized()).toEqual(['donor']);
+  });
+
+  it('copies to at most 500 articles per call', async () => {
+    const links = Array.from({ length: 501 }, (_, i) => `https://example.com/story/${i}`);
+    const { repo, sqlite } = await twoFeeds(
+      { items: links.map((link, i) => linked(`donor ${i}`, link)) },
+      { items: links.map((link, i) => linked(`recipient ${i}`, link)) },
+    );
+    const donors = (
+      sqlite.prepare("SELECT id FROM articles WHERE title LIKE 'donor %'").all() as {
+        id: number;
+      }[]
+    ).map(({ id }) => ({ id, categoryKey: 'tech', detectedLang: 'en', sourceCountry: null }));
+    await repo.saveResults(donors, STAMP);
+    expect(await repo.reuseByLink(CURRENT)).toHaveLength(500);
+    expect(await repo.reuseByLink(CURRENT)).toHaveLength(1);
+    expect(await repo.reuseByLink(CURRENT)).toEqual([]);
+    expect(count(sqlite, 'article_classification')).toBe(1002);
+  });
+
+  it('finds donors through idx_articles_link', async () => {
+    const { repo, sqlite, classify, queries } = await twoFeeds(
+      { items: [linked('donor', SHARED)] },
+      { items: [linked('recipient', SHARED)] },
+    );
+    await classify('donor');
+    const before = queries.length;
+    await repo.reuseByLink(CURRENT);
+    const select = queries.slice(before).find(({ query }) => query.includes('reuse_donor_id'));
+    expect(select).toBeDefined();
+    expect(planOf(sqlite, select ?? { query: '', params: [] })).toMatch(/idx_articles_link\b/);
+  });
+});
+
+describe('analysis repository: pendingTwins', () => {
+  it('leaves out classified articles and a link repeated within a feed', async () => {
+    const { repo, classify } = await twoFeeds(
+      {
+        country: 'IT',
+        items: [linked('newest', SHARED, 9), linked('other link', 'https://example.com/o', 8)],
+      },
+      {
+        country: 'IT',
+        items: [linked('waiting', SHARED, 1), linked('classified', SHARED, 2)],
+      },
+    );
+    // Feed B has the link twice, so neither of its articles is a twin.
+    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }])).toEqual([
+      expect.objectContaining({ title: 'newest', linkSharedInFeed: false }),
+    ]);
+    // Once one of them is classified, the other's link is still repeated in its feed.
+    await classify('classified');
+    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }])).toEqual([
+      expect.objectContaining({ title: 'newest' }),
+    ]);
+  });
+
+  it('ignores due time, and leaves out other countries, removed feeds and spent articles', async () => {
+    const { repo, feeds, sqlite, idOf } = await twoFeeds(
+      { country: 'IT', items: [linked('newest', SHARED, 9)] },
+      { country: 'IT', items: [linked('waiting', SHARED, 1)] },
+    );
+    await feeds.insertWithArticles(newFeed('C', 'FR'), [linked('french', SHARED, 3)], 500);
+    const gone = await feeds.insertWithArticles(newFeed('D', 'IT'), [linked('gone', SHARED)], 500);
+    await feeds.insertWithArticles(newFeed('E', 'IT'), [linked('spent', SHARED)], 500);
+    sqlite.prepare('UPDATE articles SET is_starred = 1 WHERE id = ?').run(idOf('gone'));
+    expect(await feeds.removeFeed(gone.id, NOW)).toBe('removed');
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      await repo.markStarted([idOf('spent')]);
+    }
+    const waiting = idOf('waiting');
+    await repo.markStarted([waiting]);
+    await repo.fail([{ id: waiting, error: 'timeout', nextAt: NOW + 1_000_000 }]);
+    const twins = await repo.pendingTwins([{ link: SHARED, country: 'IT' }]);
+    expect(twins.map((row) => [row.title, row.attempts]).sort()).toEqual([
+      ['newest', 0],
+      ['waiting', 1],
+    ]);
+    expect(
+      (await repo.pendingTwins([{ link: SHARED, country: 'FR' }])).map((row) => row.title),
+    ).toEqual(['french']);
+    expect(await repo.pendingTwins([{ link: SHARED, country: null }])).toEqual([]);
+    expect(await repo.pendingTwins([])).toEqual([]);
+  });
+
+  it('looks the links up through idx_articles_link', async () => {
+    const { repo, sqlite, queries } = await twoFeeds(
+      { items: [linked('a', SHARED)] },
+      { items: [linked('b', SHARED)] },
+    );
+    await repo.pendingTwins([{ link: SHARED, country: null }]);
+    const plan = planOf(sqlite, queries.at(-1) ?? { query: '', params: [] });
+    expect(plan).toMatch(/SEARCH articles USING INDEX idx_articles_link \(link=\?\)/);
   });
 });
