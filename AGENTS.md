@@ -487,8 +487,9 @@ Article categorization exists (AI-01). The pure core is `src/core/analysis/` (ex
 `categories.ts` (`CATEGORY_KEYS`, the 13 keys in their fixed order, `isCategoryKey`, `TAXONOMY_VERSION`),
 `provider.ts` (the `AnalysisProvider` interface, one `analyze(articles)` that makes one request, never retries
 and never throws, and `BatchOutcome`, `Connection`, `CONSENT_VERSION`, `CLOUD_LIMITS` / `CUSTOM_LIMITS`),
-`payload.ts` (`toPromptInput`, which builds each article's `{ country?, title, link? }`: the title cut at 300 code
-points, the link through `withoutUserinfo` cut at 500, the country only when the feed has one), `schema.ts` (Zod 4
+`payload.ts` (`toPromptInput`, which builds each article's `{ country?, title, link? }`: the title through
+`visibleText` cut at 300 code points, the link through `promptLink` (AI-07, below), the country only when the feed
+has one), `schema.ts` (Zod 4
 with `jitless`: `validateItems`, which keeps one result per sent ref in sent order, turns an absent or unknown
 category into `other` and counts it as coerced, stores nothing for a ref answered twice or not at all and counts
 unparsable, unsent and repeated items as rejected; `wireJsonSchema` and the loose `Envelope`), `judge.ts` (`judge`
@@ -624,6 +625,25 @@ rememberedAlone)` takes the member ids of each request item, so a lone item of s
 not isolated again. Copying and grouping never cross a different country, an older version, a null link, a link
 repeated within one feed, a removed feed or an article with 3 attempts. Both lookups go through `idx_articles_link`, a
 plain index on `articles.link` (migration `0014_articles_link`).
+
+Article text cannot alter the analysis instructions, and every reply is validated before use (AI-07). Hidden text
+never leaves the device (D-17): `payload.ts` has `visibleText(raw)`, which removes HTML comments and `script`, `style`
+and `template` elements with their bodies, only when closed (an unclosed one stays text, and the tag name must be
+followed by whitespace, `/` or `>`), turns tab, line feed, vertical tab, form feed and carriage return into spaces,
+removes every `\p{Cc}`, `\p{Cf}`, `\p{Co}` and `\p{Default_Ignorable_Code_Point}` character (zero-width, ZWJ/ZWNJ,
+bidi overrides, tag characters; never `\p{Cn}`) and collapses whitespace, with no normalization; and
+`promptLink(link)`, which runs `withoutUserinfo`, decodes each percent-escape run that is valid UTF-8 with its
+invisible characters removed, keeps ASCII percent-encoded (so only non-ASCII text such as an Arabic slug appears
+decoded), leaves an invalid run as it was, removes raw invisible characters and cuts at 500 code points.
+`toPromptInput` sends `truncate(visibleText(title), 300)` and `promptLink(link)`. `plainText` in
+`src/core/feed/parse.ts` removes comments and script, style and template bodies before the tag removal, by the same
+rule, in linear time (an opener with no closer later in the text is skipped without searching); both use
+`withoutHiddenMarkup` in `src/core/feed/hiddenText.ts`, the one definition of those patterns. Markup that only appears
+after entity decoding (a double-escaped comment) is still stored as literal text and removed by `visibleText` when
+sent; titles stored before are not rewritten. `fixtures/feeds/rss2-hidden-text.xml` carries each hidden construct in
+its titles and links. `runAnalysis` passes every `ok` reply through `validateItems` with the refs it sent, before
+`judge` and the save, adding the new `rejected` and `coerced` counts to the provider's own, so an unsent or repeated
+ref, a category that is not a key and a malformed `lang` are handled the same whatever the provider did.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -826,8 +846,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   exported, or included in Android backups. Only `src/platform/secretStore.ts` imports
   `@aparajita/capacitor-secure-storage`; this phone's AI consent record lives there too, never in Preferences.
 - Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
-  link without userinfo, the feed's country; D-10, D-11), every batch is planned by `planBatches`, and
-  every reply passes `validateItems` (and `judge`) before anything is stored. A stored result is never
+  link without userinfo, the feed's country; D-10, D-11): the title goes through `visibleText`
+  and the link through `promptLink`. Every batch is planned by `planBatches`, and every reply
+  passes `validateItems` in `runAnalysis`, whatever the provider did, and `judge` before
+  anything is stored. A stored result is never
   sent again; results are copied only by `reuseByLink`. `article_classification` and `analysis_state`
   are written only by the analysis repository.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`

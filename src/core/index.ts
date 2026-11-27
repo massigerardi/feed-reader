@@ -17,8 +17,10 @@ export {
   MAX_LINK_CHARS,
   MAX_TITLE_CHARS,
   type PromptArticle,
+  promptLink,
   toPromptInput,
   truncate,
+  visibleText,
 } from './analysis/payload';
 export { PROMPT_VERSION, SYSTEM_PROMPT, userPrompt } from './analysis/prompts';
 export {

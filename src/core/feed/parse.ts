@@ -5,6 +5,7 @@ import { type AtomFeed, type MediaNs, parseFeed, type RdfFeed, type RssFeed } fr
 import type { NormalizedFeed, NormalizedItem } from '../model/feed';
 import { parseFeedDate } from './date';
 import { decodeFeedBody } from './decode';
+import { withoutHiddenMarkup } from './hiddenText';
 import { isTrackingImage } from './trackers';
 
 export type ParseFeedInput = {
@@ -43,12 +44,14 @@ function first(...values: (string | undefined)[]): string | null {
   return null;
 }
 
-// Strips tags, decodes leftover entities (CDATA, double escaping) and collapses whitespace.
+// Strips comments, script, style and template bodies and tags, decodes leftover entities (CDATA,
+// double escaping) and collapses whitespace.
 export function plainText(value: string | null): string | null {
   if (value === null) {
     return null;
   }
-  const text = decodeHTMLStrict(value.replace(TAG, '')).replace(/\s+/g, ' ').trim();
+  const markup = withoutHiddenMarkup(value).replace(TAG, '');
+  const text = decodeHTMLStrict(markup).replace(/\s+/g, ' ').trim();
   return text || null;
 }
 
