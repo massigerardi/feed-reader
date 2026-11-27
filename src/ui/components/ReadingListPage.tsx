@@ -163,12 +163,46 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
   }, []);
 
   // The status slot grows or shrinks the header, which moves the content's top by the same amount.
-  // Scrolled down, the rows on screen stay where they are; at the top they move with it (A-8).
-  const keepRowsStill = (delta: number) => {
-    if (scrollElement !== null && scrollElement.scrollTop > 0) {
-      scrollElement.scrollTop += delta;
+  // Scrolled down, the rows on screen stay where they are; at the top they move with it (A-8). A
+  // ResizeObserver runs after layout and before paint. While the page is hidden (another tab, or
+  // the reader over it) the header has no box: that is no change. A slot that came or went
+  // meanwhile is made up for when the page shows again, from where the list was last seen.
+  const headerRef = useRef<HTMLIonHeaderElement>(null);
+  useEffect(() => {
+    const header = headerRef.current;
+    if (header === null || scrollElement === null) {
+      return;
     }
-  };
+    const shown = () => header.getClientRects().length > 0;
+    let last: number | null = null;
+    let seenTop = scrollElement.scrollTop;
+    let hidden = false;
+    const onScroll = () => {
+      if (shown()) {
+        seenTop = scrollElement.scrollTop;
+      }
+    };
+    const observer = new ResizeObserver(() => {
+      if (!shown()) {
+        hidden = true;
+        return;
+      }
+      const height = header.offsetHeight;
+      const top = hidden ? seenTop : scrollElement.scrollTop;
+      hidden = false;
+      if (last !== null && height !== last && top > 0) {
+        scrollElement.scrollTop = top + height - last;
+        seenTop = scrollElement.scrollTop;
+      }
+      last = height;
+    });
+    observer.observe(header);
+    scrollElement.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      scrollElement.removeEventListener('scroll', onScroll);
+    };
+  }, [scrollElement]);
 
   useIonViewWillEnter(() => {
     if (keepOnEnter.current) {
@@ -261,7 +295,7 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
 
   return (
     <IonPage>
-      <IonHeader>
+      <IonHeader ref={headerRef}>
         <IonToolbar>
           {backHref !== undefined && (
             <IonButtons slot="start">
@@ -281,7 +315,7 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
             />
           )}
         </IonToolbar>
-        <AnalysisStatusSlot onHeightChange={keepRowsStill} />
+        <AnalysisStatusSlot />
         {autoRefreshing && (
           <div className="reading-list-progress">
             <IonProgressBar type="indeterminate" />

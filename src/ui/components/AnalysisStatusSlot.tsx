@@ -5,7 +5,6 @@ import {
   pauseCircleOutline,
   timeOutline,
 } from 'ionicons/icons';
-import { useLayoutEffect, useRef } from 'react';
 import { type AnalysisTone, analysisMessage } from '../analysisMessages';
 import { useAnalysisStatus } from '../analysisStatus';
 import { AI_CONNECT_PATH } from '../tabBar';
@@ -18,49 +17,17 @@ const ICONS: Record<Exclude<AnalysisTone, 'running'>, string> = {
   retry: timeOutline,
 };
 
-type Props = {
-  // Called before paint with the change in the slot's height, so the list can keep its rows still.
-  onHeightChange: (delta: number) => void;
-};
-
 // The analysis status under a list's toolbar (UI-SPEC "Analysis status slot"): one message, or
 // nothing. It cannot be dismissed; it leaves when its cause ends.
-export function AnalysisStatusSlot({ onHeightChange }: Props) {
+export function AnalysisStatusSlot() {
   const message = analysisMessage(useAnalysisStatus());
-  const shown = message !== null;
   const router = useIonRouter();
-  const ref = useRef<HTMLDivElement>(null);
-  const height = useRef(0);
-  const report = useRef(onHeightChange);
-  report.current = onHeightChange;
-
-  // A ResizeObserver runs after layout and before paint, and sees text wrapping change too.
-  useLayoutEffect(() => {
-    const element = shown ? ref.current : null;
-    const next = element?.offsetHeight ?? 0;
-    if (next !== height.current) {
-      report.current(next - height.current);
-      height.current = next;
-    }
-    if (element === null) {
-      return;
-    }
-    const observer = new ResizeObserver(() => {
-      const measured = element.offsetHeight;
-      if (measured !== height.current) {
-        report.current(measured - height.current);
-        height.current = measured;
-      }
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [shown]);
 
   if (message === null) {
     return null;
   }
   return (
-    <div ref={ref} className="analysis-status" role="status">
+    <div className="analysis-status" role="status">
       {message.tone === 'running' ? (
         <IonSpinner className="analysis-status-icon" name="circular" aria-hidden="true" />
       ) : (

@@ -112,6 +112,8 @@ const slot = (page: Page) => page.locator('.analysis-status').filter({ visible: 
 const readerCategory = (page: Page) => page.locator('.reader-category').filter({ visible: true });
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
+const readerBack = (page: Page) =>
+  page.locator('.reader-page ion-back-button').filter({ visible: true });
 
 async function addFeed(page: Page, url: string) {
   await page.locator('ion-tab-button[tab="feeds"]').click();
@@ -294,13 +296,11 @@ test('the open reader shows Waiting for a category, then the category in place',
   await expect(page.locator('.reader-notice').filter({ visible: true })).toBeVisible();
   const body = page.locator('.reader-column > div').filter({ visible: true }).last();
   const y = async () => (await body.boundingBox())?.y;
-  let last = await y();
   await expect
     .poll(async () => {
-      const now = await y();
-      const still = now === last;
-      last = now;
-      return still;
+      const first = await y();
+      await page.waitForTimeout(200);
+      return first === (await y());
     })
     .toBe(true);
 
@@ -341,4 +341,88 @@ test('a refused article shows Not categorized after 3 attempts, with no retry an
   await expect(readerCategory(page).locator('button, ion-button, a')).toHaveCount(0);
   await backButton(page).click();
   await expect(slot(page)).toHaveCount(0);
+});
+
+// The top of a row on screen, once two reads 200ms apart agree (a page transition may be running).
+async function settledTop(page: Page, title: string): Promise<number> {
+  const read = async () => (await row(page, title).boundingBox())?.y ?? Number.NaN;
+  let last = Number.NaN;
+  await expect
+    .poll(async () => {
+      const first = await read();
+      await page.waitForTimeout(200);
+      last = await read();
+      return Math.abs(first - last) < 0.5;
+    })
+    .toBe(true);
+  return last;
+}
+
+async function readerRoundTrip(page: Page, title: string) {
+  await row(page, title).locator('button.reading-row-hit').click();
+  await expect(readerTitle(page)).toHaveText(title);
+  await readerBack(page).click();
+  await expect(readerTitle(page)).toHaveCount(0);
+}
+
+test('a scrolled list with a status slot keeps its rows through tab switches and reader trips', async ({
+  page,
+}) => {
+  await seed(page, { mode: 'auth' });
+  await page.goto('/feeds');
+  await addFeed(page, MANY_FEED);
+  await openTab(page, 'list');
+  await expect(slot(page)).toHaveCount(1);
+  await scrollListTo(page, 600);
+  const anchor = manyTitle(8);
+  const before = await settledTop(page, anchor);
+
+  for (let i = 0; i < 3; i += 1) {
+    await openTab(page, 'saved');
+    await openTab(page, 'list');
+    expect(Math.abs((await settledTop(page, anchor)) - before)).toBeLessThanOrEqual(1);
+    await readerRoundTrip(page, anchor);
+    await expect(page).toHaveURL(/\/list$/);
+    expect(Math.abs((await settledTop(page, anchor)) - before)).toBeLessThanOrEqual(1);
+  }
+
+  // A feed's own list too.
+  await openTab(page, 'feeds');
+  await page.locator('.feed-row-hit').first().click();
+  await expect(page).toHaveURL(/\/feeds\/\d+$/);
+  await expect(slot(page)).toHaveCount(1);
+  await scrollListTo(page, 600);
+  const feedBefore = await settledTop(page, anchor);
+  for (let i = 0; i < 2; i += 1) {
+    await readerRoundTrip(page, anchor);
+    await expect(page).toHaveURL(/\/feeds\/\d+$/);
+    expect(Math.abs((await settledTop(page, anchor)) - feedBefore)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('a slot that leaves while the reader is open leaves the rows where they were', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, MANY_FEED);
+  await openTab(page, 'list');
+  await expect(row(page, manyTitle(0))).toBeVisible();
+  await scrollListTo(page, 600);
+  await turnOnNow(page, 'slow');
+  await resume(page);
+  await expect(slot(page)).toContainText('Analyzing articles');
+  const anchor = manyTitle(8);
+  const before = await settledTop(page, anchor);
+
+  await row(page, anchor).locator('button.reading-row-hit').click();
+  await expect(readerTitle(page)).toHaveText(anchor);
+  await expect
+    .poll(() => queryDatabase(page, 'SELECT count(*) FROM article_classification'), {
+      timeout: 20_000,
+    })
+    .toEqual([[MANY_COUNT]]);
+  await backButton(page).click();
+  await expect(page).toHaveURL(/\/list$/);
+  await expect(slot(page)).toHaveCount(0);
+  expect(Math.abs((await settledTop(page, anchor)) - before)).toBeLessThanOrEqual(1);
 });
