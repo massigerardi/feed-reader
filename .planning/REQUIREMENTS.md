@@ -48,7 +48,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [ ] **AI-02**: Categorization and filtering work for articles in any language
 - [ ] **AI-03**: User can connect their own API key for Anthropic, OpenAI, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …). Google Gemini is deferred pending a terms review (DIST-03)
 - [ ] **AI-04**: On supported devices user can select on-device AI (Gemini Nano); the app probes device capability, explains when it is unavailable, and analyzes while the app is open with visible progress
-- [ ] **AI-05**: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI
+- [x] **AI-05**: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI
 - [ ] **AI-06**: Each article is analyzed at most once per criteria/prompt/taxonomy version — results are cached and articles are sent to the model in batches
 - [ ] **AI-07**: Article text cannot alter analysis instructions (prompt-injection safe); model output is validated against a strict schema before use
 - [ ] **AI-08**: Categorization and filter accuracy is measured against a multilingual labeled test set (including prompt-injection fixtures) and meets an agreed threshold before release
@@ -187,7 +187,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | AI-02 | Phase 3 | Pending |
 | AI-03 | Phase 3 | Pending |
 | AI-04 | Phase 5 | Pending |
-| AI-05 | Phase 3 | Pending |
+| AI-05 | Phase 3 | Complete |
 | AI-06 | Phase 3 | Pending |
 | AI-07 | Phase 3 | Pending |
 | AI-08 | Phase 4 | Pending |
