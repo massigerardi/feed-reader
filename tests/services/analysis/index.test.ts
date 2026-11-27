@@ -42,7 +42,9 @@ vi.mock('../../../src/services/database', () => ({ appDatabase: async () => ({})
 vi.mock('../../../src/services/feeds', () => ({ applyFeedSuggestions: async () => {} }));
 vi.mock('../../../src/data/repos/analysis', () => ({
   MAX_ATTEMPTS: 3,
+  REUSE_LIMIT: 500,
   createAnalysisRepo: () => ({
+    reuseByLink: async () => [],
     pending: async () => {
       reads.pending += 1;
       return [];

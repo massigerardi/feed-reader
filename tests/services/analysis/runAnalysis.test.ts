@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   type AnalysisProvider,
+  type BatchLimits,
   type BatchOutcome,
+  CATEGORY_KEYS,
   CLOUD_LIMITS,
+  CUSTOM_LIMITS,
+  estimateTokens,
   type FailureKind,
+  isCategoryKey,
   type PromptArticle,
   validateItems,
 } from '../../../src/core';
@@ -579,15 +584,351 @@ describe('runAnalysis: bounded retries', () => {
         return answers(articles);
       },
     };
+    let next = 0;
     const result = await runAnalysis({
       provider,
       repo: createAnalysisRepo(db),
       now: () => NOW,
-      newRef: () => 'r',
+      newRef: () => `r${next++}`,
       onSaved: (rows) => saved.push(...rows),
       shouldContinue: () => current,
     });
     expect(result.kind).toBe('stopped');
     expect(saved).toEqual([{ id: expect.any(Number), categoryKey: 'tech' }]);
+  });
+});
+
+// An article with its own link.
+function linked(title: string, publishedAt: number, link: string | null): NewArticle {
+  return { ...article(title, publishedAt), link };
+}
+
+// Answers every article with a valid category: the one its title names, else one picked by the
+// title's length.
+const keyed = (articles: readonly PromptArticle[]): BatchOutcome => ({
+  ok: true,
+  ...validateItems(
+    articles.map(({ ref, title }) => ({
+      ref,
+      category: isCategoryKey(title) ? title : CATEGORY_KEYS[title.length % 12],
+      lang: 'en',
+    })),
+    articles.map((item) => item.ref),
+  ),
+  usage: { input: 10, output: 10 },
+});
+
+// Saves these feeds (with their countries) and gives a provider over the limits whose outcome comes
+// from `answer`, recording every request, and runs on the same database.
+async function queue(
+  feeds: { country?: string | null; items: NewArticle[] }[],
+  {
+    limits = CLOUD_LIMITS,
+    answer = keyed as (articles: readonly PromptArticle[], call: number) => BatchOutcome,
+  }: {
+    limits?: BatchLimits;
+    answer?: (articles: readonly PromptArticle[], call: number) => BatchOutcome;
+  } = {},
+) {
+  const { db, sqlite } = await createMigratedDatabase();
+  const feedRepo = createFeedRepo(db);
+  const feedIds: number[] = [];
+  for (const [i, { country = null, items }] of feeds.entries()) {
+    const feed = await feedRepo.insertWithArticles(
+      {
+        url: `https://example.com/feed${i}`,
+        urlKey: `example.com/feed${i}`,
+        title: `Feed ${i}`,
+        siteUrl: null,
+        favicon: null,
+        sourceCountry: country,
+      },
+      items,
+      500,
+    );
+    feedIds.push(feed.id);
+  }
+  const repo = createAnalysisRepo(db);
+  const calls: (readonly PromptArticle[])[] = [];
+  const provider: AnalysisProvider = {
+    id: 'compatible',
+    modelId: 'local-model',
+    limits,
+    outputHeadroom: 0,
+    async analyze(articles) {
+      calls.push(articles);
+      return answer(articles, calls.length);
+    },
+  };
+  const saved: SavedCategory[] = [];
+  let next = 0;
+  const once = (streaks: RunStreaks = NO_STREAKS): Promise<RunResult> =>
+    runAnalysis({
+      provider,
+      repo,
+      now: () => NOW,
+      newRef: () => `ref${(next++).toString(16)}`,
+      onSaved: (rows) => saved.push(...rows),
+      streaks,
+    });
+  const idOf = (title: string) =>
+    (sqlite.prepare('SELECT id FROM articles WHERE title = ?').get(title) as { id: number }).id;
+  const categories = () =>
+    Object.fromEntries(
+      (
+        sqlite
+          .prepare(
+            'SELECT a.title, c.category_key FROM article_classification c JOIN articles a ON a.id = c.article_id',
+          )
+          .all() as { title: string; category_key: string }[]
+      ).map((row) => [row.title, row.category_key]),
+    );
+  const state = () =>
+    sqlite
+      .prepare(
+        'SELECT a.title, s.attempts, s.last_error, s.next_attempt_at FROM analysis_state s JOIN articles a ON a.id = s.article_id ORDER BY a.title',
+      )
+      .all();
+  const sentTitles = () => calls.flatMap((call) => call.map((item) => item.title));
+  return {
+    db,
+    sqlite,
+    feedRepo,
+    feedIds,
+    repo,
+    calls,
+    saved,
+    once,
+    idOf,
+    categories,
+    state,
+    sentTitles,
+  };
+}
+
+const SHARED = 'https://example.com/shared';
+const MINUTES_5 = 5 * 60_000;
+const HOURS_2 = 2 * 60 * 60_000;
+
+const tokensOf = (articles: readonly PromptArticle[]) =>
+  articles.reduce((sum, item) => sum + estimateTokens(JSON.stringify(item)), 0);
+
+describe('runAnalysis: batches and analyze-once (AI-06)', () => {
+  it('analyzes a backlog of 45 once each, in requests of at most 20, and never again', async () => {
+    const titles = Array.from({ length: 45 }, (_, i) => `story ${i}`);
+    const { calls, once, categories, sentTitles } = await queue([
+      { items: titles.map((title, i) => article(title, 1000 + i)) },
+    ]);
+    expect(await once()).toEqual({ kind: 'done', streaks: NO_STREAKS });
+    expect(calls.map((call) => call.length)).toEqual([20, 20, 5]);
+    expect(sentTitles().toSorted()).toEqual(titles.toSorted());
+    expect(Object.keys(categories())).toHaveLength(45);
+    expect(await once()).toEqual({ kind: 'done', streaks: NO_STREAKS });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('keeps every request within the input-token limit, unless it holds one item', async () => {
+    const titles = Array.from({ length: 24 }, (_, i) =>
+      `${i} `.concat(i % 3 === 0 ? 'x'.repeat(2_000) : '東京で新しい鉄道路線が開業した'.repeat(20)),
+    );
+    const { calls, once, categories } = await queue(
+      [{ items: titles.map((title, i) => article(title, 1000 + i)) }],
+      { limits: CUSTOM_LIMITS },
+    );
+    expect(await once()).toMatchObject({ kind: 'done' });
+    expect(Object.keys(categories())).toHaveLength(24);
+    for (const call of calls) {
+      expect(call.length).toBeLessThanOrEqual(CUSTOM_LIMITS.maxItems);
+      if (call.length > 1) {
+        expect(tokensOf(call)).toBeLessThanOrEqual(CUSTOM_LIMITS.maxInputTokens);
+      }
+    }
+    // The token limit, not the item limit, closed the batches.
+    expect(Math.max(...calls.map((call) => call.length))).toBeLessThan(CUSTOM_LIMITS.maxItems);
+  });
+
+  it('copies a stored result with the same link and country instead of sending', async () => {
+    const { repo, once, calls, sqlite, idOf, saved, state } = await queue([
+      { country: 'IT', items: [linked('donor', 1, SHARED)] },
+      { country: 'IT', items: [linked('recipient', 2, SHARED)] },
+    ]);
+    await repo.saveResults(
+      [{ id: idOf('donor'), categoryKey: 'sport', detectedLang: 'it', sourceCountry: 'IT' }],
+      {
+        providerId: 'anthropic',
+        modelId: 'donor-model',
+        promptVersion: 1,
+        taxonomyVersion: 1,
+        analyzedAt: NOW - 10,
+      },
+    );
+    await repo.markStarted([idOf('recipient')]);
+    const streaks = { strikes: 1, barren: 1, barrenIds: [9], rejectedInRow: 1 };
+    // A copy is not a stored reply: the streaks stay.
+    expect(await once(streaks)).toEqual({ kind: 'done', streaks });
+    expect(calls).toEqual([]);
+    expect(state()).toEqual([]);
+    expect(
+      sqlite
+        .prepare(
+          'SELECT category_key, detected_lang, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at, source_country FROM article_classification WHERE article_id = ?',
+        )
+        .get(idOf('recipient')),
+    ).toEqual({
+      category_key: 'sport',
+      detected_lang: 'it',
+      provider_id: 'anthropic',
+      model_id: 'donor-model',
+      prompt_version: 1,
+      taxonomy_version: 1,
+      analyzed_at: NOW - 10,
+      source_country: 'IT',
+    });
+    expect(saved).toEqual([{ id: idOf('recipient'), categoryKey: 'sport' }]);
+  });
+
+  it('sends two articles with the same link but different countries as two items', async () => {
+    const { once, calls, categories } = await queue([
+      { country: 'IT', items: [linked('sport', 2, SHARED)] },
+      { country: 'FR', items: [linked('tech', 1, SHARED)] },
+    ]);
+    await once();
+    expect(calls.map((call) => call.map((item) => [item.title, item.country]))).toEqual([
+      [
+        ['sport', 'IT'],
+        ['tech', 'FR'],
+      ],
+    ]);
+    expect(categories()).toEqual({ sport: 'sport', tech: 'tech' });
+  });
+
+  it('sends articles whose link repeats within their feed as items of their own', async () => {
+    const { once, calls } = await queue([
+      { items: [linked('sport', 1, SHARED), linked('tech', 2, SHARED)] },
+      { items: [linked('health', 3, SHARED), linked('no link', 4, null), linked('none', 5, null)] },
+    ]);
+    await once();
+    expect(calls.map((call) => call.map((item) => item.title))).toEqual([
+      ['none', 'no link', 'health', 'tech', 'sport'],
+    ]);
+  });
+
+  it('sends a link once across the whole queue, as the newest article, and saves it for both', async () => {
+    const titles = Array.from({ length: 44 }, (_, i) => `story ${i}`);
+    const { once, calls, categories, saved, idOf } = await queue([
+      {
+        items: titles.map((title, i) =>
+          linked(title, 1000 + i, i === 43 ? SHARED : `https://example.com/${i}`),
+        ),
+      },
+      { items: [linked('oldest', 1, SHARED)] },
+    ]);
+    expect(await once()).toEqual({ kind: 'done', streaks: NO_STREAKS });
+    const items = calls.flat();
+    const shared = items.filter((item) => item.link === SHARED);
+    expect(shared).toHaveLength(1);
+    expect(shared[0].title).toBe('story 43');
+    expect(calls[0][0]).toBe(shared[0]);
+    expect(items).toHaveLength(44);
+    const key = categories()['story 43'];
+    expect(categories().oldest).toBe(key);
+    expect(Object.keys(categories())).toHaveLength(45);
+    expect(saved).toContainEqual({ id: idOf('oldest'), categoryKey: key });
+  });
+
+  it.each([
+    ['server', 'hold'],
+    ['refused', 'done'],
+  ] as const)(
+    'fails every member of an item together on a billed %s, each with its own wait',
+    async (kind, ends) => {
+      const { once, calls, repo, idOf, state } = await queue(
+        [{ items: [linked('newest', 2, SHARED)] }, { items: [linked('older', 1, SHARED)] }],
+        { answer: () => fails(kind, true) },
+      );
+      // The older one has made an attempt already.
+      await repo.markStarted([idOf('older')]);
+      await repo.fail([{ id: idOf('older'), error: 'timeout', nextAt: null }]);
+      expect(await once()).toMatchObject({ kind: ends });
+      expect(calls.map((call) => call.map((item) => item.title))).toEqual([['newest']]);
+      expect(state()).toEqual([
+        { title: 'newest', attempts: 1, last_error: kind, next_attempt_at: NOW + MINUTES_5 },
+        { title: 'older', attempts: 2, last_error: kind, next_attempt_at: NOW + HOURS_2 },
+      ]);
+    },
+  );
+
+  it('sends an item alone when any member must, and keeps each member its own rejected mark', async () => {
+    const { once, calls, repo, idOf, state } = await queue(
+      [
+        { items: [linked('newest', 3, SHARED), linked('other', 2, 'https://example.com/o')] },
+        { items: [linked('older', 1, SHARED)] },
+      ],
+      { answer: failsWith('newest', 'bad-request', false) },
+    );
+    await repo.markStarted([idOf('older')]);
+    await repo.fail([{ id: idOf('older'), error: REJECTED, nextAt: null }]);
+    const result = await once();
+    expect(result).toMatchObject({ kind: 'done', streaks: { rejectedInRow: 0 } });
+    // The item went alone, counted as already rejected, and kept both attempts.
+    expect(calls.map((call) => call.map((item) => item.title))).toEqual([['newest'], ['other']]);
+    expect(state()).toEqual([
+      { title: 'newest', attempts: 1, last_error: REJECTED, next_attempt_at: NOW + MINUTES_5 },
+      { title: 'older', attempts: 2, last_error: REJECTED, next_attempt_at: NOW + HOURS_2 },
+    ]);
+  });
+
+  it('counts a rejected item of several articles once, without isolating it again', async () => {
+    const { once, calls, state } = await queue(
+      [{ items: [linked('newest', 2, SHARED)] }, { items: [linked('older', 1, SHARED)] }],
+      { answer: () => fails('bad-request', false) },
+    );
+    expect(await once()).toMatchObject({ kind: 'done', streaks: { rejectedInRow: 1 } });
+    expect(calls).toHaveLength(1);
+    expect(state()).toEqual([
+      { title: 'newest', attempts: 1, last_error: REJECTED, next_attempt_at: NOW + MINUTES_5 },
+      { title: 'older', attempts: 1, last_error: REJECTED, next_attempt_at: NOW + MINUTES_5 },
+    ]);
+  });
+
+  it('copies a result saved during the run to an article added meanwhile, before the next batch', async () => {
+    const { once, calls, categories, saved, feedRepo, feedIds, idOf } = await queue(
+      [
+        {
+          items: [
+            linked('sport', 3, 'https://example.com/sport'),
+            linked('tech', 2, 'https://example.com/tech'),
+            linked('health', 1, 'https://example.com/health'),
+          ],
+        },
+        { items: [] },
+      ],
+      {
+        limits: { ...CLOUD_LIMITS, maxItems: 1 },
+        answer: (articles, call) => {
+          if (call === 1) {
+            void feedRepo.insertNewArticleIds(
+              feedIds[1],
+              [linked('late', 9, 'https://example.com/sport')],
+              NOW,
+            );
+          }
+          return answers(articles);
+        },
+      },
+    );
+    expect(await once()).toEqual({ kind: 'done', streaks: NO_STREAKS });
+    expect(calls.map((call) => call.map((item) => item.title))).toEqual([
+      ['sport'],
+      ['tech'],
+      ['health'],
+    ]);
+    expect(categories().late).toBe('sport');
+    expect(saved.map((row) => row.id)).toEqual([
+      idOf('sport'),
+      idOf('late'),
+      idOf('tech'),
+      idOf('health'),
+    ]);
   });
 });

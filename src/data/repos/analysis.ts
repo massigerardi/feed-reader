@@ -116,6 +116,8 @@ const linkKey = (link: string, country: string | null) => JSON.stringify([link, 
 
 // Ids per statement, so the bound parameters stay under SQLite's historical limit of 999.
 const IDS_PER_STATEMENT = 500;
+// The most results one reuseByLink call copies; a call that copies this many may leave more.
+export const REUSE_LIMIT = IDS_PER_STATEMENT;
 // Rows per INSERT: a classification row binds ten parameters.
 const ROWS_PER_INSERT = 50;
 
@@ -212,7 +214,7 @@ export function createAnalysisRepo(db: AppDatabase) {
     // Copies a stored result to unclassified articles of followed feeds with attempts left that have
     // the same non-null link and country (null matches null), from a donor stamped with these
     // versions, when the link occurs once in each feed involved. One transaction, at most
-    // IDS_PER_STATEMENT articles per call; each copy clears the article's attempt state. Returns the
+    // REUSE_LIMIT articles per call; each copy clears the article's attempt state. Returns the
     // copied rows.
     reuseByLink({
       promptVersion,
@@ -254,7 +256,7 @@ export function createAnalysisRepo(db: AppDatabase) {
               ),
             )
             .groupBy(articles.id)
-            .limit(IDS_PER_STATEMENT);
+            .limit(REUSE_LIMIT);
           if (matches.length === 0) {
             return [];
           }
