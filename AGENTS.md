@@ -497,12 +497,13 @@ turns a reply of 4 or more items with at least half coerced into an `invalid-out
 at `PROMPT_VERSION` 1, and `userPrompt`, the articles as one JSON object). Pending work is derived from stored state,
 never queued: `createAnalysisRepo` in `src/data/repos/analysis.ts` has `pending(limit, now)` (articles of followed
 feeds with no classification, fewer than `MAX_ATTEMPTS` 3 attempts and `next_attempt_at` null or due, newest first
-by the `idx_articles_sort_key` expression then id, with no prompt or taxonomy version condition, D-23, D-28),
+by the `idx_articles_sort_key` expression then id, with no prompt or taxonomy version condition, D-23, D-28;
+each row carries its `sortKey` and `linkSharedInFeed`, below),
 `markStarted(ids)` (attempts + 1, committed before the request) and `saveResults(rows, stamp)` (one transaction:
 the classification stamped with provider, model, versions and the country sent, then the attempt rows deleted).
-`src/services/analysis/runAnalysis.ts` sends batch after batch: a fresh random ref per article, `markStarted`, one
-`analyze`, `judge`, then the results mapped back by ref and saved; a failure is settled as described under AI-05
-below. `src/services/analysis/index.ts` has `requestAnalysis()` and `subscribeAnalysis` over the AI-05 controller.
+`src/services/analysis/runAnalysis.ts` sends batch after batch: a fresh random ref per request item, `markStarted`,
+one `analyze`, `judge`, then the results mapped back by ref and saved; a failure is settled as described under AI-05
+below, and batches are planned and same-link articles analyzed once as described under AI-06. `src/services/analysis/index.ts` has `requestAnalysis()` and `subscribeAnalysis` over the AI-05 controller.
 `createProvider` returns the browser-dev fake (`src/services/analysis/fakeProvider.ts`) only outside the app
 (`isNativeApp()` from `src/platform/appLifecycle.ts`) and in `import.meta.env.DEV`: on a device or in a production
 build no provider exists yet, so nothing is categorized there until AI-03. `AppShell` patches each saved result into the cached rows with `patchArticleInLists(queryClient,
@@ -594,6 +595,35 @@ category" with `hourglassOutline` while pending and AI is on, "Not categorized" 
 with an error, and no line with AI off and no category. Every status or saved event invalidates the active queries under
 `ARTICLE_QUERY_KEY` only, never a list; categories reach rows only through `patchArticleInLists`, and rows carry no
 pending or failed label.
+
+Each article is analyzed at most once, in token-bounded batches (AI-06). A stored result is final and never sent again,
+whatever its prompt or taxonomy version (D-23): `pending` has no version condition, and the controller's single
+flight sends no article twice. `src/core/analysis/batching.ts` (exported from `src/core`) has `estimateTokens(text)`
+(UTF-8 bytes / 3, rounded up; `TextEncoder` only inside the function) and `planBatches(articles, limits)`, which walks
+the prompt items in order and closes a batch at `limits.maxItems` or before the item whose
+`estimateTokens(JSON.stringify(item))` would take it past `limits.maxInputTokens` (`CLOUD_LIMITS` 20 / 8,000, `CUSTOM_LIMITS` 8 / 2,500); an
+item over the limit by itself goes alone, and nothing is dropped or reordered. `runAnalysis` reads a window of
+`provider.limits.maxItems * 2` pending articles and sends only the first batch `planBatches` makes from the chosen
+items. Before every pending read it calls the analysis repository's `reuseByLink({ promptVersion, taxonomyVersion })`
+with `PROMPT_VERSION` / `TAXONOMY_VERSION` until it copies fewer than `REUSE_LIMIT` (500), and reports the copies through
+`onSaved`; a copy is not a stored reply, so it resets no streak. `reuseByLink` is one transaction on the write queue,
+with no request: it copies a stored result (category, language, provider, model, versions, analyzed time and country)
+to an unclassified article of a followed feed with fewer than `MAX_ATTEMPTS` attempts, from a donor (any classified
+article, a saved one of a removed feed too) with the same non-null `link`, `article_classification.source_country`
+equal to the article's feed's `source_country` (null matches null) and the current versions, when the link occurs once
+in the donor's feed and once in the article's feed; it deletes the article's `analysis_state` row, copies to at most
+500 articles per call and returns the copied `{ id, categoryKey }`. `PendingArticle.linkSharedInFeed` is true when
+another article of the same feed has the same non-null link. The run groups the window by `(link, country)`, never an
+article with a null link or `linkSharedInFeed`, and widens each group with `pendingTwins(items)`: every unclassified
+article of a followed feed with attempts left and the same link and country, whose link occurs once in its feed,
+whatever its due time or place in the queue. A group is one request item sent as its newest member (sort key, then
+id); every member is marked, saved with the item's result, failed or refunded together, each with its own `nextAt`
+from its own attempts and its own `REJECTED` mark; the item goes alone if any member must, counts as already rejected
+if any member is marked `REJECTED`, and `barrenStep` gets the ids of every member. `rejectionStep(streaks, items,
+rememberedAlone)` takes the member ids of each request item, so a lone item of several articles is rejected alone,
+not isolated again. Copying and grouping never cross a different country, an older version, a null link, a link
+repeated within one feed, a removed feed or an article with 3 attempts. Both lookups go through `idx_articles_link`, a
+plain index on `articles.link` (migration `0014_articles_link`).
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -796,9 +826,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   exported, or included in Android backups. Only `src/platform/secretStore.ts` imports
   `@aparajita/capacitor-secure-storage`; this phone's AI consent record lives there too, never in Preferences.
 - Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
-  link without userinfo, the feed's country; D-10, D-11), and every reply passes `validateItems` (and
-  `judge`) before anything is stored. `article_classification` and `analysis_state` are written only by
-  the analysis repository.
+  link without userinfo, the feed's country; D-10, D-11), every batch is planned by `planBatches`, and
+  every reply passes `validateItems` (and `judge`) before anything is stored. A stored result is never
+  sent again; results are copied only by `reuseByLink`. `article_classification` and `analysis_state`
+  are written only by the analysis repository.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
   and `data_extraction_rules.xml`. It covers the SQLite databases and
   `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase

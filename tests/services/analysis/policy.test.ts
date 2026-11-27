@@ -84,7 +84,7 @@ describe('analysis failure policy', () => {
   });
 
   it('refunds and isolates a rejected request of several articles', () => {
-    expect(rejectionStep(NONE, [1, 2], false)).toEqual({
+    expect(rejectionStep(NONE, [[1], [2]], false)).toEqual({
       refund: true,
       isolate: true,
       streaks: NONE,
@@ -93,16 +93,25 @@ describe('analysis failure policy', () => {
   });
 
   it(`pauses after ${REJECTED_PAUSE} unmarked articles rejected alone; a remembered one never counts`, () => {
-    const first = rejectionStep(NONE, [1], false);
+    const first = rejectionStep(NONE, [[1]], false);
     expect(first).toEqual({
       refund: false,
       isolate: false,
       streaks: { ...NONE, rejectedInRow: 1 },
       pause: false,
     });
-    const remembered = rejectionStep(first.streaks, [1], true);
+    const remembered = rejectionStep(first.streaks, [[1]], true);
     expect(remembered.pause).toBe(false);
     expect(remembered.streaks.rejectedInRow).toBe(1);
-    expect(rejectionStep(remembered.streaks, [2], false).pause).toBe(true);
+    expect(rejectionStep(remembered.streaks, [[2]], false).pause).toBe(true);
+  });
+
+  it('treats one item of several articles sharing a link as rejected alone', () => {
+    expect(rejectionStep(NONE, [[1, 2]], false)).toEqual({
+      refund: false,
+      isolate: false,
+      streaks: { ...NONE, rejectedInRow: 1 },
+      pause: false,
+    });
   });
 });

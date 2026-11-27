@@ -79,15 +79,16 @@ export function barrenStep(
   };
 }
 
-// A rejected request of several articles is refunded and its articles are sent one at a time. An
-// article rejected alone keeps its attempt (D-31) and is remembered; only the rejection of an article
-// not rejected alone before counts toward the pause, so a remembered one never pauses analysis again.
+// A rejected request of several items is refunded and its items are sent one at a time. An item
+// rejected alone keeps its attempt (D-31) and is remembered; only the rejection of an item not
+// rejected alone before counts toward the pause, so a remembered one never pauses analysis again.
+// `items` holds the ids of each request item's articles: one, or every article sharing its link.
 export function rejectionStep(
   streaks: Streaks,
-  ids: readonly number[],
+  items: readonly (readonly number[])[],
   rememberedAlone: boolean,
 ): { refund: boolean; isolate: boolean; streaks: Streaks; pause: boolean } {
-  if (ids.length > 1) {
+  if (items.length > 1) {
     return { refund: true, isolate: true, streaks, pause: false };
   }
   if (rememberedAlone) {

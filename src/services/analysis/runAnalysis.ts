@@ -1,14 +1,19 @@
 // One analysis run: batch after batch of pending articles, newest first, until nothing is pending,
-// a failure pauses or holds analysis, or the caller stops it. Each article gets a fresh random ref,
-// its attempt is committed before the request, and the reply is mapped back by ref. A failure is
-// settled by the policy in policy.ts: an article fails for good after MAX_ATTEMPTS counted attempts
-// (D-16), and its retries wait 5 minutes, then 2 hours.
+// a failure pauses or holds analysis, or the caller stops it. Before each batch, stored results are
+// copied to pending articles with the same link and country (reuseByLink, no request). Pending
+// articles that share a link and country, in the window or anywhere in the queue, go as one request
+// item, sent as the newest of them. Each item gets a fresh random ref, the attempts are committed
+// before the request, and the reply is mapped back by ref. A batch is the first that planBatches makes
+// within the provider's item and input-token limits. A failure is settled by the policy in
+// policy.ts: an article fails for good after MAX_ATTEMPTS counted attempts (D-16), and its retries
+// wait 5 minutes, then 2 hours.
 import {
   type AnalysisProvider,
   type BatchOutcome,
   judge,
   PROMPT_VERSION,
   type PromptArticle,
+  planBatches,
   TAXONOMY_VERSION,
   toPromptInput,
 } from '../../core';
@@ -18,6 +23,7 @@ import {
   MAX_ATTEMPTS,
   type PendingArticle,
   REJECTED,
+  REUSE_LIMIT,
 } from '../../data/repos/analysis';
 import {
   barrenStep,
@@ -62,28 +68,76 @@ export type RunResult =
   | { kind: 'hold'; until: number; streaks: RunStreaks }
   | { kind: 'stopped'; streaks: RunStreaks };
 
-type BatchItem = { article: PendingArticle; prompt: PromptArticle };
+// One request item: the articles that share its link and country, newest first. The first is sent,
+// and the reply's result is saved for every member.
+type Group = PendingArticle[];
+type BatchItem = { members: Group; prompt: PromptArticle };
 
-function toBatch(pending: PendingArticle[], newRef: () => string): BatchItem[] {
+function toBatch(groups: Group[], newRef: () => string): BatchItem[] {
   const used = new Set<string>();
-  return pending.map((article) => {
+  return groups.map((members) => {
     let ref = newRef();
     while (used.has(ref)) {
       ref = newRef();
     }
     used.add(ref);
-    const { title, link, country } = article;
-    return { article, prompt: { ref, ...toPromptInput({ title, link, country }) } };
+    const { title, link, country } = members[0];
+    return { members, prompt: { ref, ...toPromptInput({ title, link, country }) } };
   });
 }
 
+// Newest first by the queue order: sort key, then id.
+const newestFirst = (a: PendingArticle, b: PendingArticle) => b.sortKey - a.sortKey || b.id - a.id;
+
+const linkKey = (link: string, country: string | null) => JSON.stringify([link, country]);
+
+// Groups the window's articles by link and country, each group widened with its twins anywhere in
+// the queue, in the window's order. An article with no link, or whose link another article of its
+// feed has, stays on its own.
+async function groupWindow(repo: AnalysisRepo, window: PendingArticle[]): Promise<Group[]> {
+  const groups: Group[] = [];
+  const byKey = new Map<string, Group>();
+  for (const article of window) {
+    if (article.link === null || article.linkSharedInFeed) {
+      groups.push([article]);
+      continue;
+    }
+    const key = linkKey(article.link, article.country);
+    const group = byKey.get(key);
+    if (group === undefined) {
+      const fresh = [article];
+      byKey.set(key, fresh);
+      groups.push(fresh);
+    } else {
+      group.push(article);
+    }
+  }
+  if (byKey.size === 0) {
+    return groups;
+  }
+  const twins = await repo.pendingTwins(
+    [...byKey.values()].map(([{ link, country }]) => ({ link: link as string, country })),
+  );
+  for (const twin of twins) {
+    const group = twin.link === null ? undefined : byKey.get(linkKey(twin.link, twin.country));
+    if (group !== undefined && !group.some((member) => member.id === twin.id)) {
+      group.push(twin);
+    }
+  }
+  for (const group of byKey.values()) {
+    group.sort(newestFirst);
+  }
+  return groups;
+}
+
 // An article on its last attempt, or one a rejected request isolated, is sent alone, so no other
-// article shares its failure.
-function goesAlone(article: PendingArticle): boolean {
-  return (
-    article.attempts >= MAX_ATTEMPTS - 1 ||
-    article.lastError === ISOLATE ||
-    article.lastError === REJECTED
+// article shares its failure. An item goes alone when any of its members must.
+function goesAlone(group: Group): boolean {
+  return group.some(
+    (article) =>
+      article.attempts >= MAX_ATTEMPTS - 1 ||
+      article.lastError === ISOLATE ||
+      article.lastError === REJECTED,
   );
 }
 
@@ -93,9 +147,25 @@ function remembered(article: PendingArticle, error: string): string {
   return article.lastError === REJECTED ? REJECTED : error;
 }
 
-// The first pending article alone when it must go alone, else every pending one that need not.
-function chooseBatch(pending: PendingArticle[]): PendingArticle[] {
-  return goesAlone(pending[0]) ? [pending[0]] : pending.filter((article) => !goesAlone(article));
+// The first item alone when it must go alone, else every item that need not.
+function chooseBatch(groups: Group[]): Group[] {
+  return goesAlone(groups[0]) ? [groups[0]] : groups.filter((group) => !goesAlone(group));
+}
+
+// Copies stored results to pending articles with the same link and country until none is left.
+async function reuseStored({ repo, onSaved }: RunDeps): Promise<void> {
+  for (;;) {
+    const copied = await repo.reuseByLink({
+      promptVersion: PROMPT_VERSION,
+      taxonomyVersion: TAXONOMY_VERSION,
+    });
+    if (copied.length > 0) {
+      onSaved(copied);
+    }
+    if (copied.length < REUSE_LIMIT) {
+      return;
+    }
+  }
 }
 
 export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
@@ -107,18 +177,26 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     if (!shouldContinue()) {
       return { kind: 'stopped', streaks };
     }
-    const pending = await repo.pending(provider.limits.maxItems, now());
+    // A copy is not a stored reply, so it leaves the streaks as they are.
+    await reuseStored(deps);
+    const pending = await repo.pending(provider.limits.maxItems * 2, now());
     if (pending.length === 0) {
       return { kind: 'done', streaks };
     }
-    const items = toBatch(chooseBatch(pending), newRef);
-    const ids = items.map(({ article }) => article.id);
+    const chosen = toBatch(chooseBatch(await groupWindow(repo, pending)), newRef);
+    const [planned] = planBatches(
+      chosen.map((item) => item.prompt),
+      provider.limits,
+    );
+    const items = chosen.slice(0, planned.length);
+    const members = items.flatMap((item) => item.members);
+    const ids = members.map((article) => article.id);
     await repo.markStarted(ids);
     const outcome = judge(await provider.analyze(items.map((item) => item.prompt)), items.length);
 
     // Each article's error, waiting for its next attempt (it has made one more now).
     const outcomes = (error: string, wait = true): AttemptOutcome[] =>
-      items.map(({ article }) => ({
+      members.map((article) => ({
         id: article.id,
         error: remembered(article, error),
         nextAt: wait ? nextAttemptAt(article.attempts + 1, now()) : null,
@@ -129,9 +207,9 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
 
     if (outcome.ok) {
       const saved = await saveReply(deps, items, outcome);
-      const missing = items.filter(({ article }) => !saved.has(article.id));
+      const missing = members.filter((article) => !saved.has(article.id));
       await repo.fail(
-        missing.map(({ article }) => ({
+        missing.map((article) => ({
           id: article.id,
           error: remembered(article, MISSING),
           nextAt: nextAttemptAt(article.attempts + 1, now()),
@@ -163,7 +241,11 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
       }
       case 'reject': {
         const alone = items.length === 1;
-        const step = rejectionStep(streaks, ids, alone && items[0].article.lastError === REJECTED);
+        const step = rejectionStep(
+          streaks,
+          items.map((item) => item.members.map((article) => article.id)),
+          alone && items[0].members.some((article) => article.lastError === REJECTED),
+        );
         streaks = { ...streaks, ...step.streaks };
         if (step.isolate) {
           // Sent again one at a time in this run.
@@ -200,20 +282,15 @@ async function saveReply(
   items: BatchItem[],
   outcome: BatchOutcome & { ok: true },
 ): Promise<Set<number>> {
-  const byRef = new Map(items.map((item) => [item.prompt.ref, item.article]));
-  const rows = outcome.results.flatMap((result) => {
-    const article = byRef.get(result.ref);
-    return article === undefined
-      ? []
-      : [
-          {
-            id: article.id,
-            categoryKey: result.category,
-            detectedLang: result.lang,
-            sourceCountry: article.country,
-          },
-        ];
-  });
+  const byRef = new Map(items.map((item) => [item.prompt.ref, item.members]));
+  const rows = outcome.results.flatMap((result) =>
+    (byRef.get(result.ref) ?? []).map((article) => ({
+      id: article.id,
+      categoryKey: result.category,
+      detectedLang: result.lang,
+      sourceCountry: article.country,
+    })),
+  );
   if (rows.length === 0) {
     return new Set();
   }

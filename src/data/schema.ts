@@ -103,6 +103,8 @@ export const articles = sqliteTable(
       sql`COALESCE(${table.publishedAt}, ${table.fetchedAt})`,
       table.id,
     ),
+    // Same-link lookups of the analysis repository (reuseByLink, pendingTwins, AI-06).
+    index('idx_articles_link').on(table.link),
   ],
 );
 

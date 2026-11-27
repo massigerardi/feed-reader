@@ -1,0 +1,1 @@
+CREATE INDEX `idx_articles_link` ON `articles` (`link`);
