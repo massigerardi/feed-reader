@@ -8,6 +8,20 @@ export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform();
 }
 
+// The app starts in the foreground; on a device appStateChange keeps this current.
+let active = true;
+if (Capacitor.isNativePlatform()) {
+  void App.addListener('appStateChange', ({ isActive }) => {
+    active = isActive;
+  });
+}
+
+// True while the app is on screen: the last appStateChange on a device, the page's visibility in
+// the browser.
+export function isForeground(): boolean {
+  return Capacitor.isNativePlatform() ? active : document.visibilityState === 'visible';
+}
+
 // Calls `cb` each time the app comes back to the foreground. Returns the unsubscribe function.
 export function onResume(cb: () => void): () => void {
   if (Capacitor.isNativePlatform()) {

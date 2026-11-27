@@ -14,8 +14,17 @@ vi.mock('@capacitor/preferences', () => ({
   },
 }));
 
-const { getAiBackend, getConnection, getLoadImages, setAiBackend, setConnection, setLoadImages } =
-  await import('../../src/platform/preferences');
+const {
+  getAiBackend,
+  getAnalysisPause,
+  getConnection,
+  getLoadImages,
+  setAiBackend,
+  setAnalysisPause,
+  setConnection,
+  setLoadImages,
+} = await import('../../src/platform/preferences');
+const { EMPTY_ANALYSIS_PAUSE } = await import('../../src/core');
 
 const KEY = 'images.autoLoad';
 
@@ -122,5 +131,41 @@ describe('the AI connection', () => {
     });
     await setConnection(null);
     expect(Object.fromEntries(store)).toEqual({ 'appearance.theme': 'dark' });
+  });
+});
+
+describe('the analysis pause', () => {
+  const PAUSE = {
+    reason: 'hold' as const,
+    until: 1_000,
+    strikes: 2,
+    barren: 1,
+    barrenIds: [4, 5],
+    rejectedInRow: 1,
+  };
+
+  it('is no pause when unset', async () => {
+    expect(await getAnalysisPause()).toEqual(EMPTY_ANALYSIS_PAUSE);
+  });
+
+  it('round-trips as JSON on ai.pause and touches no other key', async () => {
+    await setAnalysisPause(PAUSE);
+    expect([...store.keys()]).toEqual(['ai.pause']);
+    expect(await getAnalysisPause()).toEqual(PAUSE);
+  });
+
+  it('reads anything malformed as no pause', async () => {
+    for (const value of [
+      'not json',
+      'null',
+      '[]',
+      JSON.stringify({ ...PAUSE, reason: 'bad-address' }),
+      JSON.stringify({ ...PAUSE, until: 'soon' }),
+      JSON.stringify({ ...PAUSE, strikes: undefined }),
+      JSON.stringify({ ...PAUSE, barrenIds: [0] }),
+    ]) {
+      store.set('ai.pause', value);
+      expect(await getAnalysisPause()).toEqual(EMPTY_ANALYSIS_PAUSE);
+    }
   });
 });

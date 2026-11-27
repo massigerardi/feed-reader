@@ -7,6 +7,11 @@ export {
 } from './analysis/categories';
 export { judge } from './analysis/judge';
 export {
+  type AnalysisPauseState,
+  EMPTY_ANALYSIS_PAUSE,
+  type PauseReason,
+} from './analysis/pause';
+export {
   type ArticleInput,
   MAX_LINK_CHARS,
   MAX_TITLE_CHARS,

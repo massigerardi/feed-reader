@@ -1,24 +1,39 @@
-// Article analysis for the UI, wired to the platform adapters and the shared app database. Nothing is
-// read or sent unless the backend is the user's own key, this phone holds consent to the current
-// disclosure (D-32) and a connection is saved. Until the real providers exist (AI-03), only the
-// browser dev mode has a provider, the deterministic fake: a device or production build sends
-// nothing.
-import { type AnalysisProvider, CONSENT_VERSION, type Connection } from '../../core';
+import {
+  type AnalysisProvider,
+  CONSENT_VERSION,
+  type Connection,
+  type FailureKind,
+} from '../../core';
 import { type AnalysisRepo, createAnalysisRepo } from '../../data/repos/analysis';
-import { isNativeApp } from '../../platform/appLifecycle';
-import { getAiBackend, getConnection } from '../../platform/preferences';
-import { readDeviceConsent } from '../../platform/secretStore';
+import { isForeground, isNativeApp } from '../../platform/appLifecycle';
+import { isOnline } from '../../platform/network';
+import {
+  getAiBackend,
+  getAnalysisPause,
+  getConnection,
+  setAnalysisPause,
+} from '../../platform/preferences';
+import { hasApiKey, readDeviceConsent, recordDeviceConsent } from '../../platform/secretStore';
 import { appDatabase } from '../database';
 import { applyFeedSuggestions } from '../feeds';
-import { singleFlight } from '../feeds/refreshAll';
+import { type AnalysisEvent, createAnalysisController } from './controller';
 import { createFakeProvider } from './fakeProvider';
-import { runAnalysis, type SavedCategory } from './runAnalysis';
+import { runAnalysis } from './runAnalysis';
+import { setCurrentStatus } from './status';
 
+export type { AnalysisEvent } from './controller';
 export type { SavedCategory } from './runAnalysis';
-
-export type AnalysisEvent = { kind: 'saved'; rows: SavedCategory[] };
+export {
+  type AnalysisCondition,
+  type AnalysisStatus,
+  type CategoryState,
+  categoryState,
+  currentAnalysisStatus,
+} from './status';
 
 const REF_BYTES = 4;
+// The one made-up article a key test sends: no user data.
+const TEST_TITLE = 'Connection test';
 
 let repo: Promise<AnalysisRepo> | null = null;
 
@@ -29,20 +44,24 @@ function analysisRepo(): Promise<AnalysisRepo> {
 
 const listeners = new Set<(event: AnalysisEvent) => void>();
 
-// Calls the listener with each batch of saved results. Returns the unsubscribe function.
 export function subscribeAnalysis(listener: (event: AnalysisEvent) => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 function emit(event: AnalysisEvent): void {
+  if (event.kind === 'status') {
+    setCurrentStatus(event.status);
+  }
   for (const listener of listeners) {
     listener(event);
   }
 }
 
-// The provider for the connection, or null: on a device and in a production build there is none
-// until the real providers arrive (AI-03).
+// No real provider exists before AI-03: the browser dev mode uses the deterministic fake, and the
+// app and production builds have none, so nothing is ever sent from them.
 export async function createProvider(connection: Connection): Promise<AnalysisProvider | null> {
   if (isNativeApp() || !import.meta.env.DEV) {
     return null;
@@ -50,40 +69,84 @@ export async function createProvider(connection: Connection): Promise<AnalysisPr
   return createFakeProvider(connection);
 }
 
-// Four random bytes in hex, never derived from an article's id.
 function newRef(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(REF_BYTES));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// Analyzes every pending article, when analysis is on. A call made while a run is going joins it.
-// Never throws: a failed run is tried again on the next start or resume.
-export const requestAnalysis: () => Promise<void> = singleFlight(async () => {
-  try {
-    if ((await getAiBackend()) !== 'own-key') {
-      return;
-    }
-    if ((await readDeviceConsent()) !== CONSENT_VERSION) {
-      return;
-    }
-    const connection = await getConnection();
-    const provider = connection === null ? null : await createProvider(connection);
-    if (provider === null) {
-      return;
-    }
-    try {
-      await applyFeedSuggestions();
-    } catch {
-      // Suggestions are best effort: articles go with the countries stored so far.
-    }
-    await runAnalysis({
-      provider,
-      repo: await analysisRepo(),
-      now: Date.now,
-      newRef,
-      onSaved: (rows) => emit({ kind: 'saved', rows }),
-    });
-  } catch {
-    // The error is not logged: it may hold article data or provider text.
+// A compatible server needs an http(s) base URL with a host.
+export function isValidConnection(connection: Connection): boolean {
+  if (connection.kind !== 'compatible') {
+    return true;
   }
+  try {
+    const url = new URL(connection.baseURL ?? '');
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+const controller = createAnalysisController({
+  now: Date.now,
+  newRef,
+  readBackend: getAiBackend,
+  readConsent: hasCurrentConsent,
+  readConnection: getConnection,
+  readKeyPresent: hasApiKey,
+  isValidConnection,
+  isForeground,
+  readOnline: isOnline,
+  readPause: getAnalysisPause,
+  savePause: setAnalysisPause,
+  // No usage is recorded before the usage ledger (SET-05) and the daily cap (SET-06) exist, so
+  // nothing counts toward the cap yet.
+  readRoomUnderCap: async () => true,
+  createProvider,
+  beforeRun: applyFeedSuggestions,
+  getRepo: analysisRepo,
+  run: runAnalysis,
+  emit,
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 });
+
+// Every trigger (start, resume, refresh, added feed, changed feed URL, network return, a timer)
+// calls this without awaiting it. It never rejects.
+export const requestAnalysis = (): Promise<void> => controller.request();
+
+// A newly saved connection: clears waits and pauses, keeps attempt counts (D-30).
+export const analysisConnectionChanged = (): Promise<void> => controller.connectionChanged();
+
+// A backend, cap or consent change: a fresh run, any pause kept.
+export const analysisSettingsChanged = (): Promise<void> => controller.settingsChanged();
+
+// Whether the user agreed to the current disclosure on this phone (D-32).
+export async function hasCurrentConsent(): Promise<boolean> {
+  return (await readDeviceConsent()) === CONSENT_VERSION;
+}
+
+// Records the agreement on this phone, then starts a run without waiting for it.
+export async function agreeToDisclosure(): Promise<void> {
+  await recordDeviceConsent();
+  void controller.settingsChanged();
+}
+
+// Sends one made-up article through the saved connection: no user data. A test that passes clears
+// waits and pauses like a new connection (D-30); one that fails changes nothing and gives its
+// failure, or null when there is no connection or provider to test.
+export async function testAnalysisKey(): Promise<
+  { ok: true } | { ok: false; kind: FailureKind | null }
+> {
+  const connection = await getConnection();
+  const provider = connection === null ? null : await createProvider(connection);
+  if (provider === null) {
+    return { ok: false, kind: null };
+  }
+  const outcome = await provider.analyze([{ ref: newRef(), title: TEST_TITLE }]);
+  if (!outcome.ok) {
+    return { ok: false, kind: outcome.kind };
+  }
+  void controller.testPassed();
+  return { ok: true };
+}
