@@ -66,6 +66,51 @@ export const en = {
     keepFeed: 'Keep feed',
     removed: '{feed} removed',
     removeFailed: "Couldn't remove the feed. Try again.",
+    countryHeader: 'Source country',
+    countryLabel: 'Country',
+    countryNone: 'No country (international)',
+    countrySuggested: 'Suggested',
+    countryHelp:
+      "Tells home news from world news, and is sent to your AI provider with this feed's articles. Changes apply only to articles analyzed afterwards.",
+    countryNoneHelp:
+      "With no country, this feed's news is never filed under Country, and its politics goes to World.",
+    countryPicker: {
+      title: 'Source country',
+      search: 'Search countries',
+      noMatch: 'No country matches "{query}". Try another spelling or clear the search.',
+      keep: 'Keep current country',
+    },
+    countrySaveFailed: "Couldn't save the country. Try again.",
+  },
+  // The analysis categories by key: the full names, for headings and accessible names.
+  categories: {
+    politics: 'Politics',
+    world: 'World',
+    country: 'Country',
+    society: 'Society',
+    economy: 'Economy',
+    tech: 'Tech',
+    science: 'Science',
+    health: 'Health',
+    sport: 'Sport',
+    culture: 'Culture/Cinema',
+    entertainment: 'Entertainment/Gossip',
+    other: 'Other',
+  },
+  // The short names that fit the 112px reading-list row's tag.
+  categoriesShort: {
+    politics: 'Politics',
+    world: 'World',
+    country: 'Country',
+    society: 'Society',
+    economy: 'Economy',
+    tech: 'Tech',
+    science: 'Science',
+    health: 'Health',
+    sport: 'Sport',
+    culture: 'Culture',
+    entertainment: 'Gossip',
+    other: 'Other',
   },
   feedErrors: {
     network: "Couldn't reach the site.",
@@ -259,11 +304,15 @@ export type PluralForms = {
   other: string;
 };
 
+// Plural forms have only plural-category keys, so a group such as categories, which has an `other`
+// entry among others, stays a group.
 type CatalogShape<T> = {
   [K in keyof T]: T[K] extends string
     ? string
     : T[K] extends PluralForms
-      ? PluralForms
+      ? Exclude<keyof T[K], keyof PluralForms> extends never
+        ? PluralForms
+        : CatalogShape<T[K]>
       : CatalogShape<T[K]>;
 };
 

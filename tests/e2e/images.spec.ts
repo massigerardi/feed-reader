@@ -507,10 +507,11 @@ test.describe('list thumbnails', () => {
         .evaluate((element) => getComputedStyle(element, '::before').marginLeft),
     ).toBe('4px');
 
-    // The favicon and the empty slot add nothing to the row's name (the dot is the time's ::before).
-    const time = await meta.locator('.reading-row-time').textContent();
+    // The favicon and the empty slot add nothing to the row's name (the dot is the time's ::before),
+    // and the time is named in its long form.
+    const time = await meta.locator('.reading-row-time > .reading-row-hidden').textContent();
     await expect(row(page, PICTURED).locator('.reading-row-hit')).toHaveAccessibleName(
-      `${PICTURED} Photo Desk ·${time}`,
+      `${PICTURED} Photo Desk · ${time}`,
     );
   });
 

@@ -24,6 +24,7 @@ import {
   useMemo,
   useRef,
 } from 'react';
+import { isCategoryKey } from '../../core';
 import { impactLight } from '../../platform/haptics';
 import {
   type ArticleView,
@@ -37,7 +38,7 @@ import { startsInEdgeZone } from '../gestures/edgeDeadZone';
 import { setReaderContext } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
 import { useReadingList } from '../readingListQuery';
-import { formatRelativeTime } from '../relativeTime';
+import { formatRelativeTime, formatShortRelativeTime } from '../relativeTime';
 import { strings } from '../strings';
 import { readerPath } from '../tabBar';
 import './ReadingList.css';
@@ -284,14 +285,32 @@ export function ReadingList({
                           className="reading-row-time"
                           dateTime={new Date(row.publishedAt).toISOString()}
                         >
-                          {formatRelativeTime(row.publishedAt, now)}
+                          {/* The narrow form on screen ("3h ago"), the long one for screen readers. */}
+                          <span aria-hidden="true">
+                            {formatShortRelativeTime(row.publishedAt, now)}
+                          </span>
+                          <span className="reading-row-hidden">
+                            {formatRelativeTime(row.publishedAt, now)}
+                          </span>
                         </time>
                       )}
                       {row.isStarred && (
                         <IonIcon className="reading-row-saved" icon={bookmark} aria-hidden="true" />
                       )}
-                      {/* Reserved for the category chip (AI-01); empty until articles are categorized. */}
-                      <span className="reading-row-category" data-slot="category" />
+                      {/* The category tag (AI-01): the short name on screen, the full one in the
+                          row's name. Empty, at zero width, while the article has no known category. */}
+                      <span className="reading-row-category" data-slot="category">
+                        {isCategoryKey(row.categoryKey) && (
+                          <>
+                            <span aria-hidden="true">
+                              {strings.categoriesShort[row.categoryKey]}
+                            </span>
+                            <span className="reading-row-hidden">
+                              {strings.categories[row.categoryKey]}
+                            </span>
+                          </>
+                        )}
+                      </span>
                     </span>
                   </span>
                   <RowThumbnail imageUrl={row.imageUrl} autoLoad={autoLoad} />

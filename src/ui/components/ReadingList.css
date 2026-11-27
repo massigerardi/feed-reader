@@ -115,11 +115,12 @@
   font-size: 16px;
 }
 
-/* The source name shrinks first, with an ellipsis, so the time stays whole. It does not grow, so the
-   time follows it rather than the end of the line. */
+/* The source name shrinks first, with an ellipsis, down to 40px; only then does the category tag.
+   Its shrink factor dwarfs the tag's, so the tag gives up no measurable width while the source can.
+   It does not grow, so the time follows it rather than the end of the line. */
 .reading-row-source {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 100000 auto;
+  min-width: 40px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -135,6 +136,26 @@
   margin-inline-start: 8px;
   font-size: 16px;
   color: var(--ion-color-primary);
+}
+
+/* The category tag at the end of the meta line (AI-01), on the secondary surface. Not dimmed on read
+   rows. An empty slot has no box: it takes no width. */
+.reading-row-category:not(:empty) {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  height: 20px;
+  min-width: 0;
+  margin-inline-start: 8px;
+  padding: 0 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ion-background-color-step-50, #f2f2f2);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--ion-color-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A middle dot between the source and the time. */
