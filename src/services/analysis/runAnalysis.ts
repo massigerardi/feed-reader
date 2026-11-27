@@ -16,6 +16,7 @@ import {
   planBatches,
   TAXONOMY_VERSION,
   toPromptInput,
+  validateItems,
 } from '../../core';
 import {
   type AnalysisRepo,
@@ -192,7 +193,14 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     const members = items.flatMap((item) => item.members);
     const ids = members.map((article) => article.id);
     await repo.markStarted(ids);
-    const outcome = judge(await provider.analyze(items.map((item) => item.prompt)), items.length);
+    const prompts = items.map((item) => item.prompt);
+    const outcome = judge(
+      revalidate(
+        await provider.analyze(prompts),
+        prompts.map((prompt) => prompt.ref),
+      ),
+      items.length,
+    );
 
     // Each article's error, waiting for its next attempt (it has made one more now).
     const outcomes = (error: string, wait = true): AttemptOutcome[] =>
@@ -274,6 +282,23 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     }
     onBatch?.();
   }
+}
+
+// Checks a reply against the strict schema whatever the provider did (AI-07): only refs that were
+// sent once are kept, and each category and lang as validateItems reads it. Its counts add to the
+// provider's own.
+function revalidate(outcome: BatchOutcome, sentRefs: string[]): BatchOutcome {
+  if (!outcome.ok) {
+    return outcome;
+  }
+  const checked = validateItems(outcome.results, sentRefs);
+  return {
+    ...outcome,
+    results: checked.results,
+    missing: checked.missing,
+    rejected: outcome.rejected + checked.rejected,
+    coerced: outcome.coerced + checked.coerced,
+  };
 }
 
 // Stores the results the reply gave for the sent articles, and returns the ids it stored.
