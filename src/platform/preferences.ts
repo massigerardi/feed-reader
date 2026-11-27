@@ -1,6 +1,8 @@
 // Small non-secret settings through @capacitor/preferences: SharedPreferences on a device,
-// localStorage in the browser dev mode. Secrets never go here.
+// localStorage in the browser dev mode. Secrets never go here, nor the AI consent record: Android
+// backs this file up, so they would reach another phone.
 import { Preferences } from '@capacitor/preferences';
+import type { Connection, JsonMode, ProviderKind } from '../core';
 import type { ReadingOrder } from '../data/repos/articles';
 import { type ThemePreference, textSizeFromStored } from '../ui/theme/appearance';
 
@@ -75,4 +77,77 @@ export async function getLoadImages(): Promise<boolean> {
 
 export async function setLoadImages(on: boolean): Promise<void> {
   await Preferences.set({ key: LOAD_IMAGES_KEY, value: on ? 'true' : 'false' });
+}
+
+// The analysis backend: none (the plain reader) or the user's own key with a cloud provider.
+export type AiBackend = 'none' | 'own-key';
+
+const AI_BACKEND_KEY = 'ai.backend';
+
+// None unless the stored value is exactly 'own-key'.
+export async function getAiBackend(): Promise<AiBackend> {
+  const { value } = await Preferences.get({ key: AI_BACKEND_KEY });
+  return value === 'own-key' ? 'own-key' : 'none';
+}
+
+export async function setAiBackend(backend: AiBackend): Promise<void> {
+  await Preferences.set({ key: AI_BACKEND_KEY, value: backend });
+}
+
+const AI_CONNECTION_KEY = 'ai.connection';
+
+const PROVIDER_KINDS: readonly unknown[] = [
+  'anthropic',
+  'openai',
+  'compatible',
+] satisfies ProviderKind[];
+const JSON_MODES: readonly unknown[] = ['json_schema', 'json_object', 'text'] satisfies JsonMode[];
+
+// The stored value as a connection, or null when it is not one.
+function toConnection(value: unknown): Connection | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { kind, model, baseURL, jsonMode, hasKey } = value as Record<string, unknown>;
+  if (
+    !PROVIDER_KINDS.includes(kind) ||
+    typeof model !== 'string' ||
+    model === '' ||
+    typeof hasKey !== 'boolean' ||
+    (baseURL !== undefined && typeof baseURL !== 'string') ||
+    (kind === 'compatible' && baseURL === undefined) ||
+    (jsonMode !== undefined && !JSON_MODES.includes(jsonMode))
+  ) {
+    return null;
+  }
+  return {
+    kind: kind as ProviderKind,
+    model,
+    ...(baseURL !== undefined && { baseURL }),
+    ...(jsonMode !== undefined && { jsonMode: jsonMode as JsonMode }),
+    hasKey,
+  };
+}
+
+// The saved connection, without its key, or null when there is none or the stored value is not a
+// well-formed connection.
+export async function getConnection(): Promise<Connection | null> {
+  const { value } = await Preferences.get({ key: AI_CONNECTION_KEY });
+  if (value === null) {
+    return null;
+  }
+  try {
+    return toConnection(JSON.parse(value));
+  } catch {
+    return null;
+  }
+}
+
+// Null removes the saved connection.
+export async function setConnection(connection: Connection | null): Promise<void> {
+  if (connection === null) {
+    await Preferences.remove({ key: AI_CONNECTION_KEY });
+    return;
+  }
+  await Preferences.set({ key: AI_CONNECTION_KEY, value: JSON.stringify(connection) });
 }

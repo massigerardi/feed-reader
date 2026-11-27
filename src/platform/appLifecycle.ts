@@ -3,6 +3,11 @@
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
+// True in the Android (or iOS) app, false in the browser dev mode.
+export function isNativeApp(): boolean {
+  return Capacitor.isNativePlatform();
+}
+
 // Calls `cb` each time the app comes back to the foreground. Returns the unsubscribe function.
 export function onResume(cb: () => void): () => void {
   if (Capacitor.isNativePlatform()) {
