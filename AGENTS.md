@@ -636,8 +636,10 @@ percent-escape run that is valid UTF-8 with its invisible characters removed, ke
 non-ASCII text such as an Arabic slug appears decoded), leaves an invalid run as it was, removes raw invisible
 characters and cuts at 500 code points. `toPromptInput` sends `truncate(visibleText(title), 300)` and
 `promptLink(link)`. `plainText` in `src/core/feed/parse.ts` removes comments and script, style and template bodies
-before the tag removal, with linear patterns whose opening tag never crosses a `<`, so titles stored from now on
-lack them; titles stored before are not rewritten. `fixtures/feeds/rss2-hidden-text.xml` carries each hidden
+before the tag removal, with linear patterns whose opening tag never crosses a `<`; both use
+`withoutHiddenMarkup` in `src/core/feed/hiddenText.ts`, the one definition of those patterns. Markup that only
+appears after entity decoding (a double-escaped comment) is still stored as literal text and removed by
+`visibleText` when sent; titles stored before are not rewritten. `fixtures/feeds/rss2-hidden-text.xml` carries each hidden
 construct in its titles and links. `runAnalysis` passes every `ok` reply through `validateItems` with the refs it
 sent, before `judge` and the save, adding the new `rejected` and `coerced` counts to the provider's own, so an unsent
 or repeated ref, a category that is not a key and a malformed `lang` are handled the same whatever the provider did.
@@ -843,9 +845,10 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   exported, or included in Android backups. Only `src/platform/secretStore.ts` imports
   `@aparajita/capacitor-secure-storage`; this phone's AI consent record lives there too, never in Preferences.
 - Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
-  link without userinfo, the feed's country; D-10, D-11): the title goes through `visibleText` and the
-  link through `promptLink`. Every batch is planned by `planBatches`, and every reply passes
-  `validateItems` in `runAnalysis`, whatever the provider did, and `judge` before anything is stored. A stored result is never
+  link without userinfo, the feed's country; D-10, D-11): the title goes through `visibleText`
+  and the link through `promptLink`. Every batch is planned by `planBatches`, and every reply
+  passes `validateItems` in `runAnalysis`, whatever the provider did, and `judge` before
+  anything is stored. A stored result is never
   sent again; results are copied only by `reuseByLink`. `article_classification` and `analysis_state`
   are written only by the analysis repository.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
