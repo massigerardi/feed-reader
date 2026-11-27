@@ -2,16 +2,16 @@
 gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Cloud AI Categorization
-status: planning
-stopped_at: Phase 3 UI-SPEC approved
-last_updated: "2026-11-26T14:59:52.816Z"
-last_activity: 2026-11-26
-last_activity_desc: Phase 2 complete (23/23 requirements, factory jobs 009–031)
-state_head: 80a20531af29b9770a03f2dea76d8ad92ae1094d
+status: ready_to_execute
+stopped_at: Phase 3 planned (25 plans), ready to execute
+last_updated: "2026-11-27T08:14:46.426Z"
+last_activity: 2026-11-27
+last_activity_desc: Phase 3 planned (25 plans in 24 waves, plan check passed)
+state_head: 0feec5307192c8e54bb6ecf6830d95c968e5d265
 progress:
   total_phases: 6
   completed_phases: 2
-  total_plans: 21
+  total_plans: 46
   completed_plans: 21
   percent: 33
 ---
@@ -27,11 +27,11 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 
 ## Current Position
 
-Phase: 03 (Cloud AI Categorization) — NOT STARTED
-Plans: not planned yet (Phases 1–2: all done)
+Phase: 03 (Cloud AI Categorization) — READY TO EXECUTE
+Plans: 0/25 done, 24 waves; plan check passed (decisions D-01 to D-35)
 Previous phase: 02 (Complete Feed Reader) complete, 23/23 requirements merged (factory jobs 009–031)
-Next: `/gsd-ai-integration-phase 3` (AI-SPEC) before planning
-Last activity: 2026-11-26 — DATA-02 merged (factory job 031)
+Next: build Phase 3 (software factory or `/gsd-execute-phase 3`)
+Last activity: 2026-11-27 — Phase 3 plans verified
 
 Progress: [███░░░░░░░] 33% (2/6 phases)
 
@@ -79,7 +79,7 @@ None yet.
 
 - [Phase 2]: No GSD verification, UAT or security audit has been run for the phase; it was reviewed job by job in the factory. Jobs 030 and 031 were approved by hand after device-check escalations.
 - [Phase 6]: One release only, at the end (D-05, revised 2026-11-23). Closed testing (12 testers, 14 continuous days) plus Google's production-access review run after the upload, so the launch takes at least two weeks. Line up the 12 testers before uploading.
-- [Phase 3/4]: Run AI-SPEC before planning. The taxonomy definitions (including what "Country" means) and the AI-08 accuracy threshold are not agreed yet.
+- [Phase 4]: The AI-08 accuracy threshold is not agreed yet. The AI-SPEC proposals for default models, evaluation languages, labelers and quality pass marks stand until revisited (03-CONTEXT.md).
 - [Phase 5]: Needs a physical Gemini Nano-capable device plus Samsung and Xiaomi phones. The background mechanism (Background Runner or WorkManager) stays open until the spike.
 
 ## Deferred Items
@@ -92,6 +92,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-26T14:59:52.672Z
-Stopped at: Phase 3 UI-SPEC approved
-Resume file: .planning/phases/03-cloud-ai-categorization/03-UI-SPEC.md
+Last session: 2026-11-27
+Stopped at: Phase 3 planned, ready to execute
+Resume file: .planning/phases/03-cloud-ai-categorization/03-01-PLAN.md

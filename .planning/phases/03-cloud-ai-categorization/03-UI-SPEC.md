@@ -246,7 +246,7 @@ Used by the consent step and by the "What is sent" section, from the same keys.
 | `ai.disclosure.itemRef` | A temporary code that matches the answer to the article |
 | `ai.disclosure.notSent` | Article text, summaries, feed names and feed addresses are not sent. |
 | `ai.disclosure.linkNote` | A link from a private feed can contain personal codes added by the publisher. |
-| `ai.disclosure.when` | Every article stored on this phone is analyzed, newest first, then new articles as they arrive. |
+| `ai.disclosure.when` | Every article stored on this phone from the feeds you follow is analyzed, newest first, then new articles as they arrive. |
 | `ai.disclosure.cost` | Your provider bills your key for this. A daily token limit caps the use. |
 | `ai.disclosure.terms` | Your provider handles this data under its own terms. |
 | `ai.disclosure.agree` / `decline` | **Agree and continue** / **Not now** |
@@ -403,7 +403,7 @@ A block in the header: secondary surface, 1px top divider, minimum height 48px (
 | 9 | Running | circular spinner | `analyzing` | none | none | a run is active |
 | none | Otherwise | | | | | slot not rendered |
 
-In the missing-key state the chip row is hidden (no key, D-22) but this slot still shows.
+In the missing-key state the chip row is hidden (no key, D-22) but this slot still shows. Added by D-32, decided after this spec: a consent-needed message (`aiStatus.consent` with **Review**) comes before priority 1, counts as paused and hides the chip row in the same way (03-12-PLAN.md, 03-16-PLAN.md). Approved wording (D-35): 'Analysis paused: agree again to what is sent from this phone.'
 
 **Paused** means the current message is priority 1 to 7, including offline; each of those begins "Analysis paused". Retry later (8) and running (9) are not paused. Priorities 6 and 7 apply only while pending > 0.
 
@@ -453,7 +453,7 @@ New first section **AI analysis** (above Appearance) [default]: one `IonItem but
 
 ### Connect page `/settings/ai/connect`
 
-**Step 1, consent** (shown until the current disclosure version has been agreed; always before any article is sent):
+**Step 1, consent** (shown until the current disclosure version has been agreed on this phone, also when a restored connection exists (D-32); always before any article is sent):
 - Heading "Before you turn on analysis" (20/500), then the disclosure: intro, list header, 4 bullets, not sent, link note, when, cost, terms. 16px body, 16px side padding, scrollable.
 - At the end of the content (not pinned, so it is read first): full-width **Agree and continue** (filled primary), then **Not now** (clear, `color="medium"`), 8px apart.
 - Not now or Back: return to the previous page, nothing stored or sent.

@@ -251,9 +251,9 @@ Rules for the plan:
 | Keyless vs lost | The saved connection needs `hasKey: boolean`. Without it a keyless LAN server cannot be told apart from a key lost in a restore |
 | Write order | Save: secret first, then connection prefs. Remove: delete secret first, then set backend `none` |
 | Browser | The plugin's web implementation uses `localStorage` (dev only). Only fake keys there |
-| Preferences keys | `ai.backend`, `ai.connection` (kind, model, baseURL, jsonMode, hasKey), `ai.dailyCap`, `ai.consentVersion`, `ai.setupDismissed`, `ai.pause`. All are backed up, so none may hold a secret |
+| Preferences keys | `ai.backend`, `ai.connection` (kind, model, baseURL, jsonMode, hasKey), `ai.dailyCap`, `ai.setupDismissed`, `ai.pause`. All are backed up, so none may hold a secret. Per D-32 the consent record is not a preference: it is the secure-storage entry `ai.consent` |
 
-Restore behaviour to expect: classifications, ledger, cap, consent and pause come back; the key does not. A keyless connection would resume on the new device without re-asking consent, which is acceptable only because the same disclosure was agreed [ASSUMED].
+Restore behaviour (superseded by D-32): classifications, ledger, cap and pause come back; the key and the consent record do not. A restored connection, keyed or keyless, sends nothing until consent is given on that phone.
 
 ### Pattern 2: Native POST in `src/platform/http.ts`
 
@@ -390,7 +390,7 @@ Never match a null link. Within a pending window, group by (link, country), send
 | Outcome | billed | Ledger | Attempt | Run | Pause or hold |
 |---|---|---|---|---|---|
 | ok, some refs missing | yes | actual | counted for missing | continue | - |
-| invalid-output, truncated, refused, half-invalid | yes | actual else keep | counted | continue; stop after 3 barren | persistent `unusable` after 3 |
+| invalid-output, truncated, refused, half-invalid | yes | actual else keep | counted | continue; stop after 3 barren, retries of the same articles counted once (D-33) | persistent `unusable` after 3 |
 | server (not 529), timeout, unknown, network after send | yes | keep | counted | stop | hold |
 | rate-limit, 529, network never sent | no | release | refunded | stop | hold |
 | auth, quota, bad-request, redirect | no | release | refunded | stop | persistent provider pause |
@@ -407,7 +407,7 @@ Unbilled resends stay bounded: transient ones by an escalating run hold (1 min, 
 
 **Rejected and coerced (gap 6, D-15).** `validateItems` returns `{ results, missing, rejected, coerced }`; `coerced` counts answered items whose raw category is absent or not a key after trim and lowercase (a model that answers `other` is not coerced, so do not detect it from the result). `BatchOutcome` carries both counts. A pure `judge` function in core applies: if `batch.length >= 4 && coerced * 2 >= results.length`, return `invalid-output` (billed, actual usage, nothing stored).
 
-**Honouring a stopped run (gap 7).** Persist `ai.pause = { reason, until?, strikes, barren, configRevision }`. Every trigger checks it before reading the key. Persist the barren count too, so repeated short sessions cannot reset it. The cap pause is derived (`used + next reservation > cap`) and clears on a new day or a higher cap.
+**Honouring a stopped run (gap 7).** Persist `ai.pause = { reason, until?, strikes, barren, configRevision }`. Every trigger checks it before reading the key. Persist the barren count too, so repeated short sessions cannot reset it. The cap pause is derived (`used + next reservation > cap`) and clears on a new day or a higher cap. Plans: the stored value is `{ reason, until, strikes, barren, barrenIds, rejectedInRow }` and the revision is held in memory; per D-33 `barrenIds` holds the articles already counted, so their retries count once.
 
 **Settings changing during a run.** The loop captures a provider and key at start, and the spec's single flight makes a new trigger join the old run.
 - Keep a `configRevision`, bumped on save, remove, backend switch and cap change.
@@ -415,11 +415,11 @@ Unbilled resends stay bounded: transient ones by an escalating run hold (1 min, 
 - Settle and save the in-flight reply (it was paid for), but drop any pause it would write.
 - A trigger during a run sets an `again` flag so a fresh run follows.
 
-**Reset on connection save (UI-SPEC A-9).** Passing test or save: clear the pause and `next_attempt_at`. If provider, model or base URL changed, delete `analysis_state` rows (articles without a result get 3 fresh attempts). Same connection: keep attempt counts [ASSUMED].
+**Reset on connection save (UI-SPEC A-9, D-30).** Passing test or save: clear the pause and `next_attempt_at` only. Attempt counts are never reset, whatever changed in the connection, so the limit of D-27 holds across connections and a failed article stays uncategorized.
 
 **Timers.** While foreground, arm one timer for the earliest of hold end, next `next_attempt_at` and local midnight. Add `onNetworkChange` to `platform/network.ts` (`@capacitor/network` exposes `networkStatusChange`; `online`/`offline` events in the browser). Start no batch while hidden.
 
-**Gates before any send** (test each): backend is own key, consent version is current, connection valid per `checkBaseUrl`, key present if `hasKey`, foreground, online, no pause or hold, reservation fits.
+**Gates before any send** (test each): backend is own key, consent version is current, connection valid per `checkBaseUrl`, key present if `hasKey`, foreground, online, no pause or hold, reservation fits. Per D-32 the consent check means consent given on this phone, read from secure storage.
 
 ### Pattern 6: Source country (D-06, D-07, D-09)
 
@@ -516,7 +516,7 @@ The factory orders by `(after ...)` between requirement IDs, and the source-coun
 
 1. **Key in logcat through Capacitor.** Debug builds log plugin call data, which includes auth headers and the secure-storage write. Avoid with `loggingBehavior: 'none'` and a config test. Warning sign: `methodData` lines in `adb logcat`.
 2. **Outage marks articles failed forever.** Short delays plus 3 attempts and no button. Avoid with the run hold and long per-article delays.
-3. **Bad-request loop.** A 400 caused by one article (for example a provider content filter) is unbilled, refunded and pauses the provider; the two-article test then passes and the same batch fails again. It never spends, but analysis cannot progress. Mitigation: after a second consecutive `bad-request` with an unchanged connection, send the batch's articles singly and count the attempt for the one that fails [ASSUMED].
+3. **Bad-request loop.** A 400 caused by one article (for example a provider content filter) is unbilled; refunding it and pausing would repeat for ever. Resolved by D-31 and 03-10: a rejected request holding several articles is refunded and split at once; an article rejected alone counts the attempt, is remembered and never pauses analysis again.
 4. **Stale run pauses a new connection.** Old key's `auth` reply arrives after the user saved a new one. Use `configRevision`.
 5. **Killed mid third attempt.** Row stuck pending and unpicked. Sweep at run start.
 6. **Reservation larger than the cap.** A longer prompt or higher headroom pushes a reservation past the minimum cap and nothing ever sends. Test the invariant.
@@ -664,27 +664,27 @@ Not applicable: no rename or refactor. The only data step is the idempotent coun
 |---|-------|---------|---------------|
 | A1 | Token and cost figures (bytes/3, characters/4, framing) | Figures | Cap or cost text off; measure in live eval |
 | A2 | Per-article delays 5 min and 2 h; run hold 1/5/30/120 min | Pattern 5 | Too slow or articles failed too easily |
-| A3 | New provider, model or URL resets attempts; same connection does not | Pattern 5 | Extra paid retries, or recoverable articles left failed |
+| A3 | Superseded by D-30: a connection change clears waits and pauses only; attempt counts are kept | Pattern 5 | - |
 | A4 | Reuse key (link, country, current versions, link unique in its feed), title ignored | Pattern 4 | Stricter than "same link once"; confirm |
 | A5 | Decoding non-ASCII link escapes and a 500-character cap are acceptable under D-11 | Pattern 3 | Disclosure or payload review |
 | A6 | `en-US` ignored; single-country language table (proposal: it IT, ja JP, pl PL, he IL, th TH, vi VN, hu HU, cs CZ, da DK, uk UA, bg BG, sk SK, sl SI, lt LT, lv LV, et EE, ka GE, hy AM, id ID; leave out en, es, fr, de, pt, ar, zh, ru, nl, sv, el, tr, ko, hi) | Pattern 6 | Wrong suggestion changes Country/World; user can edit |
 | A7 | `com.co`-style second levels count as the country | Pattern 6 | Rare wrong suggestion |
-| A8 | Keyless connection may resume after restore without new consent | Pattern 1 | Privacy wording |
-| A9 | Single-article isolation after repeated bad-request | Pitfall 3 | Extra complexity; may be deferred |
+| A8 | Superseded by D-32: a restored keyless connection asks for consent again before anything is sent | Pattern 1 | - |
+| A9 | Confirmed by D-31: an article rejected when sent alone counts the attempt | Pitfall 3 | - |
 | A10 | Draft prompt wording | Code Examples | Boundary errors; fixed by eval before release |
 | A11 | Stripping ZWNJ/ZWJ does not affect categories; percent links under-estimated | Pattern 3 | Persian accuracy; cap overshoot |
 | A12 | TanStack refetch-on-focus default applies in the WebView | Pattern 7 | Rows inserted on resume in a category view |
 | A13 | Never-sent exception names | Code Examples | Attempts counted or refunded wrongly; device check |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Refund wording.** CONTEXT says "refund attempts only when a request was billed or never sent". The spec's gap and fix say refund only when **not** billed. Recommendation: implement "refund iff certainly not billed" and have the user confirm.
-2. **Gemini terms.** The terms (effective 2026-03-23) say "You may use only Paid Services when making API Clients available to users in the European Economic Area" (the same for Switzerland and the UK), that the Paid Services data terms "apply to all Services, including Google AI Studio and unpaid quota in the Gemini API" for users there, and that users must be 18 or older and clients must not be directed at or likely accessed by under-18s [CITED: aistudio.google.com/docs/terms; fragments returned by the fetch tool, read the full text before deciding]. D-12 and the approved disclosure state that the free tier uses data, which is not accurate for those regions, and the free tier may not be allowed there at all. How this applies when the user brings the key is a legal question I cannot settle. Recommendation: ask the user before the disclosure strings ship; options are a "paid tier required in the EEA, Switzerland and the UK" line, an age line in the listing, or dropping Google until the DIST-03 privacy review.
-3. **Country in the reuse key** (A4). Recommendation: include it.
-4. **Saved articles of removed feeds.** D-13 says every stored article; AGENTS.md says a removed feed is gone from every list but Saved. Recommendation: exclude from analysis and say so; including them is a one-predicate change.
-5. **New articles after the cap is spent by a backlog.** Expected behaviour under D-13; confirm no reserve for fresh articles is wanted.
-6. **Consent version bump later.** The UI-SPEC has no "consent needed" status. Phase 3 ships version 1; whoever changes the disclosure must add the state.
-7. **WebView floor.** Capacitor's default minimum WebView is 60 while Vite's default build target is far newer; whether the SDK runs on the oldest WebViews that matter is the AI-SPEC device check, not resolved here.
+1. **Refund wording.** CONTEXT says "refund attempts only when a request was billed or never sent". The spec's gap and fix say refund only when **not** billed. Recommendation: implement "refund iff certainly not billed" and have the user confirm. RESOLVED: D-27 (an attempt is refunded only when the request was certainly not billed), with the one exception of D-31.
+2. **Gemini terms.** The terms (effective 2026-03-23) say "You may use only Paid Services when making API Clients available to users in the European Economic Area" (the same for Switzerland and the UK), that the Paid Services data terms "apply to all Services, including Google AI Studio and unpaid quota in the Gemini API" for users there, and that users must be 18 or older and clients must not be directed at or likely accessed by under-18s [CITED: aistudio.google.com/docs/terms; fragments returned by the fetch tool, read the full text before deciding]. D-12 and the approved disclosure state that the free tier uses data, which is not accurate for those regions, and the free tier may not be allowed there at all. How this applies when the user brings the key is a legal question I cannot settle. Recommendation: ask the user before the disclosure strings ship; options are a "paid tier required in the EEA, Switzerland and the UK" line, an age line in the listing, or dropping Google until the DIST-03 privacy review. RESOLVED: D-26, Google is not offered in Phase 3; the terms are revisited at the DIST-03 privacy review.
+3. **Country in the reuse key** (A4). Recommendation: include it. RESOLVED: included. Planning decision, recorded as flagged assumption A4 in 03-10-PLAN.md, which the user can overrule.
+4. **Saved articles of removed feeds.** D-13 says every stored article; AGENTS.md says a removed feed is gone from every list but Saved. Recommendation: exclude from analysis and say so; including them is a one-predicate change. RESOLVED: D-28, they are not analyzed.
+5. **New articles after the cap is spent by a backlog.** Expected behaviour under D-13; confirm no reserve for fresh articles is wanted. RESOLVED: D-29, a backlog may use the whole cap; no reserve, newest first.
+6. **Consent version bump later.** The UI-SPEC has no "consent needed" status. Phase 3 ships version 1; whoever changes the disclosure must add the state. RESOLVED: D-32 needs a consent-needed state, planned in 03-12-PLAN.md (status) and 03-16-PLAN.md (message), which also covers a later version bump.
+7. **WebView floor.** Capacitor's default minimum WebView is 60 while Vite's default build target is far newer; whether the SDK runs on the oldest WebViews that matter is the AI-SPEC device check, not resolved here. RESOLVED: left to a device check, the end-of-phase human check of 03-14-PLAN.md Task 2 and the runbook written by 03-25-PLAN.md.
 
 ## Environment Availability
 
