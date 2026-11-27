@@ -39,6 +39,20 @@ export const feeds = sqliteTable('feeds', {
   // "Always fetch full article", set in Feed settings: each refresh prefetches and extracts the
   // pages of the articles it adds, so they are ready to read offline.
   fullArticle: integer('full_article', { mode: 'boolean' }).notNull().default(false),
+  // The feed's language tag as the feed states it, null when it states none. Written by the add
+  // (insertWithArticles), filled by a refresh while NULL (fillLanguage) and replaced on a URL change
+  // (updateFeedUrl). An OPML import saves none.
+  language: text('language'),
+  // The feed's source country (D-06), an ISO 3166-1 alpha-2 code, or null for no country (an
+  // international outlet, D-07). Sent with the feed's articles for analysis. While
+  // source_country_chosen is false it is the app's suggestion, written by the add and import
+  // (insertWithArticles, insertFeeds) and recomputed by setSuggestedCountry; once the user picks a
+  // value in Feed settings (setSourceCountry), no suggestion overwrites it.
+  sourceCountry: text('source_country'),
+  // True once the user chose source_country, including no country. Set only by setSourceCountry.
+  sourceCountryChosen: integer('source_country_chosen', { mode: 'boolean' })
+    .notNull()
+    .default(false),
 });
 
 export const articles = sqliteTable(
@@ -121,6 +135,9 @@ export const articleClassification = sqliteTable('article_classification', {
   promptVersion: integer('prompt_version').notNull(),
   taxonomyVersion: integer('taxonomy_version').notNull(),
   analyzedAt: integer('analyzed_at').notNull(),
+  // The country code sent with the article (null when none was), written with the result by the
+  // analysis repository's saveResults. A later change of the feed's country leaves it as it was (D-09).
+  sourceCountry: text('source_country'),
 });
 
 // The user's free-text exclusion criteria; deleted ones keep their row with deleted_at set.

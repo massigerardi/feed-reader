@@ -210,6 +210,72 @@ describe('migration runner', () => {
     expect(migration?.statements).toEqual(['ALTER TABLE `articles` ADD `image_url` text;']);
   });
 
+  it('adds the language and source-country columns with ALTER TABLE ADD only', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = (table: string) =>
+      sqlite
+        .prepare('SELECT name, type, "notnull", dflt_value FROM pragma_table_info(?)')
+        .all(table);
+    expect(columns('feeds')).toEqual(
+      expect.arrayContaining([
+        { name: 'language', type: 'TEXT', notnull: 0, dflt_value: null },
+        { name: 'source_country', type: 'TEXT', notnull: 0, dflt_value: null },
+        { name: 'source_country_chosen', type: 'INTEGER', notnull: 1, dflt_value: 'false' },
+      ]),
+    );
+    expect(columns('article_classification')).toEqual(
+      expect.arrayContaining([
+        { name: 'source_country', type: 'TEXT', notnull: 0, dflt_value: null },
+      ]),
+    );
+    const tags = migrations.map((migration) => migration.tag);
+    expect(tags.indexOf('0013_source_country')).toBe(tags.indexOf('0012_article_image') + 1);
+    const migration = migrations.find((candidate) => candidate.tag === '0013_source_country');
+    expect(migration?.statements).toEqual([
+      'ALTER TABLE `article_classification` ADD `source_country` text;',
+      'ALTER TABLE `feeds` ADD `language` text;',
+      'ALTER TABLE `feeds` ADD `source_country` text;',
+      'ALTER TABLE `feeds` ADD `source_country_chosen` integer DEFAULT false NOT NULL;',
+    ]);
+  });
+
+  it('keeps the rows of a database at 0012 when 0013 applies', async () => {
+    const { db, sqlite } = createTestDatabase();
+    const upTo12 = migrations.filter((migration) => migration.version <= 12);
+    for (const statement of upTo12.flatMap((migration) => migration.statements)) {
+      sqlite.exec(statement);
+    }
+    sqlite.exec(
+      'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, tag TEXT NOT NULL, applied_at INTEGER NOT NULL)',
+    );
+    for (const { version, tag } of upTo12) {
+      sqlite.prepare('INSERT INTO schema_migrations VALUES (?, ?, 0)').run(version, tag);
+    }
+    sqlite
+      .prepare(
+        "INSERT INTO feeds (id, url, url_key, title, created_at) VALUES (1, 'u', 'k', 't', 0)",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO articles (id, feed_id, identity_key, title, fetched_at) VALUES (1, 1, 'i', 'a', 0)",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at) VALUES (1, 'sport', 'p', 'm', 1, 1, 0)",
+      )
+      .run();
+    await migrate(db);
+    expect(
+      sqlite.prepare('SELECT language, source_country, source_country_chosen FROM feeds').get(),
+    ).toEqual({ language: null, source_country: null, source_country_chosen: 0 });
+    expect(
+      sqlite.prepare('SELECT category_key, source_country FROM article_classification').get(),
+    ).toEqual({ category_key: 'sport', source_country: null });
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);
