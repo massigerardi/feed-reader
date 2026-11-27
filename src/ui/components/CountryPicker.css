@@ -1,0 +1,11 @@
+/* Long country names wrap instead of ending in an ellipsis. */
+.country-picker-radio::part(label) {
+  white-space: normal;
+}
+
+.country-picker-no-match {
+  margin: 0;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 24px;
+}

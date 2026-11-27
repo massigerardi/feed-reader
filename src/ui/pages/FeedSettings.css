@@ -61,3 +61,38 @@
 ion-alert .alert-button.alert-button-danger {
   color: var(--ion-color-danger);
 }
+
+/* The Country row: the label keeps its room and the country name ends in an ellipsis, with
+   "Suggested" under it while the value is the app's suggestion. */
+.feed-settings-country-label {
+  flex: none;
+  width: auto;
+}
+
+.feed-settings-country-value {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 60%;
+  font-size: 14px;
+}
+
+.feed-settings-country-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-settings-country-suggested {
+  font-size: 14px;
+  color: var(--ion-color-medium);
+}
+
+.feed-settings-country-helper {
+  margin: 8px 16px 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+}

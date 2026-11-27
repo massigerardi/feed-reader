@@ -22,21 +22,25 @@ import {
   useIonRouter,
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { helpCircleOutline, trashOutline } from 'ionicons/icons';
-import { type FormEvent, useState } from 'react';
+import { globeOutline, helpCircleOutline, trashOutline } from 'ionicons/icons';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   type AddFeedOptions,
+  applyFeedSuggestions,
   type ChangeFeedUrlResult,
   changeFeedUrlById,
   type FeedWithStats,
   removeFeedById,
   renameFeedById,
   setFeedFullArticle,
+  setFeedSourceCountry,
 } from '../../services/feeds';
 import { addFeedErrorMessage } from '../addFeedMessages';
+import { CountryPicker } from '../components/CountryPicker';
 import { EmptyState } from '../components/EmptyState';
 import { FeedPicker } from '../components/FeedPicker';
+import { countryName } from '../countryNames';
 import { feedErrorMessage } from '../feedErrorMessages';
 import { feedHealthHint } from '../feedHealth';
 import { FEEDS_QUERY_KEY, useFeeds } from '../feedsQuery';
@@ -218,6 +222,63 @@ function FeedForm({ feed, saving, onSavingChange, toast }: FormProps) {
   );
 }
 
+// The Source country section (D-06): the country the feed's articles are sent with, the app's
+// suggestion until the user picks one in the picker. A pick is saved at once, apart from the Feed
+// section's form, and shows at once; a failed write puts the previous value back and says so.
+function FeedSourceCountry({ feed, toast }: { feed: FeedWithStats; toast: AppToastFn }) {
+  const queryClient = useQueryClient();
+  const { feedSettings } = strings;
+  const [open, setOpen] = useState(false);
+  // The country as picked (null for none), or null to show the stored value.
+  const [picked, setPicked] = useState<{ code: string | null } | null>(null);
+  const code = picked === null ? feed.sourceCountry : picked.code;
+  const suggested = picked === null && !feed.sourceCountryChosen;
+
+  const select = async (next: string | null) => {
+    setOpen(false);
+    const previous = picked;
+    setPicked({ code: next });
+    try {
+      await setFeedSourceCountry(feed.id, next);
+    } catch {
+      setPicked(previous);
+      await toast({ message: feedSettings.countrySaveFailed, anchor: TAB_BAR_ID });
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY });
+  };
+
+  return (
+    <IonList lines="none">
+      <IonListHeader>
+        <IonLabel>{feedSettings.countryHeader}</IonLabel>
+      </IonListHeader>
+      <IonItem button detail className="feed-settings-country" onClick={() => setOpen(true)}>
+        <IonIcon slot="start" icon={globeOutline} aria-hidden="true" />
+        <IonLabel className="feed-settings-country-label">{feedSettings.countryLabel}</IonLabel>
+        <IonNote slot="end" className="feed-settings-country-value">
+          <span className="feed-settings-country-name">
+            {code === null ? feedSettings.countryNone : countryName(code)}
+          </span>
+          {suggested && (
+            <span className="feed-settings-country-suggested">{feedSettings.countrySuggested}</span>
+          )}
+        </IonNote>
+      </IonItem>
+      <p className="feed-settings-country-helper">{feedSettings.countryHelp}</p>
+      {code === null && (
+        <p className="feed-settings-country-helper">{feedSettings.countryNoneHelp}</p>
+      )}
+      <CountryPicker
+        isOpen={open}
+        current={code}
+        onSelect={(next) => void select(next)}
+        onClose={() => setOpen(false)}
+      />
+    </IonList>
+  );
+}
+
 // The Full article section: "Always fetch full article", saved as soon as it is toggled, apart from
 // the Feed section's form. The new state shows at once and goes back when the write fails.
 function FeedFullArticle({ feed }: { feed: FeedWithStats }) {
@@ -332,6 +393,15 @@ export function FeedSettings() {
   const notFound = feedId === null || (feeds !== undefined && feed === undefined);
   const { feedSettings } = strings;
 
+  // Brings the suggested countries up to date with what refreshes have learned since, and shows
+  // them. A failure leaves the stored ones.
+  useEffect(() => {
+    applyFeedSuggestions().then(
+      () => queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
+      () => {},
+    );
+  }, [queryClient]);
+
   // Removes the feed (saved articles stay in Saved), then goes back to the Feeds tab as its root.
   // A failed removal changes nothing and says so.
   const remove = async (target: FeedWithStats) => {
@@ -397,6 +467,7 @@ export function FeedSettings() {
               onSavingChange={setSaving}
               toast={toast}
             />
+            <FeedSourceCountry key={`country-${feed.id}`} feed={feed} toast={toast} />
             <FeedFullArticle key={`full-article-${feed.id}`} feed={feed} />
             <FeedStatus feed={feed} />
             <div className="feed-settings-remove">
