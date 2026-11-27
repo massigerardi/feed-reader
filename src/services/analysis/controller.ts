@@ -175,21 +175,28 @@ export function createAnalysisController(deps: ControllerDeps) {
     inputs.running = true;
     publish(inputs);
     const { strikes, barren, barrenIds, rejectedInRow } = inputs.pause;
-    const result = await deps.run({
-      provider,
-      repo,
-      now: deps.now,
-      newRef: deps.newRef,
-      streaks: { strikes, barren, barrenIds, rejectedInRow },
-      onSaved: (rows) => deps.emit({ kind: 'saved', rows }),
-      onBatch: () => {
-        void count(inputs).then(
-          () => publish({ ...inputs, now: deps.now() }),
-          () => {},
-        );
-      },
-      shouldContinue: () => generation === started && deps.isForeground(),
-    });
+    const result = await deps
+      .run({
+        provider,
+        repo,
+        now: deps.now,
+        newRef: deps.newRef,
+        streaks: { strikes, barren, barrenIds, rejectedInRow },
+        onSaved: (rows) => deps.emit({ kind: 'saved', rows }),
+        onBatch: () => {
+          void count(inputs).then(
+            () => publish({ ...inputs, now: deps.now() }),
+            () => {},
+          );
+        },
+        shouldContinue: () => generation === started && deps.isForeground(),
+      })
+      .catch((error: unknown) => {
+        // A failed read or write ends the run: the slot stops showing it as running.
+        inputs.running = false;
+        publish({ ...inputs, now: deps.now() });
+        throw error;
+      });
 
     inputs.running = false;
     if (clears === clearsAtStart) {

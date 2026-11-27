@@ -4,6 +4,7 @@ import {
   createAnalysisRepo,
   INTERRUPTED,
   MAX_ATTEMPTS,
+  REJECTED,
 } from '../../src/data/repos/analysis';
 import { createFeedRepo, type NewArticle, type NewFeed } from '../../src/data/repos/feeds';
 import { count, createMigratedDatabase } from './testDatabase';
@@ -176,6 +177,19 @@ describe('analysis repository: markStarted', () => {
         .prepare('SELECT attempts, last_error FROM analysis_state WHERE article_id = ?')
         .get(id),
     ).toEqual({ attempts: 2, last_error: null });
+  });
+
+  it('keeps the mark of an article rejected alone (D-31)', async () => {
+    const { repo, sqlite, idOf } = await setup([article('a', 1)]);
+    const id = idOf('a');
+    await repo.markStarted([id]);
+    await repo.fail([{ id, error: REJECTED, nextAt: null }]);
+    await repo.markStarted([id]);
+    expect(
+      sqlite
+        .prepare('SELECT attempts, last_error FROM analysis_state WHERE article_id = ?')
+        .get(id),
+    ).toEqual({ attempts: 2, last_error: REJECTED });
   });
 
   it('skips an article deleted meanwhile', async () => {

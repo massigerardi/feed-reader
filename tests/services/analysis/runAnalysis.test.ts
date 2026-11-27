@@ -451,6 +451,37 @@ describe('runAnalysis: bounded retries', () => {
     expect(sends('tech')).toBe(4);
   });
 
+  it('remembers an article rejected alone through other failures, so it never counts again', async () => {
+    const outcomes: BatchOutcome[] = [
+      fails('bad-request', false),
+      fails('network', false),
+      fails('refused', true),
+      fails('bad-request', false),
+    ];
+    const { once, clock, state, calls } = await retrying(['sport'], () => {
+      const next = outcomes.shift();
+      if (next === undefined) {
+        throw new Error('sent too often');
+      }
+      return next;
+    });
+    let streaks = NO_STREAKS;
+    const kinds: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const result = await once(streaks);
+      kinds.push(result.kind);
+      streaks = result.streaks;
+      clock.now += HOURS_3;
+      // Each kept mark is still there before the next attempt.
+      expect(state()).toEqual([
+        { title: 'sport', attempts: expect.any(Number), last_error: REJECTED },
+      ]);
+    }
+    expect(calls).toHaveLength(4);
+    expect(kinds).toEqual(['done', 'hold', 'done', 'done']);
+    expect(streaks.rejectedInRow).toBe(1);
+  });
+
   it('pauses after one batch and two single requests when the provider rejects everything', async () => {
     const { once, calls, state } = await retrying(['a', 'b', 'c'], () =>
       fails('bad-request', false),

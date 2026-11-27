@@ -17,6 +17,7 @@ import {
   type AttemptOutcome,
   MAX_ATTEMPTS,
   type PendingArticle,
+  REJECTED,
 } from '../../data/repos/analysis';
 import {
   barrenStep,
@@ -38,7 +39,7 @@ export const NO_STREAKS: RunStreaks = { strikes: 0, barren: 0, barrenIds: [], re
 // The errors recorded for articles that must be sent alone: a member of a rejected request of
 // several (ISOLATE), and an article the provider rejected alone (REJECTED, remembered, D-31).
 export const ISOLATE = 'isolate';
-export const REJECTED = 'rejected';
+export { REJECTED };
 // The error of an article a reply left out.
 export const MISSING = 'missing';
 
@@ -86,6 +87,12 @@ function goesAlone(article: PendingArticle): boolean {
   );
 }
 
+// The error to record for an article: an article rejected alone keeps that mark whatever happens
+// to it next, so it is still remembered when it is rejected again.
+function remembered(article: PendingArticle, error: string): string {
+  return article.lastError === REJECTED ? REJECTED : error;
+}
+
 // The first pending article alone when it must go alone, else every pending one that need not.
 function chooseBatch(pending: PendingArticle[]): PendingArticle[] {
   return goesAlone(pending[0]) ? [pending[0]] : pending.filter((article) => !goesAlone(article));
@@ -113,7 +120,7 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     const outcomes = (error: string, wait = true): AttemptOutcome[] =>
       items.map(({ article }) => ({
         id: article.id,
-        error,
+        error: remembered(article, error),
         nextAt: wait ? nextAttemptAt(article.attempts + 1, now()) : null,
       }));
     // A billed failure keeps the attempt; one certainly not billed gives it back (D-27).
@@ -126,7 +133,7 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
       await repo.fail(
         missing.map(({ article }) => ({
           id: article.id,
-          error: MISSING,
+          error: remembered(article, MISSING),
           nextAt: nextAttemptAt(article.attempts + 1, now()),
         })),
       );

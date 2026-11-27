@@ -40,6 +40,9 @@ export type AttemptOutcome = { id: number; error: string; nextAt: number | null 
 
 // The error of an attempt that was counted but never settled (D-16 after a killed app).
 export const INTERRUPTED = 'interrupted';
+// The error of an article the provider rejected when sent alone. It is remembered through every
+// later attempt and failure, so that article never counts toward a pause again (D-31).
+export const REJECTED = 'rejected';
 
 // One result to store: the category key, the language the model saw and the country that was sent.
 export type AnalysisResultRow = {
@@ -138,7 +141,8 @@ export function createAnalysisRepo(db: AppDatabase) {
     },
 
     // Counts one more attempt for each article, committed before its request is sent, so a request
-    // that never comes back still counts. An article deleted meanwhile is skipped.
+    // that never comes back still counts. It clears the last error, except the REJECTED mark, which
+    // is kept. An article deleted meanwhile is skipped.
     markStarted(ids: number[]): Promise<void> {
       return serialized(db, () =>
         db.transaction(async (tx) => {
@@ -153,7 +157,10 @@ export function createAnalysisRepo(db: AppDatabase) {
                 .values(rows.map(({ id }) => ({ articleId: id, attempts: 1, lastError: null })))
                 .onConflictDoUpdate({
                   target: analysisState.articleId,
-                  set: { attempts: sql`${analysisState.attempts} + 1`, lastError: null },
+                  set: {
+                    attempts: sql`${analysisState.attempts} + 1`,
+                    lastError: sql`CASE WHEN ${analysisState.lastError} = ${REJECTED} THEN ${REJECTED} END`,
+                  },
                 });
             }
           }

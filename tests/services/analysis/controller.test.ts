@@ -296,6 +296,15 @@ describe('analysis controller: gates', () => {
     expect(status()).toEqual({ condition: 'idle', pending: 0, failed: 0 });
   });
 
+  it('stops showing a run as running when it fails to read or write', async () => {
+    const env = await harness(['sport']);
+    env.state.answer = () => {
+      throw new Error('database');
+    };
+    await env.controller.request();
+    expect(env.status()?.condition).toBe('idle');
+  });
+
   it('arms the hold end and the next local midnight as timers', async () => {
     const held = await harness(['sport'], {
       pause: { ...EMPTY_ANALYSIS_PAUSE, reason: 'hold', until: NOW + 60_000 },

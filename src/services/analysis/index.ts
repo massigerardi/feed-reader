@@ -138,7 +138,8 @@ export async function agreeToDisclosure(): Promise<void> {
 export async function testAnalysisKey(): Promise<
   { ok: true } | { ok: false; kind: FailureKind | null }
 > {
-  const connection = await getConnection();
+  // Nothing is sent from a phone without consent, not even the made-up article (D-32).
+  const connection = (await hasCurrentConsent()) ? await getConnection() : null;
   const provider = connection === null ? null : await createProvider(connection);
   if (provider === null) {
     return { ok: false, kind: null };
