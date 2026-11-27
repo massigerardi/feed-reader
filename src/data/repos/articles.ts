@@ -23,6 +23,7 @@ import {
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { AppDatabase } from '../database';
 import {
+  articleClassification,
   articleContent,
   articleOverride,
   articles,
@@ -53,6 +54,8 @@ export type ReadingListRow = {
   feedFavicon: string | null;
   // The thumbnail's source URL, or null when the article has no image.
   imageUrl: string | null;
+  // The stored analysis category, or null while the article has none. The UI shows only known keys.
+  categoryKey: string | null;
 };
 
 // One article with what the reader shows around it. summary and contentHtml are untrusted raw
@@ -254,9 +257,12 @@ export function createArticleRepo(db: AppDatabase) {
             .as('is_starred'),
           feedFavicon: sql<string | null>`${feeds.favicon}`.as('feed_favicon'),
           imageUrl: sql<string | null>`${articles.imageUrl}`.as('image_url'),
+          categoryKey: sql<string | null>`${articleClassification.categoryKey}`.as('category_key'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
+        // A primary-key lookup per row, so the list keeps its index order.
+        .leftJoin(articleClassification, eq(articleClassification.articleId, articles.id))
         .where(where)
         .orderBy(direction(sortKey), direction(articles.id))
         .limit(limit);
