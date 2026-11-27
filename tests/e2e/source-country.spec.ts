@@ -218,6 +218,9 @@ test('the picker searches ignoring case and accents, and says when nothing match
   await expect(pickerItems(page)).toHaveText(['Réunion']);
   await searchInput(page).fill('cote d');
   await expect(pickerItems(page)).toHaveText(['Côte d’Ivoire']);
+  // A typed straight apostrophe finds the typographic one.
+  await searchInput(page).fill("cote d'iv");
+  await expect(pickerItems(page)).toHaveText(['Côte d’Ivoire']);
   await searchInput(page).fill('Zzyzx');
   await expect(pickerItems(page)).toHaveCount(0);
   await expect(picker(page).locator('.country-picker-no-match')).toHaveText(
@@ -229,6 +232,53 @@ test('the picker searches ignoring case and accents, and says when nothing match
   await expect(picker(page)).toHaveCount(0);
   await expect(countryName(page)).toHaveText('Italy');
   await expect(suggested(page)).toHaveText(feedSettings.countrySuggested);
+});
+
+test('a tap on the checked suggestion confirms it as the choice, country or none', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, ITALIAN);
+  await addFeed(page, EXAMPLE_DAILY);
+
+  await openSettings(page, ITALIAN_NAME);
+  await expect(suggested(page)).toHaveText(feedSettings.countrySuggested);
+  await countryRow(page).click();
+  await searchInput(page).fill('ital');
+  await expect(pickerItem(page, 'Italy')).toHaveAttribute('aria-checked', 'true');
+  // One tap is one click on the radio, so the choice is saved once.
+  await page.evaluate(() => {
+    const counted = window as unknown as { radioClicks: number };
+    counted.radioClicks = 0;
+    for (const radio of document.querySelectorAll('ion-modal.show-modal ion-radio')) {
+      radio.addEventListener('click', () => {
+        counted.radioClicks += 1;
+      });
+    }
+  });
+  await pickerItem(page, 'Italy').click();
+  await expect(picker(page)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { radioClicks: number }).radioClicks),
+  ).toBe(1);
+  await expect(countryName(page)).toHaveText('Italy');
+  await expect(suggested(page)).toHaveCount(0);
+  await page.reload();
+  await expect(countryName(page)).toHaveText('Italy');
+  await expect(suggested(page)).toHaveCount(0);
+
+  // Example Daily has no suggested country: No country is checked, and a tap confirms it.
+  await openSettings(page, 'Example Daily');
+  await expect(countryName(page)).toHaveText(feedSettings.countryNone);
+  await expect(suggested(page)).toHaveText(feedSettings.countrySuggested);
+  await countryRow(page).click();
+  await expect(pickerItem(page, feedSettings.countryNone)).toHaveAttribute('aria-checked', 'true');
+  await pickerItem(page, feedSettings.countryNone).click();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(suggested(page)).toHaveCount(0);
+  await page.reload();
+  await expect(countryName(page)).toHaveText(feedSettings.countryNone);
+  await expect(suggested(page)).toHaveCount(0);
 });
 
 test('a failed country write restores the previous value and says so', async ({ page }) => {
@@ -265,6 +315,20 @@ test('the longest country name fits the row and wraps in the picker at 360px', a
   await page.screenshot({ path: testInfo.outputPath('country-row-360.png') });
 
   await countryRow(page).click();
+  // The title wraps beside the long end button instead of being cut, and does not run into it.
+  const title = picker(page).locator('.country-picker-title');
+  await expect(title).toHaveText(countryPicker.title);
+  expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  const titleBox = await title.boundingBox();
+  const keepBox = await picker(page)
+    .getByRole('button', { name: countryPicker.keep })
+    .boundingBox();
+  expect(titleBox && keepBox && titleBox.x + titleBox.width).toBeLessThanOrEqual(keepBox?.x ?? 0);
+  expect(
+    await picker(page)
+      .locator('ion-title .toolbar-title')
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
   await searchInput(page).fill('sandwich');
   const item = pickerItem(page, LONGEST_NAME);
   await expect(item).toHaveAttribute('aria-checked', 'true');

@@ -31,7 +31,9 @@ type Props = {
 };
 
 // The full-height source-country picker: No country first, then every country by localized name,
-// with a search that ignores case and accents. A tap saves and closes.
+// with a search that ignores case and accents. A tap on any row saves and closes, the checked one
+// too, so a suggested country can be confirmed as the user's choice. The tap is taken from the radio's
+// own click, since the group's change event fires only for a different value.
 export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
   const { countryPicker } = strings.feedSettings;
   const [query, setQuery] = useState('');
@@ -49,7 +51,10 @@ export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
     >
       <IonHeader>
         <IonToolbar>
-          <IonTitle>{countryPicker.title}</IonTitle>
+          {/* A block span, so the title wraps beside the long end button instead of being cut. */}
+          <IonTitle>
+            <span className="country-picker-title">{countryPicker.title}</span>
+          </IonTitle>
           <IonButtons slot="end">
             <IonButton onClick={onClose}>{countryPicker.keep}</IonButton>
           </IonButtons>
@@ -70,19 +75,14 @@ export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
           </p>
         ) : (
           <IonList className="country-picker-list">
-            <IonRadioGroup
-              value={current ?? NO_COUNTRY}
-              onIonChange={(event) => {
-                const value = event.detail.value as string;
-                onSelect(value === NO_COUNTRY ? null : value);
-              }}
-            >
+            <IonRadioGroup value={current ?? NO_COUNTRY}>
               {search === '' && (
                 <IonItem>
                   <IonRadio
                     className="country-picker-radio"
                     value={NO_COUNTRY}
                     justify="space-between"
+                    onClick={() => onSelect(null)}
                   >
                     {strings.feedSettings.countryNone}
                   </IonRadio>
@@ -94,6 +94,7 @@ export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
                     className="country-picker-radio"
                     value={country.code}
                     justify="space-between"
+                    onClick={() => onSelect(country.code)}
                   >
                     {country.name}
                   </IonRadio>

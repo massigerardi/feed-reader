@@ -1,3 +1,11 @@
+/* The title wraps to two lines on a narrow screen beside "Keep current country", inside the same
+   toolbar height; Ionic's own title keeps one line, so the span carries the wrapping. */
+.country-picker-title {
+  display: block;
+  white-space: normal;
+  line-height: 24px;
+}
+
 /* Long country names wrap instead of ending in an ellipsis. */
 .country-picker-radio::part(label) {
   white-space: normal;
