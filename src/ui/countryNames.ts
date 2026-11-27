@@ -10,9 +10,14 @@ export function countryName(code: string): string {
   return regionNames.of(code) ?? code;
 }
 
-// Lowercased and without accents, so a search ignores both.
+// Lowercased, without accents and with typographic apostrophes as straight ones, so a search ignores
+// all three ("cote d'ivoire" finds Côte d’Ivoire).
 export function searchKey(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(locale);
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .toLocaleLowerCase(locale);
 }
 
 export type Country = { code: string; name: string; key: string };
