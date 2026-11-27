@@ -544,7 +544,8 @@ attempt and 2 hours before the third (D-16; no manual retry); `holdDelay` holds 
 D-33); `rejectionStep` refunds and isolates a rejected request of several articles (their error `isolate`, so each is
 sent alone in the same run), keeps the counted attempt of an article rejected alone (`rejected`, D-31) and pauses
 `bad-request` after `REJECTED_PAUSE` (2) previously unmarked articles rejected alone with no stored result between;
-a remembered `rejected` article never counts again. In `runAnalysis` a billed failure keeps the attempt and an
+a remembered `rejected` article never counts again. The `rejected` mark (`REJECTED` in the analysis repository) is kept
+through every later failure of that article and through `markStarted`, which otherwise clears `last_error`. In `runAnalysis` a billed failure keeps the attempt and an
 unbilled one is refunded; an article on its last attempt, or marked `isolate` or `rejected`, is sent alone, so its
 failure is never shared; an article a reply left out fails as `missing` with its wait; a stored result resets every
 streak. It returns `done`, `paused` (with the reason), `hold` (with `until`) or `stopped` (its `shouldContinue`, checked
@@ -573,14 +574,17 @@ cap, offline and retry later only with pending > 0), `categoryState` and `curren
 `{ kind: 'status', status: { condition, pending, failed } }` after every gate stop and batch. `useAnalysisStatus()` in
 `src/ui/analysisStatus.ts` reads it, and `analysisMessage` in `src/ui/analysisMessages.ts` maps each condition to one
 catalog message (`strings.aiStatus`, never provider text, an address or a key), its tone and its action: **Review**
-(consent, D-35: "Analysis paused: agree again to what is sent from this phone."), **Enter key** and **Check key**, which
-open `AI_CONNECT_PATH` (`/settings/ai/connect`); the others have none until the AI settings page exists (SET-01).
+(consent, D-35: "Analysis paused: agree again to what is sent from this phone."), **Enter key**, **Check key**, and
+**Test key** for quota, bad request, redirect and unusable, each opening `AI_CONNECT_PATH` (`/settings/ai/connect`), where
+a passing key test clears the pause; a disallowed address and the cap have none, since a key test cannot clear them.
 `AnalysisStatusSlot` (`src/ui/components/AnalysisStatusSlot.tsx`) renders it in `ReadingListPage`'s header, under the
 toolbar (the List tab and feed lists; Saved and Feeds have none), as one non-dismissible `role="status"` block (48px
 minimum, 16px/8px padding, a 16px icon or spinner, wrapping 14px text, the action at the end); the auto-refresh bar sits
-over the header's lower edge in `.reading-list-progress`. When the slot's height changes, before paint, the page adds the
-change to the list's `scrollTop` when it is above 0, so the rows on screen stay still; at the top they move with it
-(A-8). `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
+over the header's lower edge in `.reading-list-progress`. A ResizeObserver on the page's `IonHeader` adds each change of
+the header's height to the list's `scrollTop` when it is above 0, before paint, so the rows on screen stay still; at the
+top they move with it (A-8). While the page is hidden (another tab, the reader over it) the header has no box and its
+measurements are ignored; a slot that came or went meanwhile is made up for when the page shows again, from the scroll
+position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
 catalog message and changes nothing). The connect form itself is SET-01 to SET-04. `getArticle` returns `categoryKey`,

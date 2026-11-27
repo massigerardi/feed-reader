@@ -84,8 +84,12 @@ export function AiConnect() {
 
   const runTest = async () => {
     setTest({ kind: 'running' });
-    const result = await testAnalysisKey();
-    setTest(result.ok ? { kind: 'ok' } : { kind: 'failed', text: testError(result.kind) });
+    try {
+      const result = await testAnalysisKey();
+      setTest(result.ok ? { kind: 'ok' } : { kind: 'failed', text: testError(result.kind) });
+    } catch {
+      setTest({ kind: 'failed', text: testError(null) });
+    }
   };
 
   return (

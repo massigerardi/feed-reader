@@ -306,6 +306,7 @@ export const en = {
     checkKey: 'Check key',
     quota:
       'Analysis paused: your provider account is out of credit. Add credit, then test the key.',
+    testKey: 'Test key',
     badRequest: 'Analysis paused: the provider rejected the request. Check the model and address.',
     redirect: 'Analysis paused: the address redirected the request. Check the base URL.',
     badAddress: "Analysis paused: this base URL isn't allowed. Check the address.",

@@ -1,5 +1,6 @@
+/* Full screen inside the tabs, so it clears the gesture bar itself. */
 .ai-connect {
-  padding: 0 16px 16px;
+  padding: 0 16px calc(16px + var(--ion-safe-area-bottom, 0px));
   font-size: 16px;
   line-height: 24px;
 }
