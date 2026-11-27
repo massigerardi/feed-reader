@@ -11,6 +11,10 @@ export type NewFeed = {
   title: string;
   siteUrl: string | null;
   favicon: string | null;
+  // The feed's language tag; an OPML import has none.
+  language?: string | null;
+  // The suggested source country, saved as a suggestion (not chosen).
+  sourceCountry?: string | null;
 };
 
 export type NewArticle = {
@@ -168,7 +172,7 @@ export function createFeedRepo(db: AppDatabase) {
     },
 
     // Saves the feed, its articles and their content in one transaction: all or nothing. The add
-    // is the feed's first fetch, so it counts for its health.
+    // is the feed's first fetch, so it counts for its health. Its source country is a suggestion.
     insertWithArticles(feed: NewFeed, items: NewArticle[], now: number): Promise<Feed> {
       return serialized(db, () =>
         db.transaction(async (tx) => {
@@ -189,8 +193,8 @@ export function createFeedRepo(db: AppDatabase) {
     },
 
     // Saves imported feeds, unfetched and without articles, in one transaction: all or nothing.
-    // The favicon is always null, whatever the input; the first refresh fills it. Returns how many
-    // were saved.
+    // The favicon is always null, whatever the input; the first refresh fills it. Their source
+    // countries are suggestions. Returns how many were saved.
     insertFeeds(newFeeds: NewFeed[], now: number): Promise<number> {
       return serialized(db, () =>
         db.transaction(async (tx) => {
@@ -217,6 +221,37 @@ export function createFeedRepo(db: AppDatabase) {
             favicon: sql`COALESCE(${feeds.favicon}, ${favicon})`,
             siteUrl: sql`COALESCE(${feeds.siteUrl}, ${siteUrl})`,
           })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
+    // Fills the language of a followed feed while it is still NULL; a stored one is kept.
+    fillLanguage(id: number, language: string | null): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ language: sql`COALESCE(${feeds.language}, ${language})` })
+          .where(and(eq(feeds.id, id), active));
+      });
+    },
+
+    // Stores the app's suggested source country of a followed feed, unless the user chose one.
+    setSuggestedCountry(id: number, code: string | null): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ sourceCountry: code })
+          .where(and(eq(feeds.id, id), active, eq(feeds.sourceCountryChosen, false)));
+      });
+    },
+
+    // The user's choice of source country, or null for no country, which no suggestion overwrites.
+    // Articles and their results are untouched: only later analyses use it (D-09).
+    setSourceCountry(id: number, code: string | null): Promise<void> {
+      return serialized(db, async () => {
+        await db
+          .update(feeds)
+          .set({ sourceCountry: code, sourceCountryChosen: true })
           .where(and(eq(feeds.id, id), active));
       });
     },
@@ -268,12 +303,15 @@ export function createFeedRepo(db: AppDatabase) {
       });
     },
 
-    // Points the feed at another URL. Only the URL and its key change.
-    updateFeedUrl(id: number, { url, urlKey }: { url: string; urlKey: string }): Promise<void> {
+    // Points the feed at another URL. Only the URL, its key and the language, the new feed's, change.
+    updateFeedUrl(
+      id: number,
+      { url, urlKey, language }: { url: string; urlKey: string; language: string | null },
+    ): Promise<void> {
       return serialized(db, async () => {
         await db
           .update(feeds)
-          .set({ url, urlKey })
+          .set({ url, urlKey, language })
           .where(and(eq(feeds.id, id), active));
       });
     },

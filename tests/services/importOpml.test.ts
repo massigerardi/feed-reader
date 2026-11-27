@@ -103,6 +103,43 @@ describe('importOpml', () => {
     expect((await feeds.list()).map((feed) => feed.title)).toEqual(['news.example.org']);
   });
 
+  it('suggests each source country from the addresses only, and keeps a chosen one', async () => {
+    const { sqlite, feeds, deps } = await setup();
+    const chosen = await feeds.insertWithArticles(
+      {
+        url: 'https://example.fr/feed',
+        urlKey: 'example.fr/feed',
+        title: 'Chosen',
+        siteUrl: null,
+        favicon: null,
+      },
+      [],
+      1,
+    );
+    await feeds.setSourceCountry(chosen.id, null);
+    const body = new TextEncoder().encode(
+      `<opml version="2.0"><body>
+        <outline text="Site" xmlUrl="https://news.example.com/rss" htmlUrl="https://example.de/"/>
+        <outline text="Feed" xmlUrl="https://example.it/feed"/>
+        <outline text="None" xmlUrl="https://fixtures.local/rss2-italian-country.xml"/>
+        <outline text="Again" xmlUrl="https://example.fr/feed"/>
+      </body></opml>`,
+    );
+    expect(await importOpml(body, deps)).toMatchObject({ added: 3, duplicates: 1 });
+    expect(
+      sqlite
+        .prepare(
+          'SELECT title, language, source_country, source_country_chosen FROM feeds ORDER BY id',
+        )
+        .all(),
+    ).toEqual([
+      { title: 'Chosen', language: null, source_country: null, source_country_chosen: 1 },
+      { title: 'Site', language: null, source_country: 'DE', source_country_chosen: 0 },
+      { title: 'Feed', language: null, source_country: 'IT', source_country_chosen: 0 },
+      { title: 'None', language: null, source_country: null, source_country_chosen: 0 },
+    ]);
+  });
+
   it.each([
     ['not-opml.opml', 'unreadable'],
     ['subscriptions-empty.opml', 'empty'],

@@ -14,6 +14,7 @@ import { compareFeedsByName } from './feedOrder';
 import { type RefreshAllResult, refreshAll, singleFlight } from './refreshAll';
 import { type RefreshFeedResult, refreshFeed } from './refreshFeed';
 import { removeFeed } from './removeFeed';
+import { applySuggestedCountries } from './sourceCountries';
 import { type ChangeFeedUrlResult, changeFeedUrl, renameFeed } from './updateFeed';
 
 export type { FeedCandidate } from '../../core';
@@ -100,6 +101,17 @@ export async function renameFeedById(id: number, name: string): Promise<void> {
 // "Always fetch full article": new articles from the feed's later refreshes are prefetched.
 export async function setFeedFullArticle(id: number, on: boolean): Promise<void> {
   await (await feedRepo()).setFullArticle(id, on);
+}
+
+// Recomputes the suggested source country of every feed whose country the user has not chosen.
+export async function applyFeedSuggestions(): Promise<void> {
+  await applySuggestedCountries(await feedRepo());
+}
+
+// The user's choice of source country (an ISO 3166-1 alpha-2 code), or null for no country. Only
+// articles analyzed afterwards are sent with it (D-09).
+export async function setFeedSourceCountry(id: number, code: string | null): Promise<void> {
+  await (await feedRepo()).setSourceCountry(id, code);
 }
 
 export async function removeFeedById(id: number): Promise<'removed' | 'missing'> {

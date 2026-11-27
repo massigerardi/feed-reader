@@ -141,11 +141,14 @@ describe('changeFeedUrl', () => {
 
     expect(await changeFeedUrl(test.daily.id, ATOM_URL, test.deps)).toEqual({ kind: 'updated' });
     expect(test.calls).toEqual([ATOM_URL]);
-    // Only the URL, its key and the health change: the title, site and favicon stay.
+    // Only the URL, its key, the language (the Atom feed's) and the health change: the title, site,
+    // favicon and source country stay.
+    expect(before.feed).toMatchObject({ language: 'en-us' });
     expect(test.feedRow()).toEqual({
       ...before.feed,
       url: ATOM_URL,
       url_key: 'fixtures.local/atom-xml-base.xml',
+      language: 'en-GB',
       last_fetched_at: CHANGED_AT,
       last_error: null,
       last_error_status: null,
@@ -158,6 +161,18 @@ describe('changeFeedUrl', () => {
       ['Hello world & friends', CHANGED_AT],
       ['Updated only', CHANGED_AT],
     ]);
+  });
+
+  it("replaces the language with the new feed's and keeps a chosen country", async () => {
+    const italian = 'https://fixtures.local/rss2-italian-country.xml';
+    const test = await setup(fixture('rss2-italian-country.xml'));
+    await test.feeds.setSourceCountry(test.daily.id, null);
+    expect(await changeFeedUrl(test.daily.id, italian, test.deps)).toEqual({ kind: 'updated' });
+    expect(test.feedRow()).toMatchObject({
+      language: 'it-IT',
+      source_country: null,
+      source_country_chosen: 1,
+    });
   });
 
   it('adds none of the articles the feed already has', async () => {

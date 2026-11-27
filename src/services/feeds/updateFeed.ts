@@ -32,7 +32,7 @@ export async function renameFeed(
 }
 
 // Points the feed at a new URL once it is validated as a feed (a web page with one feed counts as
-// that feed's URL). Then adds the new URL's articles the feed does not have, never touching the
+// that feed's URL), taking the new feed's language. Then adds the new URL's articles the feed does not have, never touching the
 // ones it has, and records the fetch as its health. On any failure the feed is left as it was.
 export async function changeFeedUrl(
   id: number,
@@ -66,7 +66,7 @@ export async function changeFeedUrl(
   }
 
   try {
-    await deps.feeds.updateFeedUrl(id, { url, urlKey });
+    await deps.feeds.updateFeedUrl(id, { url, urlKey, language: validated.feed.language });
   } catch {
     return { kind: 'save-failed' };
   }

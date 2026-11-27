@@ -139,6 +139,24 @@ describe('addFeed', () => {
     ]);
   });
 
+  it('stores the feed language and the suggested source country, unchosen', async () => {
+    const { deps } = await setup({
+      ...fixture('rss2-italian-country.xml'),
+      ...fixture('rss2-utf8-content.xml'),
+    });
+    const italian = await addFeed('https://fixtures.local/rss2-italian-country.xml', deps);
+    expect(italian).toMatchObject({
+      kind: 'added',
+      feed: { language: 'it-IT', sourceCountry: 'IT', sourceCountryChosen: false },
+    });
+    // en-us is a software default and fixtures.local has no country ending: no country.
+    const daily = await addFeed(FEED_URL, deps);
+    expect(daily).toMatchObject({
+      kind: 'added',
+      feed: { language: 'en-us', sourceCountry: null, sourceCountryChosen: false },
+    });
+  });
+
   it('returns invalid-url without fetching', async () => {
     const { sqlite, deps, calls } = await setup({});
     expect(await addFeed('not a url', deps)).toEqual({ kind: 'invalid-url' });

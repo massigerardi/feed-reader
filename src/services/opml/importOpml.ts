@@ -1,7 +1,7 @@
 // Imports the feeds an OPML file lists (D-21): flattened, de-duplicated against the followed feeds
-// and within the file, and saved at once without fetching any of them. Their favicons come with
-// their first refresh. Returns result codes and counts; the UI maps them to catalog strings.
-import { feedUrlKey, parseOpmlFeeds } from '../../core';
+// and within the file, and saved at once without fetching any of them. Their favicons and languages
+// come with their first refresh; their source country is suggested from their addresses only. Returns result codes and counts; the UI maps them to catalog strings.
+import { feedUrlKey, parseOpmlFeeds, suggestCountry } from '../../core';
 import type { FeedRepo, NewFeed } from '../../data/repos/feeds';
 
 export type ImportOpmlResult =
@@ -41,6 +41,7 @@ export async function importOpml(
       title: entry.title ?? new URL(entry.url).hostname,
       siteUrl: entry.siteUrl,
       favicon: null,
+      sourceCountry: suggestCountry({ url: entry.url, siteUrl: entry.siteUrl, language: null }),
     });
   }
 

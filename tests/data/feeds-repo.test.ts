@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFeedRepo, type NewArticle, type NewFeed } from '../../src/data/repos/feeds';
+import { applySuggestedCountries } from '../../src/services/feeds/sourceCountries';
 import { count, createMigratedDatabase } from './testDatabase';
 
 function newFeed(title: string, urlKey = `example.com/${title}`): NewFeed {
@@ -691,19 +692,157 @@ describe('feed repository', () => {
     });
 
     describe('updateFeedUrl', () => {
-      it('changes only the URL and its key', async () => {
+      it('changes only the URL, its key and the language', async () => {
         const { sqlite, repo, feed } = await withFeed();
+        await repo.fillLanguage(feed.id, 'en');
         const before = sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id) as object;
         await repo.updateFeedUrl(feed.id, {
           url: 'https://example.org/new',
           urlKey: 'example.org/new',
+          language: 'fr',
         });
         expect(sqlite.prepare('SELECT * FROM feeds WHERE id = ?').get(feed.id)).toEqual({
           ...before,
           url: 'https://example.org/new',
           url_key: 'example.org/new',
+          language: 'fr',
         });
         expect(identityKeys(sqlite)).toEqual(['guid:a', 'guid:b']);
+        await repo.updateFeedUrl(feed.id, {
+          url: 'https://example.net/new',
+          urlKey: 'example.net/new',
+          language: null,
+        });
+        expect((await repo.findById(feed.id))?.language).toBeNull();
+      });
+    });
+
+    describe('language and source country', () => {
+      const countryRow = (sqlite: Sqlite, id: number) =>
+        sqlite
+          .prepare('SELECT language, source_country, source_country_chosen FROM feeds WHERE id = ?')
+          .get(id);
+
+      it('stores the language and suggested country of an added or imported feed, unchosen', async () => {
+        const { db, sqlite } = await createMigratedDatabase();
+        const repo = createFeedRepo(db);
+        const added = await repo.insertWithArticles(
+          { ...newFeed('Added'), language: 'it-IT', sourceCountry: 'IT' },
+          [],
+          1,
+        );
+        expect(added).toMatchObject({
+          language: 'it-IT',
+          sourceCountry: 'IT',
+          sourceCountryChosen: false,
+        });
+        await repo.insertFeeds([{ ...newFeed('Imported'), sourceCountry: 'DE' }], 1);
+        const imported = (await repo.list()).find((feed) => feed.title === 'Imported');
+        expect(imported).toMatchObject({
+          language: null,
+          sourceCountry: 'DE',
+          sourceCountryChosen: false,
+        });
+        const plain = await repo.insertWithArticles(newFeed('Plain'), [], 1);
+        expect(countryRow(sqlite, plain.id)).toEqual({
+          language: null,
+          source_country: null,
+          source_country_chosen: 0,
+        });
+      });
+
+      it('fills a NULL language only, of a followed feed only', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        await repo.fillLanguage(feed.id, 'en-gb');
+        await repo.fillLanguage(feed.id, 'fr');
+        expect(countryRow(sqlite, feed.id)).toMatchObject({ language: 'en-gb' });
+        await repo.removeFeed(feed.id, 5);
+        sqlite.prepare('UPDATE feeds SET language = NULL WHERE id = ?').run(feed.id);
+        await repo.fillLanguage(feed.id, 'fr');
+        expect(countryRow(sqlite, feed.id)).toMatchObject({ language: null });
+      });
+
+      it('stores a suggestion only while the user has not chosen', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        await repo.setSuggestedCountry(feed.id, 'IT');
+        expect(countryRow(sqlite, feed.id)).toMatchObject({
+          source_country: 'IT',
+          source_country_chosen: 0,
+        });
+        await repo.setSourceCountry(feed.id, null);
+        await repo.setSuggestedCountry(feed.id, 'FR');
+        expect(countryRow(sqlite, feed.id)).toMatchObject({
+          source_country: null,
+          source_country_chosen: 1,
+        });
+      });
+
+      it('sets a chosen country without touching articles or results (D-09)', async () => {
+        const { sqlite, repo, feed } = await withFeed();
+        const articlesBefore = sqlite.prepare('SELECT * FROM articles ORDER BY id').all();
+        const resultsBefore = sqlite.prepare('SELECT * FROM article_classification').all();
+        const stateBefore = sqlite.prepare('SELECT * FROM analysis_state').all();
+        await repo.setSourceCountry(feed.id, 'GB');
+        expect(await repo.findById(feed.id)).toMatchObject({
+          sourceCountry: 'GB',
+          sourceCountryChosen: true,
+        });
+        expect(sqlite.prepare('SELECT * FROM articles ORDER BY id').all()).toEqual(articlesBefore);
+        expect(sqlite.prepare('SELECT * FROM article_classification').all()).toEqual(resultsBefore);
+        expect(sqlite.prepare('SELECT * FROM analysis_state').all()).toEqual(stateBefore);
+      });
+
+      it('changes nothing for a removed feed', async () => {
+        const { sqlite, repo, feed } = await withFeed(['guid:a']);
+        await repo.removeFeed(feed.id, 5);
+        await repo.setSourceCountry(feed.id, 'GB');
+        await repo.setSuggestedCountry(feed.id, 'GB');
+        expect(countryRow(sqlite, feed.id)).toMatchObject({
+          source_country: null,
+          source_country_chosen: 0,
+        });
+      });
+    });
+
+    describe('applySuggestedCountries', () => {
+      it('updates only unchosen feeds, and is idempotent', async () => {
+        const { db, sqlite, queries } = await createMigratedDatabase();
+        const repo = createFeedRepo(db);
+        const italian = await repo.insertWithArticles(
+          { ...newFeed('Italian', 'example.com/it'), language: 'it' },
+          [],
+          1,
+        );
+        const chosenNone = await repo.insertWithArticles(
+          { ...newFeed('Chosen', 'example.de/feed'), language: 'de-DE' },
+          [],
+          1,
+        );
+        const chosenFr = await repo.insertWithArticles(newFeed('French', 'example.fr/feed'), [], 1);
+        const international = await repo.insertWithArticles(
+          { ...newFeed('World', 'example.com/world'), sourceCountry: 'US' },
+          [],
+          1,
+        );
+        await repo.setSourceCountry(chosenNone.id, null);
+        await repo.setSourceCountry(chosenFr.id, 'ES');
+
+        await applySuggestedCountries(repo);
+        const countries = () =>
+          sqlite.prepare('SELECT id, source_country, source_country_chosen FROM feeds').all();
+        expect(countries()).toEqual([
+          { id: italian.id, source_country: 'IT', source_country_chosen: 0 },
+          { id: chosenNone.id, source_country: null, source_country_chosen: 1 },
+          { id: chosenFr.id, source_country: 'ES', source_country_chosen: 1 },
+          { id: international.id, source_country: null, source_country_chosen: 0 },
+        ]);
+
+        const writes = queries.length;
+        await applySuggestedCountries(repo);
+        expect(queries.slice(writes).filter((query) => /^update/i.test(query.query))).toEqual([]);
+        const after = countries();
+        await applySuggestedCountries(repo);
+        expect(countries()).toEqual(after);
       });
     });
   });
