@@ -263,6 +263,11 @@ export const en = {
       tapToLoad: 'Tap to load images',
       failed: 'Image unavailable',
     },
+    category: {
+      pending: 'Waiting for a category',
+      failed: 'Not categorized',
+      done: 'Category: {category}',
+    },
   },
   textSheet: {
     title: 'Text and theme',
@@ -287,6 +292,65 @@ export const en = {
     loadImages: 'Load images automatically',
     loadImagesHelper:
       "When off, images load only when you tap them, so image hosts can't see what you read.",
+  },
+  aiStatus: {
+    analyzing: {
+      one: 'Analyzing articles · 1 left',
+      other: 'Analyzing articles · {count} left',
+    },
+    consent: 'Analysis paused: agree again to what is sent from this phone.',
+    review: 'Review',
+    missingKey: 'Analysis paused: enter your API key again.',
+    enterKey: 'Enter key',
+    auth: 'Analysis paused: your API key was rejected.',
+    checkKey: 'Check key',
+    quota:
+      'Analysis paused: your provider account is out of credit. Add credit, then test the key.',
+    badRequest: 'Analysis paused: the provider rejected the request. Check the model and address.',
+    redirect: 'Analysis paused: the address redirected the request. Check the base URL.',
+    badAddress: "Analysis paused: this base URL isn't allowed. Check the address.",
+    unusable: "Analysis paused: the model's replies couldn't be used. Try another model.",
+    cap: "Analysis paused: today's token limit is reached. It resumes tomorrow.",
+    offline: "Analysis paused: you're offline. It resumes when you're back online.",
+    retryLater: "The provider isn't responding. Analysis will retry later.",
+  },
+  ai: {
+    saveFailed: "Couldn't save. Try again.",
+    connect: {
+      title: 'Connect your key',
+    },
+    disclosure: {
+      consentTitle: 'Before you turn on analysis',
+      intro:
+        'To sort articles into categories, feed-reader sends data from your phone straight to the AI provider you choose.',
+      listHeader: 'Sent for each article:',
+      itemTitle: 'Its title',
+      itemLink: 'Its web link, with any username and password removed',
+      itemCountry: "The feed's country code, if it has one",
+      itemRef: 'A temporary code that matches the answer to the article',
+      notSent: 'Article text, summaries, feed names and feed addresses are not sent.',
+      linkNote: 'A link from a private feed can contain personal codes added by the publisher.',
+      when: 'Every article stored on this phone from the feeds you follow is analyzed, newest first, then new articles as they arrive.',
+      cost: 'Your provider bills your key for this. A daily token limit caps the use.',
+      terms: 'Your provider handles this data under its own terms.',
+      agree: 'Agree and continue',
+      decline: 'Not now',
+    },
+    test: {
+      button: 'Test key',
+      running: 'Testing the key and model…',
+      ok: 'The key and model work.',
+      errors: {
+        auth: 'The provider rejected this key. Check it and try again.',
+        quota: 'The provider account is out of credit. Add credit, then test again.',
+        rateLimit: 'The provider is limiting requests. Wait a minute, then test again.',
+        badRequest: "The provider didn't accept the request. Check the model name and address.",
+        redirect: 'The address redirected the request. Enter the final API address.',
+        network: "Couldn't reach the provider. Check your connection and the address.",
+        timeout: 'The provider took too long to answer. Try again.',
+        server: 'The provider had an error. Try again later.',
+      },
+    },
   },
   linkSheet: {
     share: 'Share link',

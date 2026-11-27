@@ -147,6 +147,15 @@ test('shows the date alone when the article has no author', async ({ page }) => 
   await expect(reader(page).locator('.reader-author')).toHaveCount(0);
 });
 
+test('shows no category line with analysis off and no stored category', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openList(page);
+  await articleRow(page, CUP).locator('button.reading-row-hit').click();
+  await expect(reader(page).locator('.reader-title')).toHaveText(CUP);
+  await expect(reader(page).locator('.reader-category')).toHaveCount(0);
+});
+
 test('goes back from the reader to the list, with the tab bar', async ({ page }) => {
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);

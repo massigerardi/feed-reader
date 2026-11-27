@@ -1,5 +1,6 @@
 import { useIonRouter } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
+import { requestAnalysis } from '../services/analysis';
 import { refreshAllFeeds } from '../services/feeds';
 import { FEEDS_QUERY_KEY } from './feedsQuery';
 import { READING_LIST_QUERY_KEY } from './readingListQuery';
@@ -31,6 +32,7 @@ export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
           queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
         ]);
         markRefreshDone();
+        void requestAnalysis();
       }
       const message = refreshToast(result, trigger);
       if (message !== null) {

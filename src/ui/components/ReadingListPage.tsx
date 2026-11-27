@@ -40,11 +40,13 @@ import { TAB_BAR_ID } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import { useRefreshAll } from '../useRefreshAll';
 import { AddFeedSheet } from './AddFeedSheet';
+import { AnalysisStatusSlot } from './AnalysisStatusSlot';
 import { EmptyState } from './EmptyState';
 import { FirstRunEmptyState } from './FirstRunEmptyState';
 import { ReadingList } from './ReadingList';
 import { ReadingOrderMenu } from './ReadingOrderMenu';
 import { SettingsButton } from './SettingsButton';
+import './ReadingListPage.css';
 
 type MenuProps = {
   view: ArticleView;
@@ -132,7 +134,8 @@ type Props = {
 
 // A reading-list page: the List tab (All) and a feed's list. It shows the view's list once a feed
 // exists, otherwise the first-run state; an empty list shows All caught up or No articles yet.
-// Pulling down refreshes every feed, on any of them.
+// Pulling down refreshes every feed, on any of them. The header holds the analysis status slot
+// under the toolbar, with the auto-refresh progress bar along its lower edge.
 export function ReadingListPage({ view, unlisted, title, backHref, onFeedSettings }: Props) {
   const [adding, setAdding] = useState(false);
   const { data: feeds } = useFeeds();
@@ -158,6 +161,14 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
   useEffect(() => {
     void contentRef.current?.getScrollElement().then(setScrollElement);
   }, []);
+
+  // The status slot grows or shrinks the header, which moves the content's top by the same amount.
+  // Scrolled down, the rows on screen stay where they are; at the top they move with it (A-8).
+  const keepRowsStill = (delta: number) => {
+    if (scrollElement !== null && scrollElement.scrollTop > 0) {
+      scrollElement.scrollTop += delta;
+    }
+  };
 
   useIonViewWillEnter(() => {
     if (keepOnEnter.current) {
@@ -269,8 +280,13 @@ export function ReadingListPage({ view, unlisted, title, backHref, onFeedSetting
               onFeedSettings={onFeedSettings}
             />
           )}
-          {autoRefreshing && <IonProgressBar type="indeterminate" />}
         </IonToolbar>
+        <AnalysisStatusSlot onHeightChange={keepRowsStill} />
+        {autoRefreshing && (
+          <div className="reading-list-progress">
+            <IonProgressBar type="indeterminate" />
+          </div>
+        )}
       </IonHeader>
       <IonContent ref={contentRef}>
         <IonRefresher slot="fixed" onIonRefresh={pullToRefresh}>

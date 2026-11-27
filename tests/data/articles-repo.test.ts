@@ -1122,6 +1122,9 @@ describe('article repository', () => {
         contentSource: 'feed',
         extractedAt: null,
         isStarred: false,
+        categoryKey: null,
+        analysisAttempts: 0,
+        analysisError: null,
       });
     });
 

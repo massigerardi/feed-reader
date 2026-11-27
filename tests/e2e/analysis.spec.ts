@@ -90,6 +90,8 @@ const tag = (page: Page, title: string) => row(page, title).locator('.reading-ro
 const tags = (page: Page) => rows(page).locator('.reading-row-category > [aria-hidden="true"]');
 const readerTitle = (page: Page) => page.locator('.reader-title').filter({ visible: true });
 const backButton = (page: Page) => page.locator('ion-back-button').filter({ visible: true });
+const statusSlot = (page: Page) => page.locator('.analysis-status').filter({ visible: true });
+const readerCategory = (page: Page) => page.locator('.reader-category').filter({ visible: true });
 const saveButton = (page: Page) =>
   page.locator('.reader-footer-save').filter({ visible: true }).locator('button');
 
@@ -168,20 +170,14 @@ test.describe('with analysis on', () => {
     await addFeed(page, EXAMPLE_DAILY);
     await openTab(page, 'list');
     await expect(titles(page)).toHaveText([CUP, PARK]);
-    // Nothing was pending when the app started, so nothing has been sent yet.
-    expect(await recordedCalls(page)).toEqual([]);
-    await expect(tags(page)).toHaveCount(0);
-    const before = await positions(page);
-
-    // The next resume analyzes them; the tags arrive in the rows on screen, which do not move.
-    await resume(page);
+    // Adding the feed asked for a run: the tags arrive without a reload, and only once stored.
     await expect(tag(page, CUP).locator('[aria-hidden="true"]')).toHaveText(
       strings.categoriesShort.sport,
     );
     await expect(tag(page, PARK).locator('[aria-hidden="true"]')).toHaveText(
       strings.categoriesShort.politics,
     );
-    expect(await positions(page)).toEqual(before);
+    await expect(statusSlot(page)).toHaveCount(0);
 
     const calls = await recordedCalls(page);
     expect(calls).toHaveLength(1);
@@ -225,6 +221,8 @@ test.describe('with analysis on', () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/feeds');
+    // Off while the feed is added, so its rows stay uncategorized until the resume below.
+    await page.evaluate(() => localStorage.setItem('CapacitorStorage.ai.backend', 'none'));
     await addFeed(page, LONG_FEED);
     await openTab(page, 'list');
     await expect(titles(page)).toHaveText([LONG_TITLE, PLAIN_TITLE]);
@@ -234,6 +232,7 @@ test.describe('with analysis on', () => {
     await expect(slot).toBeEmpty();
     expect(await slot.evaluate((element) => element.getBoundingClientRect().width)).toBe(0);
 
+    await page.evaluate(() => localStorage.setItem('CapacitorStorage.ai.backend', 'own-key'));
     await resume(page);
     await expect(slot.locator('[aria-hidden="true"]')).toHaveText(strings.categoriesShort.politics);
     await expect(tag(page, PLAIN_TITLE).locator('[aria-hidden="true"]')).toHaveText(
@@ -302,10 +301,13 @@ test.describe('with analysis on', () => {
   test('the full category name is in the row name for the two-part categories', async ({
     page,
   }) => {
+    await page.addInitScript(() => localStorage.setItem('fake.ai.mode', 'auth'));
     await page.goto('/feeds');
     await addFeed(page, EXAMPLE_DAILY);
     await openTab(page, 'list');
-    // Stand in for a stored result the fake never gives.
+    // Stand in for a stored result the fake never gives, once its run has stopped on the
+    // rejected key without storing anything.
+    await expect(statusSlot(page)).toContainText(strings.aiStatus.auth);
     await queryDatabase(
       page,
       `INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at)
@@ -322,9 +324,13 @@ test.describe('with analysis on', () => {
   });
 
   test('a stored music result shows the Music tag', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('fake.ai.mode', 'auth'));
     await page.goto('/feeds');
     await addFeed(page, EXAMPLE_DAILY);
     await openTab(page, 'list');
+    // Stand in for a stored result the fake never gives, once its run has stopped on the
+    // rejected key without storing anything.
+    await expect(statusSlot(page)).toContainText(strings.aiStatus.auth);
     await queryDatabase(
       page,
       `INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at)
@@ -364,4 +370,75 @@ test('sends nothing with analysis off, and shows no tag', async ({ page }) => {
   expect(await recordedCalls(page)).toEqual([]);
   await expect(tags(page)).toHaveCount(0);
   await expect(rows(page).locator('.reading-row-category:empty')).toHaveCount(2);
+});
+
+test('the next resume after adding a feed with analysis off tags its rows in place, and the reader shows each category', async ({
+  page,
+}) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openTab(page, 'list');
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+  await expect(tags(page)).toHaveCount(0);
+  const before = await positions(page);
+
+  // Analysis turned on by its stored settings: the next resume categorizes the pending rows,
+  // which carry no pending label and do not move.
+  await page.evaluate((connection) => {
+    localStorage.setItem('CapacitorStorage.ai.backend', 'own-key');
+    localStorage.setItem('CapacitorStorage.ai.connection', JSON.stringify(connection));
+    localStorage.setItem('capacitor-storage_ai.consent', '1');
+  }, CONNECTION);
+  await resume(page);
+  await expect(tag(page, CUP)).toContainText(strings.categoriesShort.sport);
+  await expect(tag(page, PARK)).toContainText(strings.categoriesShort.politics);
+  await expect(statusSlot(page)).toHaveCount(0);
+  expect(await positions(page)).toEqual(before);
+
+  for (const [title, key] of [
+    [CUP, 'sport'],
+    [PARK, 'politics'],
+  ] as const) {
+    await row(page, title).locator('button.reading-row-hit').click();
+    await expect(readerTitle(page)).toHaveText(title);
+    await expect(readerCategory(page).locator('span[aria-hidden="true"]')).toHaveText(
+      strings.categories[key],
+    );
+    await expect(readerCategory(page).locator('.reader-category-hidden')).toHaveText(
+      `Category: ${strings.categories[key]}`,
+    );
+    await expect(readerCategory(page).locator('ion-icon')).toHaveAttribute('aria-hidden', 'true');
+    await backButton(page).click();
+    await expect(page).toHaveURL(/\/list$/);
+  }
+});
+
+test('going back online tags the pending rows without a reload', async ({ page, context }) => {
+  await page.goto('/feeds');
+  await addFeed(page, EXAMPLE_DAILY);
+  await openTab(page, 'list');
+  await expect(titles(page)).toHaveText([CUP, PARK]);
+
+  // The browser stand-in for secure storage loads its web code on first use, which fails offline,
+  // so it is loaded first, as the app on a device would have it.
+  await page.evaluate(async () => {
+    const path = '/src/platform/secretStore.ts';
+    await (await import(/* @vite-ignore */ path)).readDeviceConsent();
+  });
+  await context.setOffline(true);
+  await page.evaluate((connection) => {
+    localStorage.setItem('CapacitorStorage.ai.backend', 'own-key');
+    localStorage.setItem('CapacitorStorage.ai.connection', JSON.stringify(connection));
+    localStorage.setItem('capacitor-storage_ai.consent', '1');
+  }, CONNECTION);
+  await resume(page);
+  await expect(statusSlot(page)).toHaveText(strings.aiStatus.offline);
+  expect(await recordedCalls(page)).toEqual([]);
+  await expect(tags(page)).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(tag(page, CUP)).toContainText(strings.categoriesShort.sport);
+  await expect(tag(page, PARK)).toContainText(strings.categoriesShort.politics);
+  await expect(statusSlot(page)).toHaveCount(0);
+  expect(await recordedCalls(page)).toHaveLength(1);
 });

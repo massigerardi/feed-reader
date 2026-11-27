@@ -1,0 +1,46 @@
+.ai-connect {
+  padding: 0 16px 16px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.ai-connect-heading {
+  margin: 16px 0 8px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.ai-connect-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.ai-connect-actions ion-button,
+.ai-connect > ion-button {
+  margin: 0;
+}
+
+.ai-connect > ion-button {
+  margin-top: 16px;
+}
+
+.ai-connect-result {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ai-connect-result ion-icon {
+  flex-shrink: 0;
+  font-size: 16px;
+}
+
+.ai-connect-result--failed {
+  color: var(--ion-color-danger);
+}

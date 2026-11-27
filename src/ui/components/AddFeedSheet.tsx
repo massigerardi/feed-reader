@@ -13,6 +13,7 @@ import {
 } from '@ionic/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
+import { requestAnalysis } from '../../services/analysis';
 import { type AddFeedOptions, type AddFeedResult, addFeedByUrl } from '../../services/feeds';
 import { addFeedErrorMessage } from '../addFeedMessages';
 import { FEEDS_QUERY_KEY } from '../feedsQuery';
@@ -72,6 +73,7 @@ export function AddFeedSheet({ isOpen, onClose }: Props) {
         queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY }),
       ]);
+      void requestAnalysis();
       showFeeds();
     } else if (result.kind === 'already-following') {
       await presentToast({
