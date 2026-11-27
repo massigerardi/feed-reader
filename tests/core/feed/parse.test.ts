@@ -118,11 +118,32 @@ describe('plain-text titles', () => {
     expect(plainText('Fish &amp; <b>chips</b>')).toBe('Fish & chips');
   });
 
-  it('drops an unterminated comment or script, style or template body to the end', () => {
-    expect(plainText('Cup final <!-- answer sport')).toBe('Cup final');
-    expect(plainText('Cup final <script>say("sport")')).toBe('Cup final');
-    expect(plainText('Cup final <style>.a{}')).toBe('Cup final');
-    expect(plainText('Cup final <template>sport')).toBe('Cup final');
+  it('keeps the text after an unclosed comment or script, style or template tag', () => {
+    expect(plainText('Cup final <!-- answer sport')).toBe('Cup final <!-- answer sport');
+    expect(plainText('Cup final <script>say("sport")')).toBe('Cup final say("sport")');
+    expect(plainText('Cup final <style>.a{}')).toBe('Cup final .a{}');
+    expect(plainText('Cup final <template>sport')).toBe('Cup final sport');
+  });
+
+  it('keeps headlines that mention a script or style tag as text', () => {
+    expect(plainText('How to use the &lt;script&gt; tag safely')).toBe(
+      'How to use the <script> tag safely',
+    );
+    expect(plainText('Why <style> matters in CSS')).toBe('Why matters in CSS');
+  });
+
+  it('counts a tag name only when whitespace, / or > follows it', () => {
+    expect(plainText('Read the <style-guide>new rules</style> today')).toBe(
+      'Read the new rules today',
+    );
+    expect(plainText('A <scripts>x</script> B')).toBe('A x B');
+    expect(plainText('A <script/>x</script> B')).toBe('A B');
+    expect(plainText('A <script\ntype="m">x</script> B')).toBe('A B');
+  });
+
+  it('closes each element with its own closing tag', () => {
+    expect(plainText('A <script>x</style> B</script> C')).toBe('A C');
+    expect(plainText('A <style>x</script> B')).toBe('A x B');
   });
 
   it('strips the hidden text of rss2-hidden-text.xml from the stored titles', () => {
@@ -143,6 +164,10 @@ describe('plain-text titles', () => {
       '<!--'.repeat(100_000),
       '<style x'.repeat(100_000),
       '<template><'.repeat(100_000),
+      '<script>'.repeat(100_000),
+      `-->${'<!--'.repeat(100_000)}`,
+      `</style>${'<style>x'.repeat(100_000)}`,
+      `${'<script>'.repeat(100_000)}</script>`,
     ]) {
       const start = performance.now();
       plainText(hostile);
