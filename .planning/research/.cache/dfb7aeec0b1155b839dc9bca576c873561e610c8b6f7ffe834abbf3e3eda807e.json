@@ -1,0 +1,1 @@
+{"content":"Android local network permission is enforced for apps targeting API 37+; apps targeting 36 or lower keep implicit LAN access through INTERNET. .local resolution needs the permission under enforcement.","source":"web","provider":"webfetch","confidence":"MEDIUM","fetched_at":"2026-11-26T15:11:05.842Z","ttl":86400000,"kind":"web"}
