@@ -84,7 +84,8 @@ describe('planBatches', () => {
       ref: `r${i}`,
       ...toPromptInput({
         title,
-        link: `https://news.example.jp/${i}/${encodeURIComponent(title.slice(0, 40))}`,
+        // promptLink sends the slug decoded, 3 bytes per character.
+        link: `https://news.example.jp/${i}/${encodeURIComponent(title.slice(0, 120))}`,
         country: 'JP',
       }),
     }));
