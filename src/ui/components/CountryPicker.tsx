@@ -12,7 +12,7 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/react';
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { COUNTRIES, searchKey } from '../countryNames';
 import { format, strings } from '../strings';
 import './CountryPicker.css';
@@ -33,12 +33,20 @@ type Props = {
 // The full-height source-country picker: No country first, then every country by localized name,
 // with a search that ignores case and accents. A tap on any row saves and closes, the checked one
 // too, so a suggested country can be confirmed as the user's choice. The tap is taken from the radio's
-// own click, since the group's change event fires only for a different value.
+// own click, since the group's change event fires only for a different value; Space and Enter on a
+// focused radio do the same, since an ion-radio gets no click from the keyboard. Arrow keys only
+// move the selection.
 export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
   const { countryPicker } = strings.feedSettings;
   const [query, setQuery] = useState('');
   const search = searchKey(query.trim());
   const matches = search === '' ? COUNTRIES : COUNTRIES.filter((c) => c.key.includes(search));
+  const onKey = (code: string | null) => (event: KeyboardEvent) => {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      onSelect(code);
+    }
+  };
 
   return (
     <IonModal
@@ -83,6 +91,7 @@ export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
                     value={NO_COUNTRY}
                     justify="space-between"
                     onClick={() => onSelect(null)}
+                    onKeyDown={onKey(null)}
                   >
                     {strings.feedSettings.countryNone}
                   </IonRadio>
@@ -95,6 +104,7 @@ export function CountryPicker({ isOpen, current, onSelect, onClose }: Props) {
                     value={country.code}
                     justify="space-between"
                     onClick={() => onSelect(country.code)}
+                    onKeyDown={onKey(country.code)}
                   >
                     {country.name}
                   </IonRadio>

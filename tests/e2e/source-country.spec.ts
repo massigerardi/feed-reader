@@ -281,6 +281,51 @@ test('a tap on the checked suggestion confirms it as the choice, country or none
   await expect(suggested(page)).toHaveCount(0);
 });
 
+test('Space or Enter on a focused country saves it and closes the picker', async ({ page }) => {
+  await page.goto('/feeds');
+  await addFeed(page, ITALIAN);
+  await openSettings(page, ITALIAN_NAME);
+
+  for (const [key, search, name] of [
+    ['Space', 'fran', 'France'],
+    ['Enter', 'spai', 'Spain'],
+  ] as const) {
+    await countryRow(page).click();
+    await searchInput(page).fill(search);
+    await pickerItem(page, name).focus();
+    // The key alone saves: no click reaches the radio, so the choice is saved once.
+    await page.evaluate(() => {
+      const counted = window as unknown as { radioClicks: number };
+      counted.radioClicks = 0;
+      for (const radio of document.querySelectorAll('ion-modal.show-modal ion-radio')) {
+        radio.addEventListener('click', () => {
+          counted.radioClicks += 1;
+        });
+      }
+    });
+    await page.keyboard.press(key);
+    await expect(picker(page)).toHaveCount(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { radioClicks: number }).radioClicks),
+    ).toBe(0);
+    await expect(countryName(page)).toHaveText(name);
+    await expect(suggested(page)).toHaveCount(0);
+  }
+
+  // Arrow keys move the selection without saving.
+  await countryRow(page).click();
+  await searchInput(page).fill('ger');
+  await pickerItem(page, 'Germany').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(picker(page)).toBeVisible();
+  await picker(page).getByRole('button', { name: countryPicker.keep }).click();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(countryName(page)).toHaveText('Spain');
+
+  await page.reload();
+  await expect(countryName(page)).toHaveText('Spain');
+});
+
 test('a failed country write restores the previous value and says so', async ({ page }) => {
   await page.goto('/feeds');
   await addFeed(page, ITALIAN);
