@@ -125,11 +125,18 @@ describe('plain-text titles', () => {
     expect(plainText('Cup final <template>sport')).toBe('Cup final sport');
   });
 
-  it('keeps headlines that mention a script or style tag as text', () => {
-    expect(plainText('How to use the &lt;script&gt; tag safely')).toBe(
-      'How to use the <script> tag safely',
+  it('keeps the rest of a feed headline that mentions a script or style tag', () => {
+    const body = new TextEncoder().encode(
+      '<rss version="2.0"><channel><title>x</title>' +
+        '<item><title>How to use the &lt;script&gt; tag safely</title><guid>a</guid></item>' +
+        '<item><title><![CDATA[Why <style> matters in CSS]]></title><guid>b</guid></item>' +
+        '</channel></rss>',
     );
-    expect(plainText('Why <style> matters in CSS')).toBe('Why matters in CSS');
+    const result = parseFeedBody({ body, url: 'https://fixtures.local/x' });
+    expect(result.ok && result.feed.items.map((entry) => entry.title)).toEqual([
+      'How to use the tag safely',
+      'Why matters in CSS',
+    ]);
   });
 
   it('counts a tag name only when whitespace, / or > follows it', () => {
