@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Gazzetta di Collina</title>
+    <link>https://fixtures.local/gazzetta/</link>
+    <description>Invented Italian outlet: its language is the only sign of its country.</description>
+    <language>it-IT</language>
+    <item>
+      <title>Il consiglio comunale approva il bilancio</title>
+      <link>https://fixtures.local/gazzetta/bilancio</link>
+      <guid isPermaLink="true">https://fixtures.local/gazzetta/bilancio</guid>
+      <pubDate>Tue, 06 Jan 2026 07:00:00 +0000</pubDate>
+      <description>Il voto finale arriva dopo tre ore di dibattito.</description>
+    </item>
+    <item>
+      <title>Derby di domenica: il match finisce in parità</title>
+      <link>https://fixtures.local/gazzetta/derby</link>
+      <guid isPermaLink="true">https://fixtures.local/gazzetta/derby</guid>
+      <pubDate>Tue, 06 Jan 2026 09:00:00 +0000</pubDate>
+      <description>Un gol nel recupero pareggia i conti.</description>
+    </item>
+    <item>
+      <title>Una nuova app per i treni regionali</title>
+      <link>https://fixtures.local/gazzetta/treni</link>
+      <guid isPermaLink="true">https://fixtures.local/gazzetta/treni</guid>
+      <pubDate>Tue, 06 Jan 2026 11:00:00 +0000</pubDate>
+      <description>Orari e biglietti in un solo posto.</description>
+    </item>
+  </channel>
+</rss>

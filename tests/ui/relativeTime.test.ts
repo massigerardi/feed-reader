@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRelativeTime } from '../../src/ui/relativeTime';
+import { formatRelativeTime, formatShortRelativeTime } from '../../src/ui/relativeTime';
 
 const NOW = Date.UTC(2026, 0, 10, 12, 0, 0);
 const MINUTE = 60_000;
@@ -24,5 +24,16 @@ describe('formatRelativeTime', () => {
 
   it('formats a time in the future', () => {
     expect(formatRelativeTime(NOW + 2 * HOUR, NOW)).toBe('in 2 hours');
+  });
+});
+
+describe('formatShortRelativeTime', () => {
+  it('uses the narrow form with the same units, leaving the long form as it was', () => {
+    expect(formatShortRelativeTime(NOW - 3 * HOUR, NOW)).toBe('3h ago');
+    expect(formatRelativeTime(NOW - 3 * HOUR, NOW)).toBe('3 hours ago');
+    expect(formatShortRelativeTime(NOW - 5 * MINUTE, NOW)).toBe('5m ago');
+    expect(formatShortRelativeTime(NOW - 3 * DAY, NOW)).toBe('3d ago');
+    expect(formatShortRelativeTime(NOW - 15 * DAY, NOW)).toBe('2w ago');
+    expect(formatShortRelativeTime(NOW, NOW)).toBe('now');
   });
 });

@@ -1,17 +1,21 @@
 import { type BackButtonEvent, useIonRouter } from '@ionic/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { onResume } from '../platform/appLifecycle';
 import { minimizeApp } from '../platform/backButton';
 import { hideSplash } from '../platform/splash';
+import { requestAnalysis, subscribeAnalysis } from '../services/analysis';
 import { isAutoRefreshDue } from '../services/feeds';
 import { useTheme } from './appearanceQuery';
 import { MainTabs } from './MainTabs';
+import { patchArticleInLists } from './readingListCache';
 import { isTabRoot } from './tabBar';
 import { applyTheme } from './theme/appTheme';
 import { useRefreshAll } from './useRefreshAll';
 
 export function AppShell() {
   const router = useIonRouter();
+  const queryClient = useQueryClient();
   const refresh = useRefreshAll();
   const autoRefresh = useEffectEvent(() => refresh('auto'));
   const { data: theme } = useTheme();
@@ -70,6 +74,25 @@ export function AppShell() {
       stop();
     };
   }, []);
+
+  // On cold start and on every resume, analyzes the pending articles when analysis is on. A run
+  // already going is joined, so StrictMode's double mount starts one.
+  useEffect(() => {
+    void requestAnalysis();
+    return onResume(() => void requestAnalysis());
+  }, []);
+
+  // Each saved category is patched into the cached rows, never by refetching a list, so no row
+  // moves while results arrive.
+  useEffect(
+    () =>
+      subscribeAnalysis((event) => {
+        for (const { id, categoryKey } of event.rows) {
+          patchArticleInLists(queryClient, id, { categoryKey });
+        }
+      }),
+    [queryClient],
+  );
 
   return <MainTabs />;
 }

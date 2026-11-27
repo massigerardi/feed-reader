@@ -549,4 +549,59 @@ describe('refreshFeed', () => {
       expect(calls.map((call) => call.url)).toEqual([FEED_URL]);
     });
   });
+
+  describe('the language', () => {
+    const withLanguage = (language: string) =>
+      encode(
+        `<rss version="2.0"><channel><title>Test</title><link>https://fixtures.local/</link><language>${language}</language><item><title>A</title><guid>a</guid></item></channel></rss>`,
+      );
+    const languageOf = (sqlite: Sqlite, feedId: number) =>
+      sqlite
+        .prepare('SELECT language, source_country, source_country_chosen FROM feeds WHERE id = ?')
+        .get(feedId);
+
+    it('fills a missing language after one refresh, for a feed already in use', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(rss('<item><title>A</title></item>'));
+      expect(languageOf(sqlite, feedId)).toMatchObject({ language: null });
+      // Added with an article, so the imported-feed favicon fill does not run.
+      expect((await deps.feeds.findById(feedId))?.lastNewArticleAt).not.toBeNull();
+      serve(ok(FEED_URL, withLanguage('it-IT')));
+      expect(await refreshFeed(feedId, deps)).toEqual({ kind: 'refreshed', added: 1 });
+      expect(languageOf(sqlite, feedId)).toMatchObject({ language: 'it-IT' });
+    });
+
+    it('keeps a stored language', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(withLanguage('en-gb'));
+      serve(ok(FEED_URL, withLanguage('fr')));
+      await refreshFeed(feedId, deps);
+      expect(languageOf(sqlite, feedId)).toMatchObject({ language: 'en-gb' });
+    });
+
+    it('keeps the result refreshed when the language write fails', async () => {
+      const { deps, serve, feedId } = await setup(rss('<item><title>A</title></item>'));
+      serve(ok(FEED_URL, withLanguage('it')));
+      const feeds = {
+        ...deps.feeds,
+        fillLanguage: async () => {
+          throw new Error('boom');
+        },
+      };
+      expect(await refreshFeed(feedId, { ...deps, feeds })).toEqual({
+        kind: 'refreshed',
+        added: 1,
+      });
+    });
+
+    it('never changes a chosen country, including no country', async () => {
+      const { sqlite, deps, serve, feedId } = await setup(rss('<item><title>A</title></item>'));
+      await deps.feeds.setSourceCountry(feedId, null);
+      serve(ok(FEED_URL, withLanguage('it-IT')));
+      await refreshFeed(feedId, deps);
+      expect(languageOf(sqlite, feedId)).toEqual({
+        language: 'it-IT',
+        source_country: null,
+        source_country_chosen: 1,
+      });
+    });
+  });
 });

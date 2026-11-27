@@ -1,10 +1,12 @@
-// Adds a feed by URL: validate by fetching and parsing, then save it with its articles at once.
+// Adds a feed by URL: validate by fetching and parsing, then save it with its articles at once,
+// with the feed's language and the source country suggested from its addresses and language.
 // Returns result codes; the UI maps them to catalog strings.
 import {
   type FeedCandidate,
   feedUrlKey,
   type NormalizedFeed,
   normalizeFeedInput,
+  suggestCountry,
 } from '../../core';
 import type { FeedRepo } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
@@ -111,6 +113,8 @@ export async function addFeed(
         title: feed.title ?? new URL(url).hostname,
         siteUrl: feed.siteUrl,
         favicon,
+        language: feed.language,
+        sourceCountry: suggestCountry({ url, siteUrl: feed.siteUrl, language: feed.language }),
       },
       toNewArticles(feed.items),
       deps.now(),

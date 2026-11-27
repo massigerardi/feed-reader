@@ -1,4 +1,5 @@
-// "3 hours ago" from Intl.RelativeTimeFormat, in the largest unit that fits.
+// "3 hours ago" (or "3h ago" in the narrow form) from Intl.RelativeTimeFormat, in the largest unit
+// that fits.
 import { locale } from './strings';
 
 const SECOND = 1000;
@@ -19,13 +20,26 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 const relativeTimeFormat = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+const narrowRelativeTimeFormat = new Intl.RelativeTimeFormat(locale, {
+  numeric: 'auto',
+  style: 'narrow',
+});
 
-export function formatRelativeTime(time: number, now: number): string {
+function formatWith(format: Intl.RelativeTimeFormat, time: number, now: number): string {
   const elapsed = time - now;
   for (const [unit, size] of UNITS) {
     if (Math.abs(elapsed) >= size) {
-      return relativeTimeFormat.format(Math.trunc(elapsed / size), unit);
+      return format.format(Math.trunc(elapsed / size), unit);
     }
   }
-  return relativeTimeFormat.format(Math.trunc(elapsed / SECOND), 'second');
+  return format.format(Math.trunc(elapsed / SECOND), 'second');
+}
+
+export function formatRelativeTime(time: number, now: number): string {
+  return formatWith(relativeTimeFormat, time, now);
+}
+
+// The narrow form, for the reading-list row, where the category tag needs the room.
+export function formatShortRelativeTime(time: number, now: number): string {
+  return formatWith(narrowRelativeTimeFormat, time, now);
 }

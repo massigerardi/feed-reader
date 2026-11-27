@@ -150,7 +150,38 @@ describe('article repository', () => {
       isStarred: false,
       feedFavicon: null,
       imageUrl: null,
+      categoryKey: null,
     });
+  });
+
+  it("returns each row's stored category key, or null, under a unique alias", async () => {
+    const { repo, sqlite, queries } = await withFeed([
+      article('Sport', 200),
+      article('Plain', 100),
+    ]);
+    const id = (
+      sqlite.prepare("SELECT id FROM articles WHERE title = 'Sport'").get() as { id: number }
+    ).id;
+    sqlite
+      .prepare(
+        "INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at) VALUES (?, 'sport', 'p', 'm', 1, 1, 0)",
+      )
+      .run(id);
+    const { rows } = await repo.listVisible({ order: 'newest', cursor: null, limit: 10, ...ALL });
+    expect(rows.map((row) => [row.title, row.categoryKey])).toEqual([
+      ['Sport', 'sport'],
+      ['Plain', null],
+    ]);
+    expect(queries.at(-1)?.query).toContain('"category_key"');
+    // Saved and a feed's list carry it too.
+    sqlite.prepare('UPDATE articles SET is_starred = 1 WHERE id = ?').run(id);
+    const saved = await repo.listVisible({
+      order: 'newest',
+      cursor: null,
+      limit: 10,
+      ...SAVED_VIEW_FILTER,
+    });
+    expect(saved.rows.map((row) => row.categoryKey)).toEqual(['sport']);
   });
 
   it("returns each row's image URL and its feed's favicon", async () => {

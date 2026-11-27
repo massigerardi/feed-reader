@@ -1,8 +1,9 @@
 // Re-fetches a saved feed and adds only the articles it does not have yet. Known articles, their
 // content and their analysis state stay untouched. The feed's own row changes only in its health
-// columns, where every outcome is recorded as a result code, never server text, and, for a feed
-// that was imported unfetched, in its favicon and site URL while they are still NULL. For a feed set
-// to always fetch the full article, the new articles are handed to prefetch (D-10).
+// columns, where every outcome is recorded as a result code, never server text; for a feed that was
+// imported unfetched, in its favicon and site URL while they are still NULL; and in its language
+// while that is NULL. For a feed set to always fetch the full article, the new articles are handed
+// to prefetch (D-10).
 // Returns result codes; the UI maps them to catalog strings.
 import type { FeedRepo, FetchOutcome, NewArticle } from '../../data/repos/feeds';
 import type { Feed } from '../../data/schema';
@@ -60,6 +61,15 @@ export async function refreshFeed(
       await deps.feeds.fillMissingMetadata(feedId, { favicon, siteUrl: fetched.feed.siteUrl });
     } catch {
       // Only a hint too: the next refresh of a still empty feed tries again.
+    }
+  }
+  // Apart from the favicon fill, which runs only for a feed never fetched with new articles, so
+  // every feed without a language gets one.
+  if (fetched !== null && saved.language === null && fetched.feed.language !== null) {
+    try {
+      await deps.feeds.fillLanguage(feedId, fetched.feed.language);
+    } catch {
+      // Only a hint: the next refresh tries again.
     }
   }
   return result;

@@ -31,8 +31,9 @@ articles the feed does not have, through the repository's `insertNewArticleIds`;
 the feed's own row it writes only the health columns (FEED-06), and a NULL `favicon` /
 `site_url` through `fillMissingMetadata` (DATA-01).
 The schema holds the analysis-state tables (`article_classification`, `criteria`,
-`criterion_matches`, `analysis_state`, `article_override`), without repositories
-that write them yet. The reading list
+`criterion_matches`, `analysis_state`, `article_override`); since AI-01 the analysis
+repository writes `article_classification` and `analysis_state` (below), and nothing
+writes the other three yet. The reading list
 exists (LIST-01): the article repository `src/data/repos/articles.ts` with the
 paged, keyset query of non-filtered articles (`listVisible`) and its index
 `idx_articles_sort_key` on `(COALESCE(published_at, fetched_at), id)`, the
@@ -404,8 +405,8 @@ The complete reading-list row exists (LIST-02). `listVisible` returns `feedFavic
 slot. The meta line is, in order: the favicon (`.reading-row-favicon`, 16×16, radius 4px, `aria-hidden`: an `img`
 with an empty alt only for a `data:image/` favicon, else `IonIcon logoRss` in medium) 8px before the source
 (`.reading-row-source`, which shrinks first with an ellipsis), the time with its middle dot (4px each side; both
-omitted when undated), the saved bookmark, and the empty category slot `<span className="reading-row-category"
-data-slot="category" />`, which takes no width until AI-01 fills it. Read rows show the favicon and thumbnail at
+omitted when undated), the saved bookmark, and the category slot `<span className="reading-row-category"
+data-slot="category">`, which AI-01 fills (below) and which takes no width while empty. Read rows show the favicon and thumbnail at
 opacity 0.6; every row stays 112px. `articles.image_url` (migration `0012_article_image`, nullable) is the
 article's image from the feed, stored once at insert (`NewArticle.imageUrl` from `NormalizedItem.imageUrl`) and
 never updated or backfilled. `itemImage` in `src/core/feed/parse.ts` picks it for RSS, Atom and RDF items, the
@@ -482,6 +483,54 @@ feeds"; a closed sheet shows nothing, any failure the "Couldn't export your feed
 disabled unless the Feeds tab's `useFeeds()` list is loaded and not empty (`canExport`); a tap closes the menu and
 exports. `android/app/src/main/res/xml/file_paths.xml` grants the FileProvider only `<cache-path name="exports"
 path="exports/" />` (01-SECURITY T-1-22).
+Article categorization exists (AI-01). The pure core is `src/core/analysis/` (exported from `src/core`):
+`categories.ts` (`CATEGORY_KEYS`, the 13 keys in their fixed order, `isCategoryKey`, `TAXONOMY_VERSION`),
+`provider.ts` (the `AnalysisProvider` interface, one `analyze(articles)` that makes one request, never retries
+and never throws, and `BatchOutcome`, `Connection`, `CONSENT_VERSION`, `CLOUD_LIMITS` / `CUSTOM_LIMITS`),
+`payload.ts` (`toPromptInput`, which builds each article's `{ country?, title, link? }`: the title cut at 300 code
+points, the link through `withoutUserinfo` cut at 500, the country only when the feed has one), `schema.ts` (Zod 4
+with `jitless`: `validateItems`, which keeps one result per sent ref in sent order, turns an absent or unknown
+category into `other` and counts it as coerced, stores nothing for a ref answered twice or not at all and counts
+unparsable, unsent and repeated items as rejected; `wireJsonSchema` and the loose `Envelope`), `judge.ts` (`judge`
+turns a reply of 4 or more items with at least half coerced into an `invalid-output` failure, D-15) and `prompts.ts`
+(`SYSTEM_PROMPT`, the category rules of D-01 to D-07 pinned by its SHA-256 in `tests/core/analysis/prompts.test.ts`
+at `PROMPT_VERSION` 1, and `userPrompt`, the articles as one JSON object). Pending work is derived from stored state,
+never queued: `createAnalysisRepo` in `src/data/repos/analysis.ts` has `pending(limit, now)` (articles of followed
+feeds with no classification, fewer than `MAX_ATTEMPTS` 3 attempts and `next_attempt_at` null or due, newest first
+by the `idx_articles_sort_key` expression then id, with no prompt or taxonomy version condition, D-23, D-28),
+`markStarted(ids)` (attempts + 1, committed before the request) and `saveResults(rows, stamp)` (one transaction:
+the classification stamped with provider, model, versions and the country sent, then the attempt rows deleted).
+`src/services/analysis/runAnalysis.ts` loops until nothing is pending or a batch saves nothing: a fresh random ref
+per article, `markStarted`, one `analyze`, `judge`, then the results mapped back by ref and saved; a failed or
+judged-failed reply saves nothing and ends the run (no backoff yet, AI-05). `src/services/analysis/index.ts` has
+`requestAnalysis()` (single-flight; it reads nothing unless the Preferences backend is `own-key`, this phone's
+consent record, `readDeviceConsent()` from `src/platform/secretStore.ts`, equals `CONSENT_VERSION`, and a saved
+connection builds a provider; then it applies the suggested source countries and runs) and `subscribeAnalysis`.
+`createProvider` returns the browser-dev fake (`src/services/analysis/fakeProvider.ts`) only outside the app
+(`isNativeApp()` from `src/platform/appLifecycle.ts`) and in `import.meta.env.DEV`: on a device or in a production
+build no provider exists yet, so nothing is categorized there until AI-03. `AppShell` calls `requestAnalysis()` on
+start and on every resume, and patches each saved result into the cached rows with `patchArticleInLists(queryClient,
+id, { categoryKey })`, never refetching a list, so no row moves. `listVisible` left-joins `article_classification` and
+returns `categoryKey` (alias `category_key`); the row fills its category slot only for a key `isCategoryKey` accepts:
+the short name (`strings.categoriesShort`) in an `aria-hidden` span and the full one (`strings.categories`) in a
+`.reading-row-hidden` span, as a 20px tag (4px side padding, radius 4px, the secondary surface, 14px/20px medium text,
+8px start margin, an ellipsis), with no pending or failed label (D-20, D-24). The source shrinks first, down to 40px,
+then the tag; the time and bookmark never shrink. The row's time shows `formatShortRelativeTime` ("3h ago",
+`src/ui/relativeTime.ts`) in an `aria-hidden` span and the long form in a hidden span.
+Each feed has a source country (D-06 to D-09): `feeds.language`, `feeds.source_country` (ISO 3166-1 alpha-2, or null
+for no country) and `feeds.source_country_chosen` (migration `0013_source_country`, which also adds
+`article_classification.source_country`, the country sent). `suggestCountry` in `src/core/feed/sourceCountry.ts`
+takes the country-code ending of the site host, else of the feed host (skipping Google's generic endings unless under
+com, net, org, gov or edu; never eu or asia; uk as GB), else the region of the language tag except en-US, else a bare
+language that points to one country, and returns only codes from `ISO_COUNTRIES` (249). `addFeed` stores the parsed
+language and the suggestion, an OPML import a suggestion from the addresses only, a refresh fills a NULL language, a
+URL change replaces it, and `applySuggestedCountries` (`src/services/feeds/sourceCountries.ts`, wired as
+`applyFeedSuggestions`) recomputes the suggestion of every unchosen feed at the start of each analysis run and when
+Feed settings opens. Feed settings has a Source country section between Feed and Full article: a Country row with the
+`Intl.DisplayNames` name (or "No country (international)") and "Suggested" while unchosen, which opens
+`CountryPicker` (`src/ui/components/CountryPicker.tsx`, a full-height `IonModal` with a search that ignores case and
+accents); a pick saves at once through `setFeedSourceCountry`, and a failed write restores the previous value with a
+toast. The new country applies only to articles analyzed afterwards (D-09).
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -539,8 +588,9 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 - `src/platform/` has web stand-ins for the native adapters: `jeep-sqlite` for
   the database and fixtures for HTTP now; the share adapter
   (`src/platform/share.ts`, except `shareFile`, below) and the haptics adapter
-  (`src/platform/haptics.ts`) are no-ops in the browser. Plain storage for secrets (dev only) and a no-op for
-  the background runner come with those features.
+  (`src/platform/haptics.ts`) are no-ops in the browser. Secure storage's web build keeps its entries in
+  `localStorage` under the prefix `capacitor-storage_` (dev only), and a no-op for the background runner comes with
+  that feature.
 - Real feed URLs fail in a browser because of CORS. The web HTTP adapter serves
   the fixture corpus in `fixtures/feeds/` for `https://fixtures.local/<file>`
   URLs (through the dev server only, so fixtures never reach `dist/`), so flows
@@ -570,7 +620,14 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
 - Settings stored through the Preferences adapter (`src/platform/preferences.ts`)
   persist in `localStorage` in the browser, so they also survive a reload.
 - The AI backend in dev mode is a deterministic fake. Never put a real API key
-  into the app or the repo.
+  into the app or the repo. Analysis runs in the browser when `localStorage` holds
+  `CapacitorStorage.ai.backend` = `own-key`, `CapacitorStorage.ai.connection` = a connection as JSON (for example
+  `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
+  `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage); nothing has a UI to set
+  them yet. The fake (`src/services/analysis/fakeProvider.ts`) never touches the network: it appends each batch it
+  receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
+  match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
+  else other). An analysis run starts on load and on a `visibilitychange` to visible.
 
 View pages at 412×915 (a common Android phone size), in light and dark mode:
 `agent-browser --session <name> set viewport 412 915` and
@@ -602,8 +659,12 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   columns, through `recordFetchResult`, and in a NULL `favicon` / `site_url`, through
   `fillMissingMetadata`, which never overwrites a stored value; by an OPML import only as new
   rows, through `insertFeeds`; and by Feed settings only in `custom_title`
-  (`setCustomTitle`), `url` / `url_key` (`updateFeedUrl`), `full_article` (`setFullArticle`) and
-  `removed_at` (`removeFeed`);
+  (`setCustomTitle`), `url` / `url_key` / `language` (`updateFeedUrl`), `full_article` (`setFullArticle`),
+  `source_country` / `source_country_chosen` (`setSourceCountry`) and `removed_at` (`removeFeed`).
+  `language` is also written by the add (`insertWithArticles`) and filled while NULL by a refresh
+  (`fillLanguage`); an import saves none. `source_country` is the app's suggestion, saved by the add and
+  import and recomputed by `setSuggestedCountry`, only while `source_country_chosen` is false: once the
+  user chooses a country, including no country, no suggestion path ever overrides it;
   article rows stay insert-only. The identity key format (`articleIdentityKey`) must not change without
   a migration that rewrites the stored keys.
 - A feed with `removed_at` set is gone for the user: every list of the All and feed views
@@ -663,7 +724,12 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `tests/build/csp.test.ts` and is checked on a device. Never make feed or page
   content work by loosening `script-src`.
 - API keys live only in secure storage (Keystore). They are never logged,
-  exported, or included in Android backups.
+  exported, or included in Android backups. Only `src/platform/secretStore.ts` imports
+  `@aparajita/capacitor-secure-storage`; this phone's AI consent record lives there too, never in Preferences.
+- Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
+  link without userinfo, the feed's country; D-10, D-11), and every reply passes `validateItems` (and
+  `judge`) before anything is stored. `article_classification` and `analysis_state` are written only by
+  the analysis repository.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
   and `data_extraction_rules.xml`. It covers the SQLite databases and
   `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase

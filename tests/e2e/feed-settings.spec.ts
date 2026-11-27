@@ -334,9 +334,10 @@ test('Always fetch full article sits between Feed and Status, and saves as soon 
   await addFeed(page, SUMMARY_ONLY);
   await openSettings(page, HARBOUR);
 
-  // The page's sections in order: Feed, Full article, Status.
+  // The page's sections in order: Feed, Source country, Full article, Status.
   await expect(settingsPage(page).locator('ion-content ion-list > ion-list-header')).toHaveText([
     HARBOUR,
+    feedSettings.countryHeader,
     feedSettings.fullArticleHeader,
     feedSettings.statusHeader,
   ]);

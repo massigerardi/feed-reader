@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { formatRelativeTime } from '../../src/ui/relativeTime';
+import { formatRelativeTime, formatShortRelativeTime } from '../../src/ui/relativeTime';
 import { strings } from '../../src/ui/strings';
 
 test.use({ viewport: { width: 412, height: 915 } });
@@ -81,7 +81,11 @@ test('shows the articles newest first, with their feed and a relative time', asy
   await expect(titles(page)).toHaveText(EXAMPLE_TITLES);
   await expect(page.locator('.reading-row-source')).toHaveText(['Example Daily', 'Example Daily']);
   const times = page.locator('.reading-row time');
-  await expect(times).toHaveText(
+  // The narrow form on screen, the long one for screen readers.
+  await expect(times.locator('> [aria-hidden="true"]')).toHaveText(
+    EXAMPLE_TIMES.map((time) => formatShortRelativeTime(Date.parse(time), Date.now())),
+  );
+  await expect(times.locator('> .reading-row-hidden')).toHaveText(
     EXAMPLE_TIMES.map((time) => formatRelativeTime(Date.parse(time), Date.now())),
   );
   for (const [i, time] of EXAMPLE_TIMES.entries()) {

@@ -1,5 +1,37 @@
 // Pure-TS entry point. Must bundle and run without DOM globals (npm run check:core).
 export {
+  CATEGORY_KEYS,
+  type CategoryKey,
+  isCategoryKey,
+  TAXONOMY_VERSION,
+} from './analysis/categories';
+export { judge } from './analysis/judge';
+export {
+  type ArticleInput,
+  MAX_LINK_CHARS,
+  MAX_TITLE_CHARS,
+  type PromptArticle,
+  toPromptInput,
+  truncate,
+} from './analysis/payload';
+export { PROMPT_VERSION, SYSTEM_PROMPT, userPrompt } from './analysis/prompts';
+export {
+  type AnalysisItemResult,
+  type AnalysisProvider,
+  type BatchLimits,
+  type BatchOutcome,
+  CLOUD_LIMITS,
+  CONSENT_VERSION,
+  type Connection,
+  CUSTOM_LIMITS,
+  type FailureKind,
+  type JsonMode,
+  type ProviderKind,
+  type Usage,
+  type Verdict,
+} from './analysis/provider';
+export { Envelope, type ValidatedItems, validateItems, wireJsonSchema } from './analysis/schema';
+export {
   COMPLETE_CONTENT_MIN_CHARS,
   CONSENT_WALL_MAX_CHARS,
   CONSENT_WALL_PHRASES,
@@ -26,6 +58,7 @@ export {
   type ParseFeedResult,
   parseFeedBody,
 } from './feed/parse';
+export { ISO_COUNTRIES, suggestCountry } from './feed/sourceCountry';
 export { feedUrlKey, normalizeFeedInput, withoutUserinfo } from './feed/url';
 export type { FeedFormat, NormalizedFeed, NormalizedItem } from './model/feed';
 export {
