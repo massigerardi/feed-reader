@@ -276,6 +276,21 @@ describe('migration runner', () => {
     ).toEqual({ category_key: 'sport', source_country: null });
   });
 
+  it('adds the plain link index to articles in its own migration', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const index = sqlite
+      .prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+      .get('idx_articles_link') as { sql: string } | undefined;
+    expect(index?.sql).toBe('CREATE INDEX `idx_articles_link` ON `articles` (`link`)');
+    const tags = migrations.map((migration) => migration.tag);
+    expect(tags.indexOf('0014_articles_link')).toBe(tags.indexOf('0013_source_country') + 1);
+    const migration = migrations.find((candidate) => candidate.tag === '0014_articles_link');
+    expect(migration?.statements).toEqual([
+      'CREATE INDEX `idx_articles_link` ON `articles` (`link`);',
+    ]);
+  });
+
   it('is a no-op when run twice', async () => {
     const { db, sqlite } = createTestDatabase();
     await migrate(db);
