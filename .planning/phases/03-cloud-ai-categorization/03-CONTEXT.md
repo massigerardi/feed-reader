@@ -74,6 +74,11 @@ Prior decisions still apply: the category chip row at the top of the list, All t
 - **D-31:** An article the provider rejects when sent alone **counts that attempt**, although the request is not billed. This is the one agreed exception to D-27's refund rule.
 - **D-32:** On a phone where consent was not given, nothing is sent until the user agrees there. A **restored** connection, with or without a key, asks for consent again before analysis resumes (D-12).
 
+### Decided after plan re-check (2026-11-27)
+- **D-33:** One article's own retries do not pause analysis for others: retries of the same articles count **once** toward the repeated-failure stop (D-15). It still stops when different batches keep failing, and D-27's limit holds.
+- **D-34:** Removing a feed **starts over**. Adding it again may send its articles again with fresh attempt counts; this is accepted as outside D-27, and nothing extra is kept after removal.
+- **D-35:** Approved wording: the pause banner "Analysis paused: agree again to what is sent from this phone." with a **Review** button, and the disclosure narrowed to articles "from the feeds you follow". The disclosure is reviewed again at DIST-03.
+
 ### Claude's Discretion
 - Progress indication during analysis, banner layout and copy (string catalog).
 - Not discussed, so the AI-SPEC proposals stand until revisited: default models per provider, evaluation languages, labelers, quality pass marks, the Phase 3 exit, and whether real feed text may enter the public repository (use hand-written fixtures until agreed). The AI-08 threshold stays with Phase 4.
