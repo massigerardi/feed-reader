@@ -3,10 +3,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
 import { onResume } from '../platform/appLifecycle';
 import { minimizeApp } from '../platform/backButton';
+import { onNetworkChange } from '../platform/network';
 import { hideSplash } from '../platform/splash';
 import { requestAnalysis, subscribeAnalysis } from '../services/analysis';
 import { isAutoRefreshDue } from '../services/feeds';
 import { useTheme } from './appearanceQuery';
+import { ARTICLE_QUERY_KEY } from './articleQuery';
 import { MainTabs } from './MainTabs';
 import { patchArticleInLists } from './readingListCache';
 import { isTabRoot } from './tabBar';
@@ -75,21 +77,30 @@ export function AppShell() {
     };
   }, []);
 
-  // On cold start and on every resume, analyzes the pending articles when analysis is on. A run
-  // already going is joined, so StrictMode's double mount starts one.
+  // On cold start, on every resume and whenever the network comes or goes, analyzes the pending
+  // articles when analysis is on. A run already going gets one more after it, so StrictMode's
+  // double mount starts one run and one follow-up that finds nothing new.
   useEffect(() => {
     void requestAnalysis();
-    return onResume(() => void requestAnalysis());
+    const stopResume = onResume(() => void requestAnalysis());
+    const stopNetwork = onNetworkChange(() => void requestAnalysis());
+    return () => {
+      stopResume();
+      stopNetwork();
+    };
   }, []);
 
   // Each saved category is patched into the cached rows, never by refetching a list, so no row
-  // moves while results arrive.
+  // moves while results arrive. An open reader reads its article again, for its category line.
   useEffect(
     () =>
       subscribeAnalysis((event) => {
-        for (const { id, categoryKey } of event.rows) {
-          patchArticleInLists(queryClient, id, { categoryKey });
+        if (event.kind === 'saved') {
+          for (const { id, categoryKey } of event.rows) {
+            patchArticleInLists(queryClient, id, { categoryKey });
+          }
         }
+        void queryClient.invalidateQueries({ queryKey: ARTICLE_QUERY_KEY, type: 'active' });
       }),
     [queryClient],
   );

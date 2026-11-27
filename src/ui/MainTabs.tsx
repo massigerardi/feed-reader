@@ -2,6 +2,7 @@ import { IonIcon, IonLabel, IonRouterOutlet, IonTabBar, IonTabButton, IonTabs } 
 import { bookmarkOutline, logoRss, newspaperOutline } from 'ionicons/icons';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import type { ArticleView } from '../services/articles';
+import { AiConnect } from './pages/AiConnect';
 import { FeedArticles } from './pages/FeedArticles';
 import { FeedSettings } from './pages/FeedSettings';
 import { Feeds } from './pages/Feeds';
@@ -10,7 +11,7 @@ import { FeedReader, Reader } from './pages/Reader';
 import { Saved } from './pages/Saved';
 import { Settings } from './pages/Settings';
 import { strings } from './strings';
-import { isFullScreenRoute, SETTINGS_PATH, TAB_BAR_ID, TAB_PATHS } from './tabBar';
+import { AI_CONNECT_PATH, isFullScreenRoute, SETTINGS_PATH, TAB_BAR_ID, TAB_PATHS } from './tabBar';
 import './MainTabs.css';
 
 // The views the List and Saved tabs' readers walk.
@@ -37,6 +38,7 @@ export function MainTabs() {
         <Route path={`${TAB_PATHS.feeds}/:feedId/settings`} element={<FeedSettings />} />
         <Route path={`${TAB_PATHS.feeds}/:feedId/article/:articleId`} element={<FeedReader />} />
         <Route path={SETTINGS_PATH} element={<Settings />} />
+        <Route path={AI_CONNECT_PATH} element={<AiConnect />} />
         <Route path="/" element={<Navigate to={TAB_PATHS.list} replace />} />
       </IonRouterOutlet>
       <IonTabBar

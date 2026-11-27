@@ -23,6 +23,7 @@ import {
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { AppDatabase } from '../database';
 import {
+  analysisState,
   articleClassification,
   articleContent,
   articleOverride,
@@ -82,6 +83,11 @@ export type ReaderArticle = {
   // When the page was extracted or failed to be (ms epoch), else null.
   extractedAt: number | null;
   isStarred: boolean;
+  // The stored category (AI-01), else null; with the attempts and the last error so far, for the
+  // reader's category line (AI-05).
+  categoryKey: string | null;
+  analysisAttempts: number;
+  analysisError: string | null;
 };
 
 export type ContentSource = 'feed' | 'extracted' | 'failed';
@@ -329,10 +335,19 @@ export function createArticleRepo(db: AppDatabase) {
           isStarred: sql<boolean>`${articles.isStarred}`
             .mapWith(articles.isStarred)
             .as('is_starred'),
+          categoryKey: sql<string | null>`${articleClassification.categoryKey}`.as(
+            'reader_category_key',
+          ),
+          analysisAttempts: sql<number>`COALESCE(${analysisState.attempts}, 0)`.as(
+            'analysis_attempts',
+          ),
+          analysisError: sql<string | null>`${analysisState.lastError}`.as('analysis_error'),
         })
         .from(articles)
         .innerJoin(feeds, eq(feeds.id, articles.feedId))
         .leftJoin(articleContent, eq(articleContent.articleId, articles.id))
+        .leftJoin(articleClassification, eq(articleClassification.articleId, articles.id))
+        .leftJoin(analysisState, eq(analysisState.articleId, articles.id))
         .where(eq(articles.id, id))
         .limit(1);
       return row;

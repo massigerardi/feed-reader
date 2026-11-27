@@ -9,32 +9,54 @@ const settings = vi.hoisted(() => ({
 }));
 const reads = vi.hoisted(() => ({ consent: 0, connection: 0, pending: 0 }));
 
-vi.mock('../../../src/platform/appLifecycle', () => ({ isNativeApp: () => native.value }));
+vi.mock('../../../src/platform/appLifecycle', () => ({
+  isNativeApp: () => native.value,
+  isForeground: () => true,
+}));
+vi.mock('../../../src/platform/network', () => ({ isOnline: async () => true }));
 vi.mock('../../../src/platform/preferences', () => ({
   getAiBackend: async () => settings.backend,
   getConnection: async () => {
     reads.connection += 1;
     return settings.connection;
   },
+  getAnalysisPause: async () => ({
+    reason: null,
+    until: null,
+    strikes: 0,
+    barren: 0,
+    barrenIds: [],
+    rejectedInRow: 0,
+  }),
+  setAnalysisPause: async () => {},
 }));
 vi.mock('../../../src/platform/secretStore', () => ({
   readDeviceConsent: async () => {
     reads.consent += 1;
     return settings.consent;
   },
+  hasApiKey: async () => true,
+  recordDeviceConsent: async () => {},
 }));
 vi.mock('../../../src/services/database', () => ({ appDatabase: async () => ({}) }));
 vi.mock('../../../src/services/feeds', () => ({ applyFeedSuggestions: async () => {} }));
 vi.mock('../../../src/data/repos/analysis', () => ({
+  MAX_ATTEMPTS: 3,
   createAnalysisRepo: () => ({
     pending: async () => {
       reads.pending += 1;
       return [];
     },
+    sweepStuck: async () => [],
+    countPending: async () => 0,
+    countFailed: async () => 0,
+    nextDueAt: async () => null,
   }),
 }));
 
-const { createProvider, requestAnalysis } = await import('../../../src/services/analysis');
+const { createProvider, isValidConnection, requestAnalysis } = await import(
+  '../../../src/services/analysis'
+);
 
 const CONNECTION: Connection = {
   kind: 'compatible',
@@ -97,5 +119,18 @@ describe('requestAnalysis', () => {
   it('reads the queue when everything is in place', async () => {
     await requestAnalysis();
     expect(reads.pending).toBe(1);
+  });
+});
+
+describe('isValidConnection', () => {
+  it('needs an http(s) base URL with a host for a compatible server', () => {
+    expect(isValidConnection(CONNECTION)).toBe(true);
+    expect(isValidConnection({ ...CONNECTION, baseURL: 'https://openrouter.ai/api/v1' })).toBe(
+      true,
+    );
+    for (const baseURL of [undefined, '', 'ftp://example.com/v1', 'not a url', 'file:///v1']) {
+      expect(isValidConnection({ ...CONNECTION, baseURL })).toBe(false);
+    }
+    expect(isValidConnection({ kind: 'openai', model: 'm', hasKey: true })).toBe(true);
   });
 });

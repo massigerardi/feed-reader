@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isSameView } from '../../src/ui/readerContext';
 import {
+  AI_CONNECT_PATH,
   feedPath,
   feedSettingsPath,
   isFullScreenRoute,
@@ -34,6 +35,12 @@ describe('routes', () => {
     expect(SETTINGS_PATH).toBe('/settings');
     expect(isFullScreenRoute('/settings')).toBe(true);
     expect(isTabRoot('/settings')).toBe(false);
+  });
+
+  it('opens the AI consent step full screen, under Settings', () => {
+    expect(AI_CONNECT_PATH).toBe('/settings/ai/connect');
+    expect(isFullScreenRoute(AI_CONNECT_PATH)).toBe(true);
+    expect(isFullScreenRoute('/settingsx')).toBe(false);
   });
 
   it('reads a feed id only when it is a positive integer', () => {

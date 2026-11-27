@@ -48,7 +48,14 @@ export function parseFeedId(param: string | undefined): number | null {
 // The app's Settings, opened from the gear on every tab root.
 export const SETTINGS_PATH = '/settings';
 
-// Full-screen pages, the reader and Settings, hide the tab bar.
+// The AI consent step, opened from the analysis status slot.
+export const AI_CONNECT_PATH = `${SETTINGS_PATH}/ai/connect`;
+
+// Full-screen pages, the reader, Settings and its pages, hide the tab bar.
 export function isFullScreenRoute(pathname: string): boolean {
-  return pathname === SETTINGS_PATH || pathname.includes('/article/');
+  return (
+    pathname === SETTINGS_PATH ||
+    pathname.startsWith(`${SETTINGS_PATH}/`) ||
+    pathname.includes('/article/')
+  );
 }

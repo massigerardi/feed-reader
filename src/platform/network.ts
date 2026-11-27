@@ -14,3 +14,22 @@ export async function isOnline(): Promise<boolean> {
     return true;
   }
 }
+
+// Calls `cb` each time the device goes online or offline: the plugin's networkStatusChange on a
+// device, the window's online and offline events in the browser. Returns the unsubscribe function.
+export function onNetworkChange(cb: (online: boolean) => void): () => void {
+  if (Capacitor.isNativePlatform()) {
+    const listener = Network.addListener('networkStatusChange', (status) => cb(status.connected));
+    return () => {
+      void listener.then((handle) => handle.remove());
+    };
+  }
+  const online = () => cb(true);
+  const offline = () => cb(false);
+  window.addEventListener('online', online);
+  window.addEventListener('offline', offline);
+  return () => {
+    window.removeEventListener('online', online);
+    window.removeEventListener('offline', offline);
+  };
+}

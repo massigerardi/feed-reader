@@ -1,0 +1,13 @@
+/* The auto-refresh bar lies along the header's lower edge, over the toolbar or the status slot,
+   as it does inside a toolbar, so the header keeps its height when it shows. */
+.reading-list-progress {
+  position: relative;
+  height: 0;
+}
+
+.reading-list-progress ion-progress-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}

@@ -25,6 +25,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { globeOutline, helpCircleOutline, trashOutline } from 'ionicons/icons';
 import { type FormEvent, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { requestAnalysis } from '../../services/analysis';
 import {
   type AddFeedOptions,
   applyFeedSuggestions,
@@ -121,6 +122,7 @@ function FeedForm({ feed, saving, onSavingChange, toast }: FormProps) {
         queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY }),
       ]);
+      void requestAnalysis();
     } catch {
       setError(addFeedErrorMessage({ kind: 'save-failed' }));
       return;

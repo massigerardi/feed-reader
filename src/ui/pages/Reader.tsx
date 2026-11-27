@@ -17,9 +17,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   alertCircleOutline,
   cloudOfflineOutline,
+  hourglassOutline,
   imageOutline,
   logoRss,
   mailUnreadOutline,
+  pricetagOutline,
 } from 'ionicons/icons';
 import {
   type CSSProperties,
@@ -31,7 +33,9 @@ import {
   useState,
 } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
+import { type CategoryKey, isCategoryKey } from '../../core';
 import { shareLink } from '../../platform/share';
+import { categoryState } from '../../services/analysis';
 import {
   type ArticleView,
   findNeighbor,
@@ -51,6 +55,7 @@ import {
   resolveReaderBody,
 } from '../../services/reader';
 import { sanitizeArticleHtml } from '../../services/reader/sanitize';
+import { useAnalysisStatus } from '../analysisStatus';
 import { useLoadImages, useTextSize } from '../appearanceQuery';
 import { ARTICLE_QUERY_KEY, useReaderArticle } from '../articleQuery';
 import { useSwipePaging } from '../gestures/swipePaging';
@@ -175,6 +180,43 @@ function useNeighbor(
   });
 }
 
+// The article's category, or why it has none (UI-SPEC "Reader category line", D-16, D-24): plain
+// text, not tappable, with no retry. With AI off and no category there is no line.
+function ReaderCategoryLine({ article }: { article: ReaderArticle }) {
+  const aiOn = useAnalysisStatus().condition !== 'off';
+  const state = categoryState({
+    categoryKey: article.categoryKey,
+    attempts: article.analysisAttempts,
+    lastError: article.analysisError,
+    aiOn,
+  });
+  if (state === null || (state.kind === 'done' && !isCategoryKey(state.categoryKey))) {
+    return null;
+  }
+  const { category } = strings.reader;
+  const [icon, text] =
+    state.kind === 'done'
+      ? [pricetagOutline, strings.categories[state.categoryKey as CategoryKey]]
+      : state.kind === 'pending'
+        ? [hourglassOutline, category.pending]
+        : [alertCircleOutline, category.failed];
+  return (
+    <p className="reader-category">
+      <IonIcon icon={icon} aria-hidden="true" />
+      {state.kind === 'done' ? (
+        <>
+          <span aria-hidden="true">{text}</span>
+          <span className="reader-category-hidden">
+            {format(category.done, { category: text })}
+          </span>
+        </>
+      ) : (
+        text
+      )}
+    </p>
+  );
+}
+
 // The status slot under the byline (UI-SPEC Reader item 4): the extraction in progress, or why the
 // body is the feed's own text.
 function ReaderStatus({ notice, onRetry }: { notice: ReaderNotice; onRetry: () => void }) {
@@ -270,6 +312,7 @@ function ReaderArticleView({
           {dateFormat.format(time)}
         </time>
       </p>
+      <ReaderCategoryLine article={article} />
       {body.notice !== null && <ReaderStatus notice={body.notice} onRetry={onRetry} />}
       {autoLoad !== true && images.hasIdle && <LoadImagesBar onLoad={images.loadAll} />}
       {nodes.length > 0 ? (

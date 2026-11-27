@@ -2,12 +2,35 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The secure-storage plugin's get: the stored JSON text parsed, or an error.
 const get = vi.hoisted(() => vi.fn());
-vi.mock('@aparajita/capacitor-secure-storage', () => ({ SecureStorage: { get } }));
+const set = vi.hoisted(() => vi.fn());
+vi.mock('@aparajita/capacitor-secure-storage', () => ({ SecureStorage: { get, set } }));
 
-const { readDeviceConsent } = await import('../../src/platform/secretStore');
+const { hasApiKey, readDeviceConsent, recordDeviceConsent } = await import(
+  '../../src/platform/secretStore'
+);
 
 beforeEach(() => {
   get.mockReset();
+  set.mockReset();
+});
+
+describe('recordDeviceConsent', () => {
+  it('stores the current disclosure version on ai.consent', async () => {
+    await recordDeviceConsent();
+    expect(set).toHaveBeenCalledWith('ai.consent', 1, false);
+  });
+});
+
+describe('hasApiKey', () => {
+  it('says whether ai.apiKey holds a value, false on any error', async () => {
+    get.mockResolvedValue('secret');
+    expect(await hasApiKey()).toBe(true);
+    expect(get).toHaveBeenCalledWith('ai.apiKey', false);
+    get.mockResolvedValue(null);
+    expect(await hasApiKey()).toBe(false);
+    get.mockRejectedValue(new Error('Invalid data'));
+    expect(await hasApiKey()).toBe(false);
+  });
 });
 
 describe('readDeviceConsent', () => {

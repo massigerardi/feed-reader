@@ -2,7 +2,14 @@
 // localStorage in the browser dev mode. Secrets never go here, nor the AI consent record: Android
 // backs this file up, so they would reach another phone.
 import { Preferences } from '@capacitor/preferences';
-import type { Connection, JsonMode, ProviderKind } from '../core';
+import {
+  type AnalysisPauseState,
+  type Connection,
+  EMPTY_ANALYSIS_PAUSE,
+  type JsonMode,
+  type PauseReason,
+  type ProviderKind,
+} from '../core';
 import type { ReadingOrder } from '../data/repos/articles';
 import { type ThemePreference, textSizeFromStored } from '../ui/theme/appearance';
 
@@ -150,4 +157,61 @@ export async function setConnection(connection: Connection | null): Promise<void
     return;
   }
   await Preferences.set({ key: AI_CONNECTION_KEY, value: JSON.stringify(connection) });
+}
+
+// Why analysis stopped and its failure streaks (AnalysisPauseState), as JSON. Anything malformed
+// reads as no pause.
+const AI_PAUSE_KEY = 'ai.pause';
+const PAUSE_REASONS: readonly unknown[] = [
+  'auth',
+  'quota',
+  'bad-request',
+  'redirect',
+  'unusable',
+  'hold',
+] satisfies PauseReason[];
+
+function toPause(value: unknown): AnalysisPauseState {
+  if (typeof value !== 'object' || value === null) {
+    return { ...EMPTY_ANALYSIS_PAUSE };
+  }
+  const { reason, until, strikes, barren, barrenIds, rejectedInRow } = value as Record<
+    string,
+    unknown
+  >;
+  if (
+    (reason !== null && !PAUSE_REASONS.includes(reason)) ||
+    (until !== null && (typeof until !== 'number' || !Number.isFinite(until))) ||
+    typeof strikes !== 'number' ||
+    typeof barren !== 'number' ||
+    typeof rejectedInRow !== 'number' ||
+    !Array.isArray(barrenIds) ||
+    !barrenIds.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)
+  ) {
+    return { ...EMPTY_ANALYSIS_PAUSE };
+  }
+  return {
+    reason: reason === null ? null : (reason as PauseReason),
+    until: typeof until === 'number' ? until : null,
+    strikes: Math.max(0, Math.floor(strikes)),
+    barren: Math.max(0, Math.floor(barren)),
+    barrenIds: barrenIds as number[],
+    rejectedInRow: Math.max(0, Math.floor(rejectedInRow)),
+  };
+}
+
+export async function getAnalysisPause(): Promise<AnalysisPauseState> {
+  const { value } = await Preferences.get({ key: AI_PAUSE_KEY });
+  if (value === null) {
+    return { ...EMPTY_ANALYSIS_PAUSE };
+  }
+  try {
+    return toPause(JSON.parse(value));
+  } catch {
+    return { ...EMPTY_ANALYSIS_PAUSE };
+  }
+}
+
+export async function setAnalysisPause(pause: AnalysisPauseState): Promise<void> {
+  await Preferences.set({ key: AI_PAUSE_KEY, value: JSON.stringify(pause) });
 }
