@@ -18,8 +18,9 @@ Categories:
 - science: basic research and discovery, space, nature, wildlife, environment, climate trends
 - health: human disease and treatment, public health, health systems, diet and wellbeing
 - sport: competitions, athletes, teams, transfers, club finances, sport organisations, esports
-- culture: creative works: film, music, books, art, theatre, TV, heritage, reviews, releases, festivals, awards, box office, an artist's obituary
-- entertainment: celebrities' private lives and private legal trouble, gossip, feuds, outfits, reality TV, talent shows, viral and light human-interest stories, food, travel, fashion, trivia
+- culture: creative works: film, books, art, theatre, TV, heritage, reviews, releases, festivals, awards, box office, an artist's obituary
+- music: musicians, bands, songs, albums, concerts, tours, charts, music festivals and awards, a musician's obituary
+- entertainment: celebrities' private lives and private legal trouble, gossip, feuds, outfits, reality TV, talent shows, song contests such as Eurovision, viral and light human-interest stories, food, travel, fashion, trivia
 - other: only adverts, deals, horoscopes, puzzles, mixed roundups, or text too thin to judge
 
 "Home" is the country in the article's "country" field, never the reader's. An article without "country" has no home: treat it as foreign and never answer country.

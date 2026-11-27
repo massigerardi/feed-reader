@@ -30,6 +30,12 @@ describe('validateItems', () => {
     expect(coerced).toBe(3);
   });
 
+  it('keeps music as its own key', () => {
+    const { results, coerced } = validateItems([item('a1', 'music')], ['a1']);
+    expect(results.map((result) => result.category)).toEqual(['music']);
+    expect(coerced).toBe(0);
+  });
+
   it('keeps a padded upper-case key and a literal other without coercing them', () => {
     const { results, coerced } = validateItems(
       [item('a1', '  SPORT '), item('b2', 'Other'), item('c3', 'other')],
@@ -109,7 +115,7 @@ describe('wireJsonSchema', () => {
   const itemOf = (schema: unknown) =>
     (schema as { properties: { results: { items: ItemSchema } } }).properties.results.items;
 
-  it('requires every item property and enumerates the 12 keys', () => {
+  it('requires every item property and enumerates the 13 keys', () => {
     for (const withVerdicts of [false, true]) {
       const items = itemOf(wireJsonSchema(withVerdicts));
       expect(items.required.sort()).toEqual(Object.keys(items.properties).sort());

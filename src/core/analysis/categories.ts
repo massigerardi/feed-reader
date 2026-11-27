@@ -11,6 +11,7 @@ export const CATEGORY_KEYS = [
   'health',
   'sport',
   'culture',
+  'music',
   'entertainment',
   'other',
 ] as const;

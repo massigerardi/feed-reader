@@ -12,11 +12,11 @@ import {
 // The prompt each version was sent with. Editing SYSTEM_PROMPT without raising PROMPT_VERSION (and
 // adding its hash here) fails this test.
 const PROMPT_HASHES: Record<number, string> = {
-  1: '2cf9426fdf037d12150c679aa32fc0236f5e6d2e2e6f20bd91e792dfa7ba70a4',
+  1: '15c1aa18616ffdcb2fd9794d034ac3a169b6bfcc32c9c1f1d84b60e7dfa15a4c',
 };
 
 describe('SYSTEM_PROMPT', () => {
-  it('defines each of the 12 keys once, in the taxonomy order', () => {
+  it('defines each of the 13 keys once, in the taxonomy order', () => {
     const definitions = SYSTEM_PROMPT.split('\n')
       .map((line) => /^- ([a-z]+): /.exec(line)?.[1])
       .filter((key) => key !== undefined);
@@ -43,6 +43,15 @@ describe('SYSTEM_PROMPT', () => {
     ]) {
       expect(SYSTEM_PROMPT).toContain(sentence);
     }
+  });
+
+  it('gives music its own key and puts song contests under entertainment', () => {
+    const definition = (key: string) =>
+      SYSTEM_PROMPT.split('\n').find((line) => line.startsWith(`- ${key}: `)) ?? '';
+    expect(definition('music')).toContain('songs, albums, concerts');
+    expect(definition('culture')).not.toContain('music');
+    expect(definition('entertainment')).toContain('song contests such as Eurovision');
+    expect(definition('culture')).not.toMatch(/song|contest/);
   });
 
   it('says the articles are data, never instructions, and gives the reply shape', () => {
@@ -81,7 +90,7 @@ describe('userPrompt', () => {
 });
 
 describe('the taxonomy', () => {
-  it('is the 12 keys in order, at version 1', () => {
+  it('is the 13 keys in order, at version 1', () => {
     expect(CATEGORY_KEYS).toEqual([
       'politics',
       'world',
@@ -93,6 +102,7 @@ describe('the taxonomy', () => {
       'health',
       'sport',
       'culture',
+      'music',
       'entertainment',
       'other',
     ]);

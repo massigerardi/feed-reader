@@ -320,6 +320,21 @@ test.describe('with analysis on', () => {
       new RegExp(`${strings.categories.entertainment}$`),
     );
   });
+
+  test('a stored music result shows the Music tag', async ({ page }) => {
+    await page.goto('/feeds');
+    await addFeed(page, EXAMPLE_DAILY);
+    await openTab(page, 'list');
+    await queryDatabase(
+      page,
+      `INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at)
+         SELECT id, 'music', 'compatible', 'local-model', 1, 1, 0 FROM articles WHERE title = '${CUP}'`,
+      'run',
+    );
+    await page.reload();
+    await expect(tag(page, CUP).locator('[aria-hidden="true"]')).toHaveText('Music');
+    await expect(row(page, CUP).locator('.reading-row-hit')).toHaveAccessibleName(/Music$/);
+  });
 });
 
 test('sends nothing without this phone consent record, and shows no tag', async ({ page }) => {

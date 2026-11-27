@@ -484,7 +484,7 @@ disabled unless the Feeds tab's `useFeeds()` list is loaded and not empty (`canE
 exports. `android/app/src/main/res/xml/file_paths.xml` grants the FileProvider only `<cache-path name="exports"
 path="exports/" />` (01-SECURITY T-1-22).
 Article categorization exists (AI-01). The pure core is `src/core/analysis/` (exported from `src/core`):
-`categories.ts` (`CATEGORY_KEYS`, the 12 keys in their fixed order, `isCategoryKey`, `TAXONOMY_VERSION`),
+`categories.ts` (`CATEGORY_KEYS`, the 13 keys in their fixed order, `isCategoryKey`, `TAXONOMY_VERSION`),
 `provider.ts` (the `AnalysisProvider` interface, one `analyze(articles)` that makes one request, never retries
 and never throws, and `BatchOutcome`, `Connection`, `CONSENT_VERSION`, `CLOUD_LIMITS` / `CUSTOM_LIMITS`),
 `payload.ts` (`toPromptInput`, which builds each article's `{ country?, title, link? }`: the title cut at 300 code
