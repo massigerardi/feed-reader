@@ -778,8 +778,9 @@ never leave the device. `useAnalysisUsage()` in `src/ui/aiQuery.ts` (`AI_USAGE_Q
 entry to the AI analysis page and invalidated on every `subscribeAnalysis` event while it is mounted. The page shows the
 Usage section after the backend picker and before Remove API key, only when a connection is saved or the ledger has
 rows, and nothing until it is read or when the read failed: an `IonListHeader` "Usage", then Today and This month
-(`.ai-usage-group`, a 16/500 title), each with Articles analyzed and Tokens used (`formatNumber`, the catalog's
-`Intl.NumberFormat`), a 14px medium "Includes {count} estimated" under Tokens used while that group's estimate is above 0,
+(`.ai-usage-group`, a 14/500 title), each with Articles analyzed and Tokens used (`formatNumber`, the catalog's
+`Intl.NumberFormat`), a 14px medium "Includes {count} estimated" under Tokens used while that group's estimate is above 0 (the value
+column, `.ai-usage-value`, takes at most 55% of the row, so at large text the estimate wraps, not the label),
 and the help text (`strings.ai.usage`).
 
 Articles older than 72 hours are not analyzed (user addition to SET-05; it replaces D-13's "every stored article").
