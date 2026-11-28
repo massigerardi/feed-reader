@@ -11,21 +11,24 @@
 .ai-usage-group-title {
   margin: 8px 16px 0;
   color: var(--ion-text-color);
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 20px;
 }
 
-/* The value, with its estimate under it, at the end of the row. */
-.ai-usage-value {
+/* The value, with its estimate under it, at the end of the row. It takes at most 55% of the row,
+   so with large text the estimate wraps rather than the label. */
+.ai-usage div.ai-usage-value {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  max-width: 55%;
+  margin: 0;
+  padding: 8px 0;
   text-align: end;
 }
 
-.ai-usage-value ion-note,
-ion-note.ai-usage-value {
+.ai-usage-value ion-note {
   color: var(--ion-text-color);
   font-size: 16px;
   line-height: 24px;

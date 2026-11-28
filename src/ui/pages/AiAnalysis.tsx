@@ -51,9 +51,9 @@ function UsageGroup({ title, figures }: { title: string; figures: UsageFigures }
       </p>
       <IonItem>
         <IonLabel>{copy.articles}</IonLabel>
-        <IonNote className="ai-usage-value" slot="end">
-          {formatNumber(figures.articles)}
-        </IonNote>
+        <div className="ai-usage-value" slot="end">
+          <IonNote>{formatNumber(figures.articles)}</IonNote>
+        </div>
       </IonItem>
       <IonItem>
         <IonLabel>{copy.tokens}</IonLabel>
