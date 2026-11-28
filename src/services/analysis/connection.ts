@@ -8,6 +8,12 @@ export const PROVIDER_ORIGINS = {
   openai: 'https://api.openai.com',
 } as const;
 
+// The model a cloud provider connects with (SET-04 adds choosing another).
+export const DEFAULT_MODELS = {
+  anthropic: 'claude-haiku-5-5',
+  openai: 'gpt-6-luna',
+} as const;
+
 // The origin a connection sends to: the provider's for a cloud provider, the base URL's for a
 // compatible server, or null when that base URL does not parse to an origin.
 export function connectionOrigin(connection: Connection): string | null {

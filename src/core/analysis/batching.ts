@@ -8,6 +8,12 @@ export function estimateTokens(text: string): number {
   return Math.ceil(new TextEncoder().encode(text).length / 3);
 }
 
+// The output tokens a reply for `items` articles may take: one short JSON entry each, plus the
+// envelope. Models that reason get their headroom on top.
+export function maxOutputTokensFor(items: number): number {
+  return 200 + 60 * items;
+}
+
 // Walks the articles in order. A batch closes at maxItems, or before the item that would take it past
 // maxInputTokens; an item over the limit by itself forms its own batch.
 export function planBatches(
