@@ -1,0 +1,29 @@
+/* The tab bar is hidden here, so the list clears the navigation bar itself. */
+.ai-analysis-list {
+  padding-bottom: calc(16px + var(--ion-safe-area-bottom, 0px));
+}
+
+/* Each option's name and helper wrap in full, at any width or font scale (E7/long-text). */
+.ai-backend-option::part(label) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ai-backend-name,
+.ai-backend-help {
+  display: block;
+  white-space: normal;
+}
+
+.ai-backend-name {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.ai-backend-help {
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}

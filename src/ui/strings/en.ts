@@ -281,6 +281,9 @@ export const en = {
   },
   settings: {
     title: 'Settings',
+    ai: 'AI analysis',
+    aiOff: 'Off',
+    aiPaused: 'Paused',
     appearance: 'Appearance',
     theme: 'Theme',
     themeLight: 'Light',
@@ -316,7 +319,21 @@ export const en = {
     retryLater: "The provider isn't responding. Analysis will retry later.",
   },
   ai: {
+    title: 'AI analysis',
     saveFailed: "Couldn't save. Try again.",
+    backend: {
+      header: 'Analyze articles with',
+      none: 'No AI',
+      noneHelp: 'Plain reader. No articles are sent to an AI provider. No cost.',
+      ownKey: 'Own API key',
+      ownKeyHelp:
+        'Article titles, links and feed country codes are sent to the provider you choose. The provider bills your key.',
+    },
+    providers: {
+      anthropic: 'Anthropic',
+      openai: 'OpenAI',
+      compatible: 'OpenAI-compatible',
+    },
     connect: {
       title: 'Connect your key',
     },

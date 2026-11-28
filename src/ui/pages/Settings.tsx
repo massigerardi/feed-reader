@@ -3,10 +3,12 @@ import {
   IonButtons,
   IonContent,
   IonHeader,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
   IonListHeader,
+  IonNote,
   IonPage,
   IonRadio,
   IonRadioGroup,
@@ -14,8 +16,13 @@ import {
   IonTitle,
   IonToggle,
   IonToolbar,
+  useIonRouter,
 } from '@ionic/react';
+import { sparklesOutline } from 'ionicons/icons';
 import type { CSSProperties } from 'react';
+import type { AnalysisCondition } from '../../services/analysis';
+import { useEffectiveBackend } from '../aiQuery';
+import { useAnalysisStatus } from '../analysisStatus';
 import {
   useLoadImages,
   useSetLoadImages,
@@ -25,7 +32,7 @@ import {
   useTheme,
 } from '../appearanceQuery';
 import { strings } from '../strings';
-import { TAB_PATHS } from '../tabBar';
+import { AI_SETTINGS_PATH, TAB_PATHS } from '../tabBar';
 import {
   DEFAULT_TEXT_STEP,
   READER_TEXT_MULTIPLIERS,
@@ -36,11 +43,44 @@ import './Settings.css';
 
 const THEME_LABEL_ID = 'settings-theme-label';
 
-// The app's Settings (UI-SPEC "Settings page"), full screen above the tabs: the Appearance
-// section with the theme for the whole app and the reader text size, with a preview at that size,
+// The status conditions that stop analysis (UI-SPEC status priorities 1 to 7, and consent, D-32).
+const PAUSED_CONDITIONS: readonly AnalysisCondition[] = [
+  'consent',
+  'missing-key',
+  'auth',
+  'quota',
+  'bad-request',
+  'redirect',
+  'bad-address',
+  'unusable',
+  'cap',
+  'offline',
+];
+
+// The AI analysis entry's note: Off with No AI, Paused while analysis is stopped, else the saved
+// connection's provider; nothing while the backend and the connection are still being read.
+function useAiNote(): string | null {
+  const { backend, connection } = useEffectiveBackend();
+  const { condition } = useAnalysisStatus();
+  if (backend === undefined) {
+    return null;
+  }
+  if (backend === 'none' || connection == null) {
+    return strings.settings.aiOff;
+  }
+  if (PAUSED_CONDITIONS.includes(condition)) {
+    return strings.settings.aiPaused;
+  }
+  return strings.ai.providers[connection.kind];
+}
+
+// The app's Settings (UI-SPEC "Settings page"), full screen above the tabs: the AI analysis entry,
+// which opens the backend picker; the Appearance section with the theme for the whole app and the reader text size, with a preview at that size,
 // which are the same values the reader's Aa sheet changes; and the Images section with Load images
 // automatically (D-02). Each applies at once.
 export function Settings() {
+  const router = useIonRouter();
+  const aiNote = useAiNote();
   const { data: theme } = useTheme();
   const setTheme = useSetTheme();
   const { data: textSize } = useTextSize();
@@ -61,6 +101,16 @@ export function Settings() {
         </IonToolbar>
       </IonHeader>
       <IonContent>
+        <IonList lines="none">
+          <IonListHeader>
+            <IonLabel>{strings.settings.ai}</IonLabel>
+          </IonListHeader>
+          <IonItem button detail onClick={() => router.push(AI_SETTINGS_PATH)}>
+            <IonIcon slot="start" icon={sparklesOutline} aria-hidden="true" />
+            <IonLabel>{strings.settings.ai}</IonLabel>
+            {aiNote !== null && <IonNote slot="end">{aiNote}</IonNote>}
+          </IonItem>
+        </IonList>
         <IonList lines="none">
           <IonListHeader>
             <IonLabel>{strings.settings.appearance}</IonLabel>

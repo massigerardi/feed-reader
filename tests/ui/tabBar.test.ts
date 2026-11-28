@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isSameView } from '../../src/ui/readerContext';
 import {
   AI_CONNECT_PATH,
+  AI_SETTINGS_PATH,
   feedPath,
   feedSettingsPath,
   isFullScreenRoute,
@@ -35,6 +36,12 @@ describe('routes', () => {
     expect(SETTINGS_PATH).toBe('/settings');
     expect(isFullScreenRoute('/settings')).toBe(true);
     expect(isTabRoot('/settings')).toBe(false);
+  });
+
+  it('opens the AI analysis page full screen, under Settings', () => {
+    expect(AI_SETTINGS_PATH).toBe('/settings/ai');
+    expect(isFullScreenRoute(AI_SETTINGS_PATH)).toBe(true);
+    expect(isTabRoot(AI_SETTINGS_PATH)).toBe(false);
   });
 
   it('opens the AI consent step full screen, under Settings', () => {

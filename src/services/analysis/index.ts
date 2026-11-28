@@ -8,9 +8,11 @@ import { type AnalysisRepo, createAnalysisRepo } from '../../data/repos/analysis
 import { isForeground, isNativeApp } from '../../platform/appLifecycle';
 import { isOnline } from '../../platform/network';
 import {
+  type AiBackend,
   getAiBackend,
   getAnalysisPause,
   getConnection,
+  setAiBackend,
   setAnalysisPause,
 } from '../../platform/preferences';
 import { hasApiKey, readDeviceConsent, recordDeviceConsent } from '../../platform/secretStore';
@@ -21,6 +23,7 @@ import { createFakeProvider } from './fakeProvider';
 import { runAnalysis } from './runAnalysis';
 import { setCurrentStatus } from './status';
 
+export type { AiBackend } from '../../platform/preferences';
 export type { AnalysisEvent } from './controller';
 export type { SavedCategory } from './runAnalysis';
 export {
@@ -120,6 +123,17 @@ export const analysisConnectionChanged = (): Promise<void> => controller.connect
 
 // A backend, cap or consent change: a fresh run, any pause kept.
 export const analysisSettingsChanged = (): Promise<void> => controller.settingsChanged();
+
+// The stored backend and the saved connection, which together decide whether analysis is on.
+export const readAnalysisBackend = (): Promise<AiBackend> => getAiBackend();
+export const readSavedConnection = (): Promise<Connection | null> => getConnection();
+
+// Stores the backend, then starts a fresh run without waiting for it. A failed write is thrown.
+// The consent record, the connection and the key stay as they are.
+export async function setAnalysisBackend(backend: AiBackend): Promise<void> {
+  await setAiBackend(backend);
+  void analysisSettingsChanged();
+}
 
 // Whether the user agreed to the current disclosure on this phone (D-32).
 export async function hasCurrentConsent(): Promise<boolean> {
