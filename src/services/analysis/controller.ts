@@ -12,6 +12,7 @@ import {
 } from '../../core';
 import type { AnalysisRepo } from '../../data/repos/analysis';
 import type { AiBackend } from '../../platform/preferences';
+import { needsKey } from './connection';
 import type { RunDeps, RunResult, SavedCategory } from './runAnalysis';
 import { type AnalysisStatus, deriveStatus, type StatusInputs } from './status';
 
@@ -26,8 +27,9 @@ export type ControllerDeps = {
   // Whether this phone's consent record is for the current disclosure.
   readConsent: () => Promise<boolean>;
   readConnection: () => Promise<Connection | null>;
-  // Whether the API key is in secure storage; read only for a connection that needs one.
-  readKeyPresent: () => Promise<boolean>;
+  // Whether secure storage keeps a key for the connection's origin; read only for a connection that
+  // needs one.
+  readKeyPresent: (connection: Connection) => Promise<boolean>;
   isValidConnection: (connection: Connection) => boolean;
   isForeground: () => boolean;
   readOnline: () => Promise<boolean>;
@@ -43,11 +45,6 @@ export type ControllerDeps = {
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (handle: unknown) => void;
 };
-
-// A connection to a cloud provider always needs a key; a compatible server only when one was saved.
-function needsKey(connection: Connection): boolean {
-  return connection.hasKey || connection.kind !== 'compatible';
-}
 
 // The next local midnight, when the daily cap starts over.
 function nextMidnight(now: number): number {
@@ -133,7 +130,7 @@ export function createAnalysisController(deps: ControllerDeps) {
       failed = 0;
       return publish(inputs);
     }
-    inputs.keyMissing = needsKey(connection) && !(await deps.readKeyPresent());
+    inputs.keyMissing = needsKey(connection) && !(await deps.readKeyPresent(connection));
     if (inputs.keyMissing) {
       return publish(inputs);
     }

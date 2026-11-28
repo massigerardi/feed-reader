@@ -14,16 +14,25 @@ import {
   getConnection,
   setAiBackend,
   setAnalysisPause,
+  setConnection,
 } from '../../platform/preferences';
-import { hasApiKey, readDeviceConsent, recordDeviceConsent } from '../../platform/secretStore';
+import {
+  deleteApiKey,
+  hasApiKeyFor,
+  readDeviceConsent,
+  recordDeviceConsent,
+  writeApiKey,
+} from '../../platform/secretStore';
 import { appDatabase } from '../database';
 import { applyFeedSuggestions } from '../feeds';
+import { connectionOrigin } from './connection';
 import { type AnalysisEvent, createAnalysisController } from './controller';
 import { createFakeProvider } from './fakeProvider';
 import { runAnalysis } from './runAnalysis';
 import { setCurrentStatus } from './status';
 
 export type { AiBackend } from '../../platform/preferences';
+export { connectionOrigin, needsKey, PROVIDER_ORIGINS } from './connection';
 export type { AnalysisEvent } from './controller';
 export type { SavedCategory } from './runAnalysis';
 export {
@@ -90,13 +99,20 @@ export function isValidConnection(connection: Connection): boolean {
   }
 }
 
+// Whether secure storage keeps a key for the connection's origin. A connection whose origin cannot
+// be derived has none. The key itself is never returned.
+export async function hasSavedKey(connection: Connection): Promise<boolean> {
+  const origin = connectionOrigin(connection);
+  return origin !== null && (await hasApiKeyFor(origin));
+}
+
 const controller = createAnalysisController({
   now: Date.now,
   newRef,
   readBackend: getAiBackend,
   readConsent: hasCurrentConsent,
   readConnection: getConnection,
-  readKeyPresent: hasApiKey,
+  readKeyPresent: hasSavedKey,
   isValidConnection,
   isForeground,
   readOnline: isOnline,
@@ -132,6 +148,28 @@ export const readSavedConnection = (): Promise<Connection | null> => getConnecti
 // The consent record, the connection and the key stay as they are.
 export async function setAnalysisBackend(backend: AiBackend): Promise<void> {
   await setAiBackend(backend);
+  void analysisSettingsChanged();
+}
+
+// Stores the key for the saved connection's origin, then starts a fresh run like a new connection
+// (D-30) without waiting for it. A failed write, or no connection with an origin, is thrown.
+export async function saveAnalysisKey(key: string): Promise<void> {
+  const connection = await getConnection();
+  const origin = connection === null ? null : connectionOrigin(connection);
+  if (origin === null) {
+    throw new Error('no-connection');
+  }
+  await writeApiKey(origin, key);
+  void analysisConnectionChanged();
+}
+
+// Deletes the key first, then turns analysis off and forgets the connection, then publishes the
+// change without waiting for it. The consent record and stored categories stay. A failed step is
+// thrown and stops the ones after it.
+export async function removeAnalysisKey(): Promise<void> {
+  await deleteApiKey();
+  await setAiBackend('none');
+  await setConnection(null);
   void analysisSettingsChanged();
 }
 

@@ -555,8 +555,8 @@ before every batch, said no), each with the streaks. `src/services/analysis/cont
 (`createAnalysisController`) owns every run: a request during a run asks for exactly one more after it, so no article
 is sent twice. Each run checks, in order, and stops at the first that fails before anything later is read or sent: the
 own-key backend, this phone's consent record for `CONSENT_VERSION` (`hasCurrentConsent`), a saved connection, the key
-when the connection needs one (a cloud provider always, a compatible server when `hasKey`; `hasApiKey()` in
-`src/platform/secretStore.ts` checks `ai.apiKey` without reading it), a valid connection (`isValidConnection`: a
+when the connection needs one (a cloud provider always, a compatible server when `hasKey`; since SET-02 it counts only
+when saved for the connection's origin, below), a valid connection (`isValidConnection`: a
 compatible server needs an http(s) base URL with a host), the foreground (`isForeground()` in
 `src/platform/appLifecycle.ts`: `appStateChange` on a device, page visibility in the browser), online, no stored pause or
 running hold, and room under the daily cap (`readRoomUnderCap`, always true until the usage ledger and cap exist, SET-05
@@ -589,7 +589,8 @@ measurements are ignored; a slot that came or went meanwhile is made up for when
 position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
-catalog message and changes nothing). The connect form itself is SET-02 to SET-04 and AI-03. `getArticle` returns `categoryKey`,
+catalog message and changes nothing). With no saved connection the agreed page shows only the note
+`ai.connect.noConnection` and no Test key, which could only fail. The key field is SET-02 (below); the connect form itself is SET-03, SET-04 and AI-03. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
@@ -666,6 +667,35 @@ once both ways with no confirmation: `useSetAiBackend` shows it, then calls `set
 awaiting it (so a switch to No AI publishes `off` and a switch back starts a run). It never touches the consent
 record, the connection, the key or a stored category. A failed write puts the previous choice back and shows "Couldn't
 save. Try again." (`tests/e2e/ai-settings.spec.ts`).
+
+The API key is stored securely, masked and bound to its origin (SET-02). `src/platform/secretStore.ts` keeps it in one
+secure-storage entry, `ai.apiKey`, holding `{ origin, key }`: `writeApiKey(origin, key)` replaces it, `readApiKey(origin)`
+returns the key only when the stored origin is `origin` and the key is a non-empty string (a missing entry, a plain string,
+malformed data, another origin or any plugin error is null), `hasApiKeyFor(origin)` says whether one is kept, and
+`deleteApiKey()` removes it; nothing there logs or puts a key into an error. `src/services/analysis/connection.ts` has
+`PROVIDER_ORIGINS` (Anthropic `https://api.anthropic.com`, OpenAI `https://api.openai.com`, no Google), `connectionOrigin`
+(the provider's origin, or a compatible server's base-URL origin, or null when it does not parse) and `needsKey`. The
+controller's key gate is `readKeyPresent(connection)`, wired to `hasSavedKey(connection)` in
+`src/services/analysis/index.ts`, so a key saved for another origin, or a connection with no origin, reads as
+`missing-key`; the gate order is unchanged. After consent, `AiConnect` shows the key field above Test key while a saved
+connection needs a key (where Enter key and Check key lead): an `IonInput` "API key" with `type="password"`,
+`autocomplete="off"`, `autocorrect` off and no spellcheck or reveal button, the helper "Leave empty to keep the saved key."
+when `useKeySaved(connection)` (`AI_KEY_SAVED_QUERY_KEY` in `src/ui/aiQuery.ts`, a yes/no only) finds one, and Save key
+(48px, like Test key), disabled while the trimmed value is empty, a save runs or a key test runs (Test key is disabled
+during a save); the field is a form, so the keyboard's action key saves too. `saveAnalysisKey(key)` writes it for the
+saved connection's origin and calls `analysisConnectionChanged()` without awaiting it; the page then empties the field,
+clears the last Test key result and shows "API key saved", or "Couldn't save the key. Try again." with the field kept. The typed key lives only in the field's state, emptied after a
+save and in `useIonViewWillLeave`; no code reads the stored key back into the UI. The AI analysis page ends, only while a
+connection is saved, with Remove API key (outlined danger, `trashOutline`, 48px above it and 48px tall); after the "Remove
+API key?" alert (Keep key, Remove key), `removeAnalysisKey()` runs `deleteApiKey()`, `setAiBackend('none')`,
+`setConnection(null)`, then `analysisSettingsChanged()` without awaiting it; the page sets `AI_BACKEND_QUERY_KEY` and
+`AI_CONNECTION_QUERY_KEY`, invalidates `AI_KEY_SAVED_QUERY_KEY` and shows "API key removed", or on any failure "Couldn't
+remove the key. Try again." with nothing changed on screen. The consent record and stored categories stay.
+`capacitor.config.ts` sets `loggingBehavior: 'none'`, so the bridge logs no plugin call in any build.
+`tests/build/analysis-config.test.ts` guards that, `CapacitorHttp.enabled: false` and the backup allow-lists (exactly the
+two includes in `backup_rules.xml` and in both sections of `data_extraction_rules.xml`). `tests/e2e/api-key.spec.ts` checks
+that a canary key reaches only `capacitor-storage_ai.apiKey`, never other storage, the console, the page text or labels, or
+the OPML export.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -760,7 +790,10 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
   `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). The backend has a UI (the
   AI analysis page, `/settings/ai`); the connection still has none and must be seeded, and the consent record is set
-  through the connect page's Agree and continue. The fake (`src/services/analysis/fakeProvider.ts`) never touches
+  through the connect page's Agree and continue. A connection that needs a key (a cloud provider, or `hasKey: true`)
+  also needs `capacitor-storage_ai.apiKey` = `{"origin":"<the connection's origin>","key":"<any made-up text>"}`
+  (for example `{"origin":"https://api.anthropic.com","key":"sk-fake"}`), which the connect page's API key field now
+  writes; a key for another origin reads as missing. The fake never reads the key. The fake (`src/services/analysis/fakeProvider.ts`) never touches
   the network: it appends each batch it receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
   else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
@@ -868,6 +901,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - API keys live only in secure storage (Keystore). They are never logged,
   exported, or included in Android backups. Only `src/platform/secretStore.ts` imports
   `@aparajita/capacitor-secure-storage`; this phone's AI consent record lives there too, never in Preferences.
+  A key is bound to the origin it was saved for (`{ origin, key }`, read only through `readApiKey(origin)` with
+  `connectionOrigin`), so it is never sent to another host. The UI only asks whether a key exists and never
+  shows, reads back or passes on the key. `capacitor.config.ts` keeps `loggingBehavior: 'none'`.
 - Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
   link without userinfo, the feed's country; D-10, D-11): the title goes through `visibleText`
   and the link through `promptLink`. Every batch is planned by `planBatches`, and every reply

@@ -336,6 +336,23 @@ export const en = {
     },
     connect: {
       title: 'Connect your key',
+      keyLabel: 'API key',
+      keepKey: 'Leave empty to keep the saved key.',
+      saveKey: 'Save key',
+      keySaved: 'API key saved',
+      keySaveFailed: "Couldn't save the key. Try again.",
+      noConnection:
+        'No AI provider is set up on this phone yet, so there is no key to enter or test.',
+    },
+    remove: {
+      button: 'Remove API key',
+      header: 'Remove API key?',
+      message:
+        'Analysis stops and the key is deleted from this phone. Categories already assigned are kept.',
+      confirm: 'Remove key',
+      keep: 'Keep key',
+      done: 'API key removed',
+      failed: "Couldn't remove the key. Try again.",
     },
     disclosure: {
       consentTitle: 'Before you turn on analysis',

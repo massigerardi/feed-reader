@@ -5,16 +5,25 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonInput,
   IonPage,
   IonTitle,
   IonToolbar,
   useIonRouter,
+  useIonViewWillLeave,
 } from '@ionic/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { alertCircleOutline, checkmarkCircleOutline } from 'ionicons/icons';
-import { useState } from 'react';
-import type { FailureKind } from '../../core';
-import { agreeToDisclosure, hasCurrentConsent, testAnalysisKey } from '../../services/analysis';
+import { type FormEvent, useState } from 'react';
+import type { Connection, FailureKind } from '../../core';
+import {
+  agreeToDisclosure,
+  hasCurrentConsent,
+  needsKey,
+  saveAnalysisKey,
+  testAnalysisKey,
+} from '../../services/analysis';
+import { AI_KEY_SAVED_QUERY_KEY, useKeySaved, useSavedConnection } from '../aiQuery';
 import { strings } from '../strings';
 import { TAB_PATHS } from '../tabBar';
 import { useAppToast } from '../useAppToast';
@@ -51,14 +60,89 @@ function testError(kind: FailureKind | null): string {
   }
 }
 
+type KeyFieldProps = {
+  connection: Connection;
+  // A key test is running: no save starts until it ends, so its result is never shown for a key
+  // saved meanwhile.
+  testRunning: boolean;
+  onSavingChange: (saving: boolean) => void;
+  // A new key is saved, so any earlier test result no longer applies.
+  onSaved: () => void;
+};
+
+// The API key of the saved connection (SET-02): masked, with no reveal, and held in this field only
+// until it is saved or the page is left. The saved key is never read back; the page only asks
+// whether one exists. The keyboard's action key saves too, as in the add-feed sheet.
+function KeyField({ connection, testRunning, onSavingChange, onSaved }: KeyFieldProps) {
+  const queryClient = useQueryClient();
+  const toast = useAppToast();
+  const keySaved = useKeySaved(connection);
+  const [key, setKey] = useState('');
+  const [saving, setSaving] = useState(false);
+  const copy = strings.ai.connect;
+  const trimmed = key.trim();
+  const canSave = trimmed !== '' && !saving && !testRunning;
+
+  useIonViewWillLeave(() => setKey(''));
+
+  const changeSaving = (next: boolean) => {
+    setSaving(next);
+    onSavingChange(next);
+  };
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSave) {
+      return;
+    }
+    changeSaving(true);
+    try {
+      await saveAnalysisKey(trimmed);
+      setKey('');
+      queryClient.setQueryData([...AI_KEY_SAVED_QUERY_KEY, connection], true);
+      onSaved();
+      await toast({ message: copy.keySaved });
+    } catch {
+      await toast({ message: copy.keySaveFailed });
+    } finally {
+      changeSaving(false);
+    }
+  };
+
+  return (
+    <form className="ai-connect-key" noValidate onSubmit={(event) => void save(event)}>
+      <IonInput
+        label={copy.keyLabel}
+        labelPlacement="stacked"
+        fill="outline"
+        type="password"
+        autocomplete="off"
+        autocorrect={false}
+        spellcheck={false}
+        helperText={keySaved.data === true ? copy.keepKey : undefined}
+        value={key}
+        disabled={saving}
+        onIonInput={(event) => setKey(event.detail.value ?? '')}
+      />
+      <IonButton type="submit" expand="block" disabled={!canSave}>
+        {copy.saveKey}
+      </IonButton>
+    </form>
+  );
+}
+
 // The disclosure, which must be agreed on this phone before anything is sent (D-12, D-32), and,
-// once agreed, the key test of the saved connection. The connect form comes with SET-01 to SET-04.
+// once agreed, the key of the saved connection and its test. With no saved connection there is
+// nothing to enter or test, so the page says so. The connect form comes with SET-03, SET-04 and
+// AI-03.
 export function AiConnect() {
   const router = useIonRouter();
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const consent = useQuery({ queryKey: CONSENT_QUERY_KEY, queryFn: hasCurrentConsent });
+  const { data: connection } = useSavedConnection();
   const [saving, setSaving] = useState(false);
+  const [keySaving, setKeySaving] = useState(false);
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
   const copy = strings.ai.disclosure;
 
@@ -129,12 +213,25 @@ export function AiConnect() {
             </div>
           </div>
         )}
-        {consent.data === true && (
+        {consent.data === true && connection === null && (
           <div className="ai-connect">
+            <p className="ai-connect-note">{strings.ai.connect.noConnection}</p>
+          </div>
+        )}
+        {consent.data === true && connection && (
+          <div className="ai-connect">
+            {needsKey(connection) && (
+              <KeyField
+                connection={connection}
+                testRunning={test.kind === 'running'}
+                onSavingChange={setKeySaving}
+                onSaved={() => setTest({ kind: 'idle' })}
+              />
+            )}
             <IonButton
               expand="block"
               fill="outline"
-              disabled={test.kind === 'running'}
+              disabled={test.kind === 'running' || keySaving}
               onClick={() => void runTest()}
             >
               {strings.ai.test.button}
