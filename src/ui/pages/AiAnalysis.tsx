@@ -21,8 +21,6 @@ import { AI_CONNECT_PATH, SETTINGS_PATH } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import './AiAnalysis.css';
 
-const BACKEND_LABEL_ID = 'ai-backend-label';
-
 // The AI analysis page (UI-SPEC "AI analysis page", E7): the backend picker, No AI first and the
 // default. Own API key shows only with a saved connection; without one, choosing it opens the
 // connect page and stores nothing. With one, a switch applies at once both ways, keeping the
@@ -63,14 +61,15 @@ export function AiAnalysis() {
       </IonHeader>
       <IonContent>
         <IonList className="ai-analysis-list" lines="none">
-          <IonListHeader>
-            <IonLabel id={BACKEND_LABEL_ID}>{copy.header}</IonLabel>
-          </IonListHeader>
+          {/* The header sits inside the group, so Ionic names the group after it on every render. */}
           <IonRadioGroup
-            aria-labelledby={BACKEND_LABEL_ID}
+            name="ai-backend"
             value={backend}
             onIonChange={(event) => void choose(event.target, event.detail.value as AiBackend)}
           >
+            <IonListHeader>
+              <IonLabel>{copy.header}</IonLabel>
+            </IonListHeader>
             <IonItem>
               <IonRadio className="ai-backend-option" value="none" justify="space-between">
                 <span className="ai-backend-name">{copy.none}</span>

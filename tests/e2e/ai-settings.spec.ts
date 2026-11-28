@@ -125,8 +125,13 @@ async function goBack(page: Page, title: string) {
   await expect(pageTitle(page)).toHaveText([title]);
 }
 
+// The checked option, and the group still named by its header: Ionic re-renders the group on every
+// value change, so the name must survive switches, returns and direct loads.
 async function expectChecked(page: Page, value: 'none' | 'own-key') {
   const other = value === 'none' ? 'own-key' : 'none';
+  await expect(shownPage(page).locator('ion-radio-group')).toHaveAccessibleName(
+    strings.ai.backend.header,
+  );
   await expect(radio(page, value)).toHaveAttribute('aria-checked', 'true');
   await expect(radio(page, other)).toHaveAttribute('aria-checked', 'false');
 }
@@ -147,6 +152,7 @@ test('Settings opens with AI analysis first, and its page lists No AI then Own A
   await expect(aiEntry(page).locator('ion-icon[slot="start"][aria-hidden="true"]')).toHaveCount(1);
   // A fresh profile: No AI.
   await expect(aiNote(page)).toHaveText(strings.settings.aiOff);
+  await expect(aiNote(page)).toHaveCSS('font-size', '14px');
   const box = await aiEntry(page).boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(48);
 
@@ -316,6 +322,7 @@ test('both helpers wrap in full at 360px', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/settings/ai');
   await expect(pageTitle(page)).toHaveText([strings.ai.title]);
+  await expectChecked(page, 'none');
   const helpers = shownPage(page).locator('.ai-backend-help');
   await expect(helpers).toHaveCount(2);
   for (const helper of await helpers.all()) {
