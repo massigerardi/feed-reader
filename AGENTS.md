@@ -645,6 +645,26 @@ its titles and links. `runAnalysis` passes every `ok` reply through `validateIte
 `judge` and the save, adding the new `rejected` and `coerced` counts to the provider's own, so an unsent or repeated
 ref, a category that is not a key and a malformed `lang` are handled the same whatever the provider did.
 
+Choosing the AI backend exists (SET-01). Settings starts with an AI analysis section: one `IonItem button`
+(`sparklesOutline`, "AI analysis", a chevron) that opens `AI_SETTINGS_PATH` (`/settings/ai`, full screen, Back to
+Settings), with an end `IonNote`: nothing until the backend and the connection are read, "Off" when the effective
+backend is No AI, else "Paused" while `useAnalysisStatus().condition` is `consent`, `missing-key`, `auth`, `quota`,
+`bad-request`, `redirect`, `bad-address`, `unusable`, `cap` or `offline`, else the saved connection's provider name
+(`strings.ai.providers`: Anthropic, OpenAI, OpenAI-compatible). `src/ui/pages/AiAnalysis.tsx` has one section, "Analyze
+articles with", an `IonRadioGroup` named by its header with No AI first (the default) and Own API key, each a 16px
+name over 14px medium helper text inside the radio's label, which wraps in full (`.ai-backend-option::part(label)`
+undoes Ionic's ellipsis). The effective backend is Own API key only when `ai.backend` is `own-key` and a connection
+is saved; anything else, `own-key` with no connection too, shows No AI, and the stored value is not rewritten. Until
+both are read no radio is checked. `src/ui/aiQuery.ts` reads them as session queries (`AI_BACKEND_QUERY_KEY`,
+`AI_CONNECTION_QUERY_KEY`) through the analysis service's `readAnalysisBackend` / `readSavedConnection`, and
+`useEffectiveBackend()` combines them. Choosing the checked option does nothing; Own API key with no saved connection
+writes nothing, puts the group back on No AI and pushes `AI_CONNECT_PATH`; with a connection, a switch applies at
+once both ways with no confirmation: `useSetAiBackend` shows it, then calls `setAnalysisBackend(backend)` in
+`src/services/analysis/index.ts`, which awaits `setAiBackend` and then calls `analysisSettingsChanged()` without
+awaiting it (so a switch to No AI publishes `off` and a switch back starts a run). It never touches the consent
+record, the connection, the key or a stored category. A failed write puts the previous choice back and shows "Couldn't
+save. Try again." (`tests/e2e/ai-settings.spec.ts`).
+
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
 
@@ -736,8 +756,9 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   into the app or the repo. Analysis runs in the browser when `localStorage` holds
   `CapacitorStorage.ai.backend` = `own-key`, `CapacitorStorage.ai.connection` = a connection as JSON (for example
   `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
-  `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage); nothing has a UI to set
-  them yet. The fake (`src/services/analysis/fakeProvider.ts`) never touches the network: it appends each batch it
+  `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). The backend has a UI (the
+  AI analysis page, `/settings/ai`); the connection still has none and must be seeded, and the consent record is set
+  through the connect page's Agree and continue. The fake (`src/services/analysis/fakeProvider.ts`) never touches the network: it appends each batch it
   receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
   else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
