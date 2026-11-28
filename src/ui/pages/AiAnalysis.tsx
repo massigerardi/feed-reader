@@ -145,11 +145,17 @@ function LimitForm({ stored, focus }: LimitFormProps) {
   const limit = parseDailyLimit(text);
   const canSave = limit !== null && limit !== stored && !saving;
 
+  // A field that mounts with the page shown, as on a direct load, renders its native input in the
+  // next frame: it is focused then.
   useEffect(() => {
-    if (focus) {
+    if (!focus) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
       form.current?.scrollIntoView({ block: 'center' });
       void input.current?.setFocus();
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [focus]);
 
   const save = async (event: FormEvent) => {

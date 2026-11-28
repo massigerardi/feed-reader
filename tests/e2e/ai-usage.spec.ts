@@ -407,6 +407,8 @@ test('the Daily token limit shows 200000 by default, refuses anything below 20,0
   await expect(limitField(page)).toContainText(strings.ai.limit.label);
   await expect(limitInput(page)).toHaveAttribute('inputmode', 'numeric');
   await expect(limitInput(page)).toHaveValue('200000');
+  // Only the focus marker focuses the field.
+  await expect(limitInput(page)).not.toBeFocused();
   await expect(limitField(page).getByText(strings.ai.limit.help)).toBeVisible();
   await expect(saveLimit(page)).toHaveText(strings.ai.limit.save);
   await expect(saveLimit(page)).toHaveAttribute('disabled', '');
@@ -464,4 +466,11 @@ test('the keyboard action key saves the limit, and the Today line follows it', a
   await expect(limitProgress(page).locator('.ai-usage-limit-text')).toHaveText(
     format(strings.ai.usage.ofLimit, { used, limit: 30_000 }),
   );
+});
+
+test('a direct load with the focus marker focuses the Daily token limit', async ({ page }) => {
+  await seed(page);
+  await page.goto('/settings/ai?focus=limit');
+  await expect(limitInput(page)).toBeFocused();
+  await expect(limitField(page)).toBeInViewport();
 });
