@@ -110,6 +110,8 @@ async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20
   };
   const clock = { now: NOW };
   const reads: string[] = [];
+  // The connection each key check was asked about.
+  const keyChecks: Connection[] = [];
   const calls: string[][] = [];
   const timers: { at: number }[] = [];
   const events: AnalysisEvent[] = [];
@@ -142,8 +144,9 @@ async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20
         reads.push('connection');
         return state.connection;
       },
-      readKeyPresent: async () => {
+      readKeyPresent: async (connection) => {
         reads.push('key');
+        keyChecks.push(connection);
         return state.key;
       },
       isValidConnection: () => {
@@ -218,6 +221,7 @@ async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20
   return {
     controller,
     make,
+    keyChecks,
     state,
     clock,
     reads,
@@ -274,6 +278,18 @@ describe('analysis controller: gates', () => {
       expect(status()?.condition ?? null).toBe(condition);
     });
   }
+
+  it('checks the key of the saved connection itself, so a key for another origin is missing', async () => {
+    const cloud: Connection = { kind: 'anthropic', model: 'claude-haiku-5-5', hasKey: true };
+    const { controller, keyChecks, calls, status } = await harness(['sport'], {
+      connection: cloud,
+      key: false,
+    });
+    await controller.request();
+    expect(keyChecks).toEqual([cloud]);
+    expect(calls).toEqual([]);
+    expect(status()?.condition).toBe('missing-key');
+  });
 
   it('reads the key only for a connection that needs one', async () => {
     const { controller, reads } = await harness(['sport'], {
