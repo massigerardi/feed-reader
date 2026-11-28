@@ -223,7 +223,7 @@ test('the sections are in order: backend picker, Usage, Remove API key; Usage st
   await expect(tags(page)).toHaveCount(2);
   await page.goto('/settings/ai');
   await expect(usage(page)).toHaveCount(1);
-  const order = await shownPage(page)
+  const order: string[] = await shownPage(page)
     .locator('ion-content > *')
     .evaluateAll((sections) => sections.map((section) => section.className));
   expect(order.map((name) => name.split(' ').find((part) => part.startsWith('ai-')))).toEqual([
