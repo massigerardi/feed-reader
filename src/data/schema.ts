@@ -215,4 +215,26 @@ export const imageCache = sqliteTable(
   ],
 );
 
+// What analysis spent, per device-local day and provider (SET-05). Written only by the usage
+// repository: every request books its estimate before it is sent and settles it on that same day.
+export const usageLedger = sqliteTable(
+  'usage_ledger',
+  {
+    // The device-local date, YYYY-MM-DD (localDay).
+    day: text('day').notNull(),
+    providerId: text('provider_id').notNull(),
+    // Real input and output tokens a reply reported: added by settle (actual).
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    // Estimates booked by book for requests in flight, or whose real count never arrived; removed by
+    // settle (actual, release), kept by settle (keep).
+    reservedTokens: integer('reserved_tokens').notNull().default(0),
+    // Requests sent: added by book.
+    requests: integer('requests').notNull().default(0),
+    // Article results stored: added by settle and, for copies by link, addArticles.
+    articles: integer('articles').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.providerId] })],
+);
+
 export type Feed = typeof feeds.$inferSelect;
