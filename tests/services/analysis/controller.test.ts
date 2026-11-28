@@ -10,8 +10,9 @@ import {
   type PromptArticle,
   validateItems,
 } from '../../../src/core';
-import { createAnalysisRepo } from '../../../src/data/repos/analysis';
+import { createAnalysisRepo, MAX_ANALYSIS_AGE_MS } from '../../../src/data/repos/analysis';
 import { createFeedRepo, type NewArticle } from '../../../src/data/repos/feeds';
+import { createUsageRepo } from '../../../src/data/repos/usage';
 import {
   type AnalysisEvent,
   type ControllerDeps,
@@ -81,7 +82,13 @@ type Env = {
   answer: Answer;
 };
 
-async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20 } = {}) {
+// The articles are dated from an hour before NOW, within the 72-hour age limit, unless `published`
+// says otherwise.
+async function harness(
+  titles: string[],
+  env: Partial<Env> = {},
+  { maxItems = 20, published = NOW - 3_600_000 } = {},
+) {
   const { db, sqlite } = await createMigratedDatabase();
   await createFeedRepo(db).insertWithArticles(
     {
@@ -91,10 +98,11 @@ async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20
       siteUrl: null,
       favicon: null,
     },
-    titles.map((title, i) => article(title, 1000 + i)),
+    titles.map((title, i) => article(title, published + i)),
     500,
   );
   const repo = createAnalysisRepo(db);
+  const usage = createUsageRepo(db);
   const state: Env = {
     backend: 'own-key',
     consent: true,
@@ -181,6 +189,7 @@ async function harness(titles: string[], env: Partial<Env> = {}, { maxItems = 20
         reads.push('repo');
         return repo;
       },
+      getUsageRepo: async () => usage,
       run: runAnalysis,
       emit: (event) => events.push(event),
       setTimer: (_fn, ms) => {
@@ -455,4 +464,27 @@ describe('analysis controller: retries driven by timers alone', () => {
       expect(env.clock.now - NOW).toBe(5 * 60_000 + 2 * 60 * 60_000);
     });
   }
+});
+
+describe('analysis controller: the 72-hour age limit', () => {
+  const tooOld = { published: NOW - MAX_ANALYSIS_AGE_MS - 10_000 };
+
+  it('counts no too-old article as pending, so nothing is sent and the run is idle', async () => {
+    const { controller, calls, status, timers } = await harness(['sport', 'tech'], {}, tooOld);
+    await controller.request();
+    expect(calls).toEqual([]);
+    expect(status()).toEqual({ condition: 'idle', pending: 0, failed: 0 });
+    expect(timers).toEqual([]);
+  });
+
+  it.each([
+    ['offline', { online: false }],
+    ['over the cap', { room: false }],
+    ['held', { pause: { ...EMPTY_ANALYSIS_PAUSE, reason: 'hold' as const, until: NOW + 60_000 } }],
+  ])('shows no %s condition for too-old articles alone', async (_, env) => {
+    const { controller, calls, status } = await harness(['sport'], env, tooOld);
+    await controller.request();
+    expect(calls).toEqual([]);
+    expect(status()).toEqual({ condition: 'idle', pending: 0, failed: 0 });
+  });
 });

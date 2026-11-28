@@ -30,6 +30,7 @@ describe('migration runner', () => {
       'feeds',
       'image_cache',
       'schema_migrations',
+      'usage_ledger',
     ]);
   });
 
@@ -289,6 +290,85 @@ describe('migration runner', () => {
     expect(migration?.statements).toEqual([
       'CREATE INDEX `idx_articles_link` ON `articles` (`link`);',
     ]);
+  });
+
+  it('adds the usage ledger in its own migration, one CREATE TABLE and no DROP', async () => {
+    const { db, sqlite } = createTestDatabase();
+    await migrate(db);
+    const columns = sqlite
+      .prepare(
+        'SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(\'usage_ledger\')',
+      )
+      .all();
+    expect(columns).toEqual([
+      { name: 'day', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
+      { name: 'provider_id', type: 'TEXT', notnull: 1, dflt_value: null, pk: 2 },
+      { name: 'input_tokens', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+      { name: 'output_tokens', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+      { name: 'reserved_tokens', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+      { name: 'requests', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+      { name: 'articles', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0 },
+    ]);
+    const tags = migrations.map((migration) => migration.tag);
+    expect(tags.indexOf('0015_usage_ledger')).toBe(tags.indexOf('0014_articles_link') + 1);
+    const migration = migrations.find((candidate) => candidate.tag === '0015_usage_ledger');
+    expect(migration?.statements).toEqual([
+      [
+        'CREATE TABLE `usage_ledger` (',
+        '\t`day` text NOT NULL,',
+        '\t`provider_id` text NOT NULL,',
+        '\t`input_tokens` integer DEFAULT 0 NOT NULL,',
+        '\t`output_tokens` integer DEFAULT 0 NOT NULL,',
+        '\t`reserved_tokens` integer DEFAULT 0 NOT NULL,',
+        '\t`requests` integer DEFAULT 0 NOT NULL,',
+        '\t`articles` integer DEFAULT 0 NOT NULL,',
+        '\tPRIMARY KEY(`day`, `provider_id`)',
+        ');',
+      ].join('\n'),
+    ]);
+    expect(migration?.statements.join('\n')).not.toMatch(/DROP/i);
+  });
+
+  it('keeps the rows of a database at 0014 when 0015 applies', async () => {
+    const { db, sqlite } = createTestDatabase();
+    const upTo14 = migrations.filter((migration) => migration.version <= 14);
+    for (const statement of upTo14.flatMap((migration) => migration.statements)) {
+      sqlite.exec(statement);
+    }
+    sqlite.exec(
+      'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, tag TEXT NOT NULL, applied_at INTEGER NOT NULL)',
+    );
+    for (const { version, tag } of upTo14) {
+      sqlite.prepare('INSERT INTO schema_migrations VALUES (?, ?, 0)').run(version, tag);
+    }
+    sqlite
+      .prepare(
+        "INSERT INTO feeds (id, url, url_key, title, created_at, source_country) VALUES (1, 'u', 'k', 't', 0, 'IT')",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO articles (id, feed_id, identity_key, title, link, fetched_at) VALUES (1, 1, 'i', 'a', 'https://example.com/a', 0)",
+      )
+      .run();
+    sqlite
+      .prepare(
+        "INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at, source_country) VALUES (1, 'sport', 'p', 'm', 1, 1, 0, 'IT')",
+      )
+      .run();
+    sqlite.prepare('INSERT INTO analysis_state (article_id, attempts) VALUES (1, 2)').run();
+    await migrate(db);
+    expect(sqlite.prepare('SELECT source_country FROM feeds').get()).toEqual({
+      source_country: 'IT',
+    });
+    expect(sqlite.prepare('SELECT link FROM articles').get()).toEqual({
+      link: 'https://example.com/a',
+    });
+    expect(
+      sqlite.prepare('SELECT category_key, source_country FROM article_classification').get(),
+    ).toEqual({ category_key: 'sport', source_country: 'IT' });
+    expect(sqlite.prepare('SELECT attempts FROM analysis_state').get()).toEqual({ attempts: 2 });
+    expect(sqlite.prepare('SELECT count(*) AS n FROM usage_ledger').get()).toEqual({ n: 0 });
   });
 
   it('is a no-op when run twice', async () => {

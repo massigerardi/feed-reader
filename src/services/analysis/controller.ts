@@ -11,6 +11,7 @@ import {
   EMPTY_ANALYSIS_PAUSE,
 } from '../../core';
 import type { AnalysisRepo } from '../../data/repos/analysis';
+import type { UsageRepo } from '../../data/repos/usage';
 import type { AiBackend } from '../../platform/preferences';
 import { needsKey } from './connection';
 import type { RunDeps, RunResult, SavedCategory } from './runAnalysis';
@@ -40,6 +41,8 @@ export type ControllerDeps = {
   // Runs once a run passed its gates, before the first batch.
   beforeRun: () => Promise<void>;
   getRepo: () => Promise<AnalysisRepo>;
+  // The usage ledger every request of a run books in and settles in.
+  getUsageRepo: () => Promise<UsageRepo>;
   run: (deps: RunDeps) => Promise<RunResult>;
   emit: (event: AnalysisEvent) => void;
   setTimer: (fn: () => void, ms: number) => unknown;
@@ -169,6 +172,7 @@ export function createAnalysisController(deps: ControllerDeps) {
     }
     await deps.beforeRun();
     const repo = await count(inputs);
+    const usage = await deps.getUsageRepo();
     inputs.running = true;
     publish(inputs);
     const { strikes, barren, barrenIds, rejectedInRow } = inputs.pause;
@@ -176,6 +180,7 @@ export function createAnalysisController(deps: ControllerDeps) {
       .run({
         provider,
         repo,
+        usage,
         now: deps.now,
         newRef: deps.newRef,
         streaks: { strikes, barren, barrenIds, rejectedInRow },

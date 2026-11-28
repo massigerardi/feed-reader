@@ -1,5 +1,10 @@
 // Pure-TS entry point. Must bundle and run without DOM globals (npm run check:core).
-export { estimateTokens, maxOutputTokensFor, planBatches } from './analysis/batching';
+export {
+  estimateTokens,
+  maxOutputTokensFor,
+  planBatches,
+  requestEstimate,
+} from './analysis/batching';
 export {
   CATEGORY_KEYS,
   type CategoryKey,

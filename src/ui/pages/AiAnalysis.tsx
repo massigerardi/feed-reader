@@ -9,6 +9,7 @@ import {
   IonLabel,
   IonList,
   IonListHeader,
+  IonNote,
   IonPage,
   IonRadio,
   IonRadioGroup,
@@ -19,24 +20,83 @@ import {
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { trashOutline } from 'ionicons/icons';
-import { type AiBackend, needsKey, removeAnalysisKey } from '../../services/analysis';
+import { useId } from 'react';
+import {
+  type AiBackend,
+  needsKey,
+  removeAnalysisKey,
+  type UsageFigures,
+} from '../../services/analysis';
 import {
   AI_BACKEND_QUERY_KEY,
   AI_CONNECTION_QUERY_KEY,
   AI_KEY_SAVED_QUERY_KEY,
+  useAnalysisUsage,
   useEffectiveBackend,
   useSetAiBackend,
 } from '../aiQuery';
-import { strings } from '../strings';
+import { format, formatNumber, strings } from '../strings';
 import { AI_CONNECT_PATH, SETTINGS_PATH } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import './AiAnalysis.css';
 
-// The AI analysis page (UI-SPEC "AI analysis page", E7): the backend picker, No AI first and the
+// One group of the Usage section: its articles and tokens, with the estimates the tokens include.
+function UsageGroup({ title, figures }: { title: string; figures: UsageFigures }) {
+  const copy = strings.ai.usage;
+  const titleId = useId();
+  return (
+    <section className="ai-usage-group" aria-labelledby={titleId}>
+      <p className="ai-usage-group-title" id={titleId}>
+        {title}
+      </p>
+      <IonItem>
+        <IonLabel>{copy.articles}</IonLabel>
+        <div className="ai-usage-value" slot="end">
+          <IonNote>{formatNumber(figures.articles)}</IonNote>
+        </div>
+      </IonItem>
+      <IonItem>
+        <IonLabel>{copy.tokens}</IonLabel>
+        <div className="ai-usage-value" slot="end">
+          <IonNote>{formatNumber(figures.tokens)}</IonNote>
+          {figures.estimated > 0 && (
+            <span className="ai-usage-estimated">
+              {format(copy.estimated, { count: figures.estimated })}
+            </span>
+          )}
+        </div>
+      </IonItem>
+    </section>
+  );
+}
+
+// The Usage section (UI-SPEC section 4, SET-05): today's and this month's figures from the usage
+// ledger, shown with a saved connection or once the ledger has rows. Nothing shows until both are
+// read, and a failed read shows nothing.
+function UsageSection({ hasConnection }: { hasConnection: boolean | undefined }) {
+  const { data, status } = useAnalysisUsage();
+  const copy = strings.ai.usage;
+  if (status !== 'success' || !(hasConnection === true || data.hasRows)) {
+    return null;
+  }
+  return (
+    <IonList className="ai-analysis-list ai-usage" lines="none">
+      <IonListHeader>
+        <IonLabel>{copy.header}</IonLabel>
+      </IonListHeader>
+      <UsageGroup title={copy.today} figures={data.today} />
+      <UsageGroup title={copy.month} figures={data.month} />
+      <p className="ai-usage-help">{copy.help}</p>
+    </IonList>
+  );
+}
+
+// The AI analysis page (UI-SPEC "AI analysis page", E7, E8): the backend picker, No AI first and the
 // default. Own API key shows only with a saved connection; without one, choosing it opens the
 // connect page and stores nothing. With one, a switch applies at once both ways, keeping the
-// connection, the key and every stored category. Remove API key, last and only with a saved
-// connection, deletes the key and the connection and turns analysis off.
+// connection, the key and every stored category. Then Usage, with a saved connection or once
+// anything was spent. Remove API key, last and only with a saved connection, deletes the key and the
+// connection and turns analysis off.
 export function AiAnalysis() {
   const router = useIonRouter();
   const queryClient = useQueryClient();
@@ -131,6 +191,7 @@ export function AiAnalysis() {
             </IonItem>
           </IonRadioGroup>
         </IonList>
+        <UsageSection hasConnection={connection === undefined ? undefined : connection !== null} />
         {connection && (
           <div className="ai-analysis-remove">
             <IonButton expand="block" fill="outline" color="danger" onClick={confirmRemove}>

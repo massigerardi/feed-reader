@@ -1,6 +1,7 @@
 // How pending articles are cut into requests: by the provider's item limit and its input-token limit,
 // with a deliberately pessimistic token estimate. Nothing is dropped or reordered.
 import type { PromptArticle } from './payload';
+import { SYSTEM_PROMPT, userPrompt } from './prompts';
 import type { BatchLimits } from './provider';
 
 // UTF-8 bytes / 3, rounded up: high for Latin text, close to 1 token per character for CJK.
@@ -12,6 +13,16 @@ export function estimateTokens(text: string): number {
 // envelope. Models that reason get their headroom on top.
 export function maxOutputTokensFor(items: number): number {
   return 200 + 60 * items;
+}
+
+// The tokens one request is booked at before it is sent (SET-05): the whole prompt by the estimate,
+// plus the most its reply may take and the model's headroom.
+export function requestEstimate(prompts: readonly PromptArticle[], outputHeadroom: number): number {
+  return (
+    estimateTokens(SYSTEM_PROMPT + userPrompt(prompts)) +
+    maxOutputTokensFor(prompts.length) +
+    outputHeadroom
+  );
 }
 
 // Walks the articles in order. A batch closes at maxItems, or before the item that would take it past

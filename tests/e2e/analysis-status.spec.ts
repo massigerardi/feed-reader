@@ -1,6 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import { strings } from '../../src/ui/strings';
 
+// The fixture feeds are dated 5 to 7 January 2026: the page clock starts within 72 hours of them,
+// so their articles are still analyzed (MAX_ANALYSIS_AGE_MS).
+const FIXTURE_CLOCK = Date.UTC(2026, 0, 7, 12, 0);
+
 test.use({ viewport: { width: 412, height: 915 } });
 
 const EXAMPLE_DAILY = 'https://fixtures.local/rss2-utf8-content.xml';
@@ -82,6 +86,7 @@ const setMode = (page: Page, mode: string) =>
 let dialogs: string[] = [];
 let foreignRequests: string[] = [];
 test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: FIXTURE_CLOCK });
   dialogs = [];
   foreignRequests = [];
   page.on('dialog', async (dialog) => {
@@ -319,7 +324,6 @@ test('the open reader shows Waiting for a category, then the category in place',
 test('a refused article shows Not categorized after 3 attempts, with no retry and no list pause', async ({
   page,
 }) => {
-  await page.clock.install();
   await seed(page, { mode: 'refused' });
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);

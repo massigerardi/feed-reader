@@ -4,8 +4,15 @@ import {
   type Connection,
   type FailureKind,
   type ProviderKind,
+  requestEstimate,
 } from '../../core';
 import { type AnalysisRepo, createAnalysisRepo } from '../../data/repos/analysis';
+import {
+  createUsageRepo,
+  localDay,
+  type UsageFigures,
+  type UsageRepo,
+} from '../../data/repos/usage';
 import { isForeground, isNativeApp } from '../../platform/appLifecycle';
 import { httpPost } from '../../platform/http';
 import { isOnline } from '../../platform/network';
@@ -33,9 +40,10 @@ import { connectionOrigin, DEFAULT_MODELS, needsKey } from './connection';
 import { type AnalysisEvent, createAnalysisController } from './controller';
 import { createFakeProvider } from './fakeProvider';
 import type { ProviderConfig } from './models';
-import { runAnalysis } from './runAnalysis';
+import { runAnalysis, settlementOf } from './runAnalysis';
 import { setCurrentStatus } from './status';
 
+export type { UsageFigures } from '../../data/repos/usage';
 export type { AiBackend } from '../../platform/preferences';
 export { type BaseUrlCheck, checkBaseUrl } from './baseUrl';
 export { connectionOrigin, DEFAULT_MODELS, needsKey, PROVIDER_ORIGINS } from './connection';
@@ -58,6 +66,13 @@ let repo: Promise<AnalysisRepo> | null = null;
 function analysisRepo(): Promise<AnalysisRepo> {
   repo ??= appDatabase().then(createAnalysisRepo);
   return repo;
+}
+
+let usage: Promise<UsageRepo> | null = null;
+
+function usageRepo(): Promise<UsageRepo> {
+  usage ??= appDatabase().then(createUsageRepo);
+  return usage;
 }
 
 const listeners = new Set<(event: AnalysisEvent) => void>();
@@ -141,12 +156,13 @@ const controller = createAnalysisController({
   readOnline: isOnline,
   readPause: getAnalysisPause,
   savePause: setAnalysisPause,
-  // No usage is recorded before the usage ledger (SET-05) and the daily cap (SET-06) exist, so
-  // nothing counts toward the cap yet.
+  // The usage ledger records every request (SET-05), but there is no daily cap until SET-06, so
+  // there is always room.
   readRoomUnderCap: async () => true,
   createProvider,
   beforeRun: applyFeedSuggestions,
   getRepo: analysisRepo,
+  getUsageRepo: usageRepo,
   run: runAnalysis,
   emit,
   setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -262,10 +278,35 @@ export async function testAnalysisKey(): Promise<
   if (provider === null) {
     return { ok: false, kind: null };
   }
-  const outcome = await provider.analyze([{ ref: newRef(), title: TEST_TITLE }]);
+  const prompts = [{ ref: newRef(), title: TEST_TITLE }];
+  // A real request: it books and settles like any other, with no article stored.
+  const ledger = await usageRepo();
+  const booking = {
+    day: localDay(Date.now()),
+    providerId: provider.id,
+    reserved: requestEstimate(prompts, provider.outputHeadroom),
+  };
+  await ledger.book({ day: booking.day, providerId: booking.providerId, tokens: booking.reserved });
+  const outcome = await provider.analyze(prompts);
+  await ledger.settle({ ...booking, articles: 0 }, settlementOf(outcome));
   if (!outcome.ok) {
     return { ok: false, kind: outcome.kind };
   }
   void controller.testPassed();
   return { ok: true };
+}
+
+export type AnalysisUsage = { today: UsageFigures; month: UsageFigures; hasRows: boolean };
+
+// Today's and this month's figures from the usage ledger, device-local, over every provider. They
+// never leave the device.
+export async function analysisUsage(now: number): Promise<AnalysisUsage> {
+  const ledger = await usageRepo();
+  const day = localDay(now);
+  const [today, month, hasRows] = await Promise.all([
+    ledger.dayUsage(day),
+    ledger.monthUsage(day.slice(0, 7)),
+    ledger.hasRows(),
+  ]);
+  return { today, month, hasRows };
 }

@@ -6,7 +6,8 @@
 // before the request, and the reply is mapped back by ref. A batch is the first that planBatches makes
 // within the provider's item and input-token limits. A failure is settled by the policy in
 // policy.ts: an article fails for good after MAX_ATTEMPTS counted attempts (D-16), and its retries
-// wait 5 minutes, then 2 hours.
+// wait 5 minutes, then 2 hours. Every request books its estimate in the usage ledger before it is
+// sent and settles it on that same day once it ends; copies by link count there as articles too.
 import {
   type AnalysisProvider,
   type BatchOutcome,
@@ -14,6 +15,7 @@ import {
   PROMPT_VERSION,
   type PromptArticle,
   planBatches,
+  requestEstimate,
   TAXONOMY_VERSION,
   toPromptInput,
   validateItems,
@@ -26,6 +28,7 @@ import {
   REJECTED,
   REUSE_LIMIT,
 } from '../../data/repos/analysis';
+import { localDay, type Settlement, type UsageRepo } from '../../data/repos/usage';
 import {
   barrenStep,
   failureAction,
@@ -53,6 +56,7 @@ export const MISSING = 'missing';
 export type RunDeps = {
   provider: AnalysisProvider;
   repo: AnalysisRepo;
+  usage: UsageRepo;
   now: () => number;
   newRef: () => string;
   onSaved: (rows: SavedCategory[]) => void;
@@ -95,7 +99,11 @@ const linkKey = (link: string, country: string | null) => JSON.stringify([link, 
 // Groups the window's articles by link and country, each group widened with its twins anywhere in
 // the queue, in the window's order. An article with no link, or whose link another article of its
 // feed has, stays on its own.
-async function groupWindow(repo: AnalysisRepo, window: PendingArticle[]): Promise<Group[]> {
+async function groupWindow(
+  repo: AnalysisRepo,
+  window: PendingArticle[],
+  now: number,
+): Promise<Group[]> {
   const groups: Group[] = [];
   const byKey = new Map<string, Group>();
   for (const article of window) {
@@ -118,6 +126,7 @@ async function groupWindow(repo: AnalysisRepo, window: PendingArticle[]): Promis
   }
   const twins = await repo.pendingTwins(
     [...byKey.values()].map(([{ link, country }]) => ({ link: link as string, country })),
+    now,
   );
   for (const twin of twins) {
     const group = twin.link === null ? undefined : byKey.get(linkKey(twin.link, twin.country));
@@ -153,14 +162,20 @@ function chooseBatch(groups: Group[]): Group[] {
   return goesAlone(groups[0]) ? [groups[0]] : groups.filter((group) => !goesAlone(group));
 }
 
-// Copies stored results to pending articles with the same link and country until none is left.
-async function reuseStored({ repo, onSaved }: RunDeps): Promise<void> {
+// Copies stored results to pending articles with the same link and country until none is left, and
+// counts the copies as articles analyzed, with no request.
+async function reuseStored({ provider, repo, usage, now, onSaved }: RunDeps): Promise<void> {
   for (;;) {
     const copied = await repo.reuseByLink({
       promptVersion: PROMPT_VERSION,
       taxonomyVersion: TAXONOMY_VERSION,
     });
     if (copied.length > 0) {
+      await usage.addArticles({
+        day: localDay(now()),
+        providerId: provider.id,
+        articles: copied.length,
+      });
       onSaved(copied);
     }
     if (copied.length < REUSE_LIMIT) {
@@ -170,7 +185,7 @@ async function reuseStored({ repo, onSaved }: RunDeps): Promise<void> {
 }
 
 export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
-  const { provider, repo, now, newRef, onBatch, shouldContinue = () => true } = deps;
+  const { provider, repo, usage, now, newRef, onBatch, shouldContinue = () => true } = deps;
   let streaks: RunStreaks = { ...(deps.streaks ?? NO_STREAKS) };
 
   await repo.sweepStuck();
@@ -184,7 +199,7 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     if (pending.length === 0) {
       return { kind: 'done', streaks };
     }
-    const chosen = toBatch(chooseBatch(await groupWindow(repo, pending)), newRef);
+    const chosen = toBatch(chooseBatch(await groupWindow(repo, pending, now())), newRef);
     const [planned] = planBatches(
       chosen.map((item) => item.prompt),
       provider.limits,
@@ -192,8 +207,18 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     const items = chosen.slice(0, planned.length);
     const members = items.flatMap((item) => item.members);
     const ids = members.map((article) => article.id);
-    await repo.markStarted(ids);
     const prompts = items.map((item) => item.prompt);
+    const booking = {
+      day: localDay(now()),
+      providerId: provider.id,
+      reserved: requestEstimate(prompts, provider.outputHeadroom),
+    };
+    await usage.book({
+      day: booking.day,
+      providerId: booking.providerId,
+      tokens: booking.reserved,
+    });
+    await repo.markStarted(ids);
     const outcome = judge(
       revalidate(
         await provider.analyze(prompts),
@@ -215,6 +240,7 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
 
     if (outcome.ok) {
       const saved = await saveReply(deps, items, outcome);
+      await usage.settle({ ...booking, articles: saved.size }, settlementOf(outcome));
       const missing = members.filter((article) => !saved.has(article.id));
       await repo.fail(
         missing.map((article) => ({
@@ -236,6 +262,7 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
       continue;
     }
 
+    await usage.settle({ ...booking, articles: 0 }, settlementOf(outcome));
     const action = failureAction(outcome.kind);
     switch (action.step) {
       case 'pause':
@@ -282,6 +309,15 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
     }
     onBatch?.();
   }
+}
+
+// What a request's booking becomes: the reported counts, else nothing for a failure certainly not
+// billed, else the estimate stands (D-27).
+export function settlementOf(outcome: BatchOutcome): Settlement {
+  if (outcome.usage !== null) {
+    return { kind: 'actual', input: outcome.usage.input, output: outcome.usage.output };
+  }
+  return !outcome.ok && !outcome.billed ? { kind: 'release' } : { kind: 'keep' };
 }
 
 // Checks a reply against the strict schema whatever the provider did (AI-07): only refs that were

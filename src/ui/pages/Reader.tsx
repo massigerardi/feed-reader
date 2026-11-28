@@ -181,7 +181,8 @@ function useNeighbor(
 }
 
 // The article's category, or why it has none (UI-SPEC "Reader category line", D-16, D-24): plain
-// text, not tappable, with no retry. With AI off and no category there is no line.
+// text, not tappable, with no retry. With AI off and no category, or for an unanalyzed article too
+// old to be sent, there is no line.
 function ReaderCategoryLine({ article }: { article: ReaderArticle }) {
   const aiOn = useAnalysisStatus().condition !== 'off';
   const state = categoryState({
@@ -189,6 +190,8 @@ function ReaderCategoryLine({ article }: { article: ReaderArticle }) {
     attempts: article.analysisAttempts,
     lastError: article.analysisError,
     aiOn,
+    sortKey: article.sortKey,
+    now: Date.now(),
   });
   if (state === null || (state.kind === 'done' && !isCategoryKey(state.categoryKey))) {
     return null;

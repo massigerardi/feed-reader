@@ -1,14 +1,17 @@
 // The AI backend and the saved connection as TanStack queries. Settings and the AI analysis page both
-// read them here, so the Settings note and the backend picker always agree.
+// read them here, so the Settings note and the backend picker always agree. The usage figures too.
+import { useIonViewWillEnter } from '@ionic/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import type { Connection } from '../core';
 import {
   type AiBackend,
+  analysisUsage,
   hasSavedKey,
   readAnalysisBackend,
   readSavedConnection,
   setAnalysisBackend,
+  subscribeAnalysis,
 } from '../services/analysis';
 
 export const AI_BACKEND_QUERY_KEY = ['ai', 'backend'];
@@ -16,6 +19,7 @@ export const AI_CONNECTION_QUERY_KEY = ['ai', 'connection'];
 // Whether a key is saved for a connection's origin, keyed under this by the connection. Only the
 // answer is held here, never the key.
 export const AI_KEY_SAVED_QUERY_KEY = ['ai', 'keySaved'];
+export const AI_USAGE_QUERY_KEY = ['ai', 'usage'];
 
 // Read once per session, like the appearance settings: the query data is the session's value. A
 // local read, so it runs offline too.
@@ -83,4 +87,27 @@ export function useSetAiBackend() {
     },
     [queryClient],
   );
+}
+
+// Today's and this month's usage. Read again on every entry to the page that calls it and after
+// every analysis event while it is mounted, so the figures follow a run without leaving the page. A
+// failed read is not retried until the next entry.
+export function useAnalysisUsage() {
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: AI_USAGE_QUERY_KEY,
+    queryFn: () => analysisUsage(Date.now()),
+    retry: false,
+  });
+  useIonViewWillEnter(() => {
+    void queryClient.invalidateQueries({ queryKey: AI_USAGE_QUERY_KEY });
+  });
+  useEffect(
+    () =>
+      subscribeAnalysis(() => {
+        void queryClient.invalidateQueries({ queryKey: AI_USAGE_QUERY_KEY });
+      }),
+    [queryClient],
+  );
+  return query;
 }

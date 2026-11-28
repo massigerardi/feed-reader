@@ -2,6 +2,10 @@ import { expect, type Page, test } from '@playwright/test';
 import { CATEGORY_KEYS } from '../../src/core/analysis/categories';
 import { strings } from '../../src/ui/strings';
 
+// The fixture feeds are dated 5 to 7 January 2026: the page clock starts within 72 hours of them,
+// so their articles are still analyzed (MAX_ANALYSIS_AGE_MS).
+const FIXTURE_CLOCK = Date.UTC(2026, 0, 7, 12, 0);
+
 test.use({ viewport: { width: 412, height: 915 } });
 
 const EXAMPLE_DAILY = 'https://fixtures.local/rss2-utf8-content.xml';
@@ -60,6 +64,7 @@ async function turnOnAnalysis(page: Page, { consent = true } = {}) {
 let dialogs: string[] = [];
 let foreignRequests: string[] = [];
 test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: FIXTURE_CLOCK });
   dialogs = [];
   foreignRequests = [];
   page.on('dialog', async (dialog) => {

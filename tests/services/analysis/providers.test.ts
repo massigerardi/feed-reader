@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type BatchOutcome, CLOUD_LIMITS, CUSTOM_LIMITS, SYSTEM_PROMPT } from '../../../src/core';
 import { createAnalysisRepo } from '../../../src/data/repos/analysis';
 import { createFeedRepo } from '../../../src/data/repos/feeds';
+import { createUsageRepo } from '../../../src/data/repos/usage';
 import type { HttpPostOptions, HttpPostResult } from '../../../src/platform/httpPort';
 import { classifyBatch, cloudProvider } from '../../../src/services/analysis/classifyBatch';
 import { createLlmFetch } from '../../../src/services/analysis/llmFetch';
@@ -176,7 +177,7 @@ async function classifyStored(provider: ReturnType<typeof cloudProvider>) {
         author: null,
         summary: 'Secret summary',
         content: '<p>Secret content</p>',
-        publishedAt: 1000,
+        publishedAt: NOW - 60_000,
         imageUrl: null,
       },
     ],
@@ -185,6 +186,7 @@ async function classifyStored(provider: ReturnType<typeof cloudProvider>) {
   const result = await runAnalysis({
     provider,
     repo: createAnalysisRepo(db),
+    usage: createUsageRepo(db),
     now: () => NOW,
     newRef: () => 'ref1',
     onSaved: () => {},

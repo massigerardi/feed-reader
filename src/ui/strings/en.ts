@@ -362,6 +362,15 @@ export const en = {
         modelRequired: 'Enter a model name',
       },
     },
+    usage: {
+      header: 'Usage',
+      today: 'Today',
+      month: 'This month',
+      articles: 'Articles analyzed',
+      tokens: 'Tokens used',
+      estimated: 'Includes {count} estimated',
+      help: "Tokens are the units your provider bills. Estimates cover requests whose real count hasn't arrived.",
+    },
     remove: {
       button: 'Remove API key',
       header: 'Remove API key?',

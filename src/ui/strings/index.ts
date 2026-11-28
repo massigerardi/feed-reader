@@ -10,6 +10,11 @@ export const strings: Catalog = en;
 const numberFormat = new Intl.NumberFormat(locale);
 const pluralRules = new Intl.PluralRules(locale);
 
+// A number as the catalog formats its {name} placeholders.
+export function formatNumber(value: number): string {
+  return numberFormat.format(value);
+}
+
 // Replaces {name} placeholders with params; a placeholder with no param stays as it is.
 export function format(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
@@ -17,7 +22,7 @@ export function format(template: string, params: Record<string, string | number>
       return placeholder;
     }
     const value = params[name];
-    return typeof value === 'number' ? numberFormat.format(value) : value;
+    return typeof value === 'number' ? formatNumber(value) : value;
   });
 }
 

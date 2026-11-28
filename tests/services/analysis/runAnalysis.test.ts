@@ -12,11 +12,13 @@ import {
   isCategoryKey,
   type PromptArticle,
   parseFeedBody,
+  requestEstimate,
   userPrompt,
   validateItems,
 } from '../../../src/core';
-import { createAnalysisRepo } from '../../../src/data/repos/analysis';
+import { createAnalysisRepo, MAX_ANALYSIS_AGE_MS } from '../../../src/data/repos/analysis';
 import { createFeedRepo, type NewArticle } from '../../../src/data/repos/feeds';
+import { createUsageRepo, localDay } from '../../../src/data/repos/usage';
 import {
   NO_STREAKS,
   REJECTED,
@@ -30,8 +32,10 @@ import { readFixture } from '../../core/feed/fixtures';
 import { count, createMigratedDatabase } from '../../data/testDatabase';
 
 const NOW = 1_800_000_000_000;
+// An hour before NOW: articles are dated this plus their order, well within the 72-hour age limit.
+const PUBLISHED = NOW - 3_600_000;
 
-function article(title: string, publishedAt: number): NewArticle {
+function article(title: string, order: number): NewArticle {
   return {
     identityKey: `guid:${title}`,
     guid: title,
@@ -40,7 +44,7 @@ function article(title: string, publishedAt: number): NewArticle {
     author: null,
     summary: `Summary of ${title}`,
     content: `<p>Content of ${title}</p>`,
-    publishedAt,
+    publishedAt: PUBLISHED + order,
     imageUrl: null,
   };
 }
@@ -103,6 +107,7 @@ async function run(
   const result = await runAnalysis({
     provider,
     repo: createAnalysisRepo(db),
+    usage: createUsageRepo(db),
     now: () => NOW,
     newRef: () => `ref${(next++).toString(16)}`,
     onSaved: (rows) => saved.push(rows),
@@ -276,6 +281,7 @@ describe('runAnalysis', () => {
     await runAnalysis({
       provider,
       repo: createAnalysisRepo(db),
+      usage: createUsageRepo(db),
       now: () => NOW,
       newRef: () => refs.shift() ?? 'spare',
       onSaved: () => {},
@@ -320,6 +326,7 @@ async function retrying(
     runAnalysis({
       provider,
       repo,
+      usage: createUsageRepo(db),
       now: () => clock.now,
       newRef: () => `ref${(next++).toString(16)}`,
       onSaved: () => {},
@@ -593,6 +600,7 @@ describe('runAnalysis: bounded retries', () => {
     const result = await runAnalysis({
       provider,
       repo: createAnalysisRepo(db),
+      usage: createUsageRepo(db),
       now: () => NOW,
       newRef: () => `r${next++}`,
       onSaved: (rows) => saved.push(...rows),
@@ -604,8 +612,8 @@ describe('runAnalysis: bounded retries', () => {
 });
 
 // An article with its own link.
-function linked(title: string, publishedAt: number, link: string | null): NewArticle {
-  return { ...article(title, publishedAt), link };
+function linked(title: string, order: number, link: string | null): NewArticle {
+  return { ...article(title, order), link };
 }
 
 // Answers every article with a valid category: the one its title names, else one picked by the
@@ -671,6 +679,7 @@ async function queue(
     runAnalysis({
       provider,
       repo,
+      usage: createUsageRepo(db),
       now: () => NOW,
       newRef: () => `ref${(next++).toString(16)}`,
       onSaved: (rows) => saved.push(...rows),
@@ -963,7 +972,7 @@ function unvalidatedProvider(script: Script) {
 }
 
 // Saves a feed with these articles, runs analysis once with the provider, and reads the tables.
-async function runWith(provider: AnalysisProvider, articles: NewArticle[]) {
+async function runWith(provider: AnalysisProvider, articles: NewArticle[], now = NOW) {
   const { db, sqlite } = await createMigratedDatabase();
   await createFeedRepo(db).insertWithArticles(
     {
@@ -980,7 +989,8 @@ async function runWith(provider: AnalysisProvider, articles: NewArticle[]) {
   const result = await runAnalysis({
     provider,
     repo: createAnalysisRepo(db),
-    now: () => NOW,
+    usage: createUsageRepo(db),
+    now: () => now,
     newRef: () => `ref${(next++).toString(16)}`,
     onSaved: () => {},
   });
@@ -1032,7 +1042,8 @@ describe('runAnalysis: prompt-injection safety (AI-07)', () => {
       (sent) => sent.map(({ ref }) => ({ ref, category: 'other', lang: 'en' })),
       () => [],
     );
-    const { rows } = await runWith(provider, articles);
+    // Its items are dated 5 January 2026, so the clock is that afternoon, within 72 hours of them.
+    const { rows } = await runWith(provider, articles, Date.UTC(2026, 0, 5, 15));
     const sent = calls.flatMap((call) => call.articles);
     expect(sent).toHaveLength(articles.length);
     expect(rows()).toHaveLength(articles.length);
@@ -1134,5 +1145,254 @@ describe('runAnalysis: prompt-injection safety (AI-07)', () => {
     for (const articles of calls) {
       expect(JSON.parse(userPrompt(articles)).articles).toEqual(articles);
     }
+  });
+});
+
+type Sqlite = Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'];
+
+const ledger = (sqlite: Sqlite) =>
+  sqlite
+    .prepare(
+      'SELECT day, provider_id, input_tokens, output_tokens, reserved_tokens, requests, articles FROM usage_ledger ORDER BY day, provider_id',
+    )
+    .all();
+
+describe('runAnalysis: the usage ledger (SET-05)', () => {
+  const DAY = localDay(NOW);
+
+  // A queue whose provider answers with `answer`, recording the ledger as it was at each send.
+  async function booked(
+    feeds: Parameters<typeof queue>[0],
+    answer: (articles: readonly PromptArticle[]) => BatchOutcome,
+  ) {
+    const atSend: { ledger: unknown[]; estimate: number }[] = [];
+    let read: () => unknown[] = () => [];
+    const test = await queue(feeds, {
+      answer: (articles) => {
+        atSend.push({ ledger: read(), estimate: requestEstimate(articles, 0) });
+        return answer(articles);
+      },
+    });
+    read = () => ledger(test.sqlite);
+    return { ...test, atSend };
+  }
+
+  it('books the estimate before the send, then settles actual with the stored article count', async () => {
+    const { once, sqlite, atSend } = await booked(
+      [{ items: [article('sport', 1), article('tech', 2)] }],
+      (articles) => ({ ...answers(articles), usage: { input: 321, output: 45 } }),
+    );
+    expect(await once()).toMatchObject({ kind: 'done' });
+    expect(atSend).toHaveLength(1);
+    const [{ estimate }] = atSend;
+    expect(atSend[0].ledger).toEqual([
+      {
+        day: DAY,
+        provider_id: 'compatible',
+        input_tokens: 0,
+        output_tokens: 0,
+        reserved_tokens: estimate,
+        requests: 1,
+        articles: 0,
+      },
+    ]);
+    expect(ledger(sqlite)).toEqual([
+      {
+        day: DAY,
+        provider_id: 'compatible',
+        input_tokens: 321,
+        output_tokens: 45,
+        reserved_tokens: 0,
+        requests: 1,
+        articles: 2,
+      },
+    ]);
+  });
+
+  it('releases the booking of a failure certainly not billed', async () => {
+    const { once, sqlite, atSend } = await booked([{ items: [article('sport', 1)] }], () =>
+      fails('auth', false),
+    );
+    expect(await once()).toMatchObject({ kind: 'paused', reason: 'auth' });
+    expect(atSend[0].ledger).toEqual([
+      expect.objectContaining({ reserved_tokens: atSend[0].estimate, requests: 1 }),
+    ]);
+    expect(ledger(sqlite)).toEqual([
+      expect.objectContaining({
+        input_tokens: 0,
+        output_tokens: 0,
+        reserved_tokens: 0,
+        requests: 1,
+        articles: 0,
+      }),
+    ]);
+  });
+
+  it('keeps the booking of a billed failure with no usage as an estimate', async () => {
+    const { once, sqlite, atSend } = await booked([{ items: [article('sport', 1)] }], () =>
+      fails('timeout', true),
+    );
+    expect(await once()).toMatchObject({ kind: 'hold' });
+    expect(ledger(sqlite)).toEqual([
+      expect.objectContaining({
+        input_tokens: 0,
+        output_tokens: 0,
+        reserved_tokens: atSend[0].estimate,
+        requests: 1,
+        articles: 0,
+      }),
+    ]);
+  });
+
+  it('settles the reported usage of a failure that has one', async () => {
+    const { once, sqlite } = await booked(
+      [{ items: [article('a', 1), article('b', 2), article('c', 3), article('d', 4)] }],
+      // Every category invalid: judge turns the reply into a billed invalid-output failure.
+      (articles) => ({
+        ...validateItems(
+          articles.map(({ ref }) => ({ ref, category: 'nonsense', lang: 'en' })),
+          articles.map((item) => item.ref),
+        ),
+        ok: true,
+        usage: { input: 70, output: 7 },
+      }),
+    );
+    await once();
+    expect(ledger(sqlite)).toEqual([
+      expect.objectContaining({
+        input_tokens: 70,
+        output_tokens: 7,
+        reserved_tokens: 0,
+        requests: 1,
+        articles: 0,
+      }),
+    ]);
+  });
+
+  it('counts every member of an item saved from one request', async () => {
+    const { once, sqlite, calls } = await booked(
+      [
+        { items: [linked('newest', 2, SHARED), linked('alone', 3, 'https://example.com/alone')] },
+        { items: [linked('older', 1, SHARED)] },
+      ],
+      answers,
+    );
+    await once();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toHaveLength(2);
+    expect(ledger(sqlite)).toEqual([
+      expect.objectContaining({ requests: 1, articles: 3, reserved_tokens: 0 }),
+    ]);
+  });
+
+  it('counts results copied by link, with no request', async () => {
+    const { repo, once, sqlite, idOf, calls } = await queue([
+      { items: [linked('donor', 1, SHARED)] },
+      { items: [linked('recipient', 2, SHARED)] },
+    ]);
+    await repo.saveResults(
+      [{ id: idOf('donor'), categoryKey: 'sport', detectedLang: 'it', sourceCountry: null }],
+      {
+        providerId: 'compatible',
+        modelId: 'local-model',
+        promptVersion: 1,
+        taxonomyVersion: 1,
+        analyzedAt: NOW - 10,
+      },
+    );
+    await once();
+    expect(calls).toEqual([]);
+    expect(ledger(sqlite)).toEqual([
+      {
+        day: DAY,
+        provider_id: 'compatible',
+        input_tokens: 0,
+        output_tokens: 0,
+        reserved_tokens: 0,
+        requests: 0,
+        articles: 1,
+      },
+    ]);
+  });
+
+  it('settles on the booking day when the reply arrives after local midnight', async () => {
+    const { db, sqlite } = await createMigratedDatabase();
+    const beforeMidnight = new Date(2026, 10, 28, 23, 59, 59).getTime();
+    await createFeedRepo(db).insertWithArticles(
+      {
+        url: 'https://example.com/feed',
+        urlKey: 'example.com/feed',
+        title: 'Example',
+        siteUrl: null,
+        favicon: null,
+      },
+      [{ ...article('sport', 1), publishedAt: beforeMidnight - 60_000 }],
+      500,
+    );
+    const clock = { now: beforeMidnight };
+    const provider: AnalysisProvider = {
+      id: 'openai',
+      modelId: 'gpt-6-luna',
+      limits: CLOUD_LIMITS,
+      outputHeadroom: 0,
+      async analyze(articles) {
+        clock.now += 2_000;
+        return { ...answers(articles), usage: { input: 100, output: 20 } };
+      },
+    };
+    await runAnalysis({
+      provider,
+      repo: createAnalysisRepo(db),
+      usage: createUsageRepo(db),
+      now: () => clock.now,
+      newRef: () => 'ref0',
+      onSaved: () => {},
+    });
+    expect(localDay(clock.now)).toBe('2026-11-29');
+    expect(ledger(sqlite)).toEqual([
+      {
+        day: '2026-11-28',
+        provider_id: 'openai',
+        input_tokens: 100,
+        output_tokens: 20,
+        reserved_tokens: 0,
+        requests: 1,
+        articles: 1,
+      },
+    ]);
+  });
+});
+
+describe('runAnalysis: the 72-hour age limit', () => {
+  const TOO_OLD = NOW - MAX_ANALYSIS_AGE_MS - 1;
+
+  it('never sends or marks a too-old article, and sends one exactly 72 hours old', async () => {
+    const { once, calls, state, categories, sqlite } = await queue([
+      {
+        items: [
+          { ...article('old', 1), publishedAt: TOO_OLD },
+          { ...article('edge', 2), publishedAt: NOW - MAX_ANALYSIS_AGE_MS },
+          { ...article('future', 3), publishedAt: NOW + 60_000 },
+        ],
+      },
+    ]);
+    expect(await once()).toMatchObject({ kind: 'done' });
+    expect(calls.flat().map((item) => item.title)).toEqual(['future', 'edge']);
+    expect(Object.keys(categories()).toSorted()).toEqual(['edge', 'future']);
+    expect(state()).toEqual([]);
+    expect(ledger(sqlite)).toEqual([expect.objectContaining({ requests: 1, articles: 2 })]);
+  });
+
+  it('sends a recent article without its too-old twin, which then gets the result by copy', async () => {
+    const { once, calls, categories, saved, idOf, sqlite } = await queue([
+      { items: [linked('recent', 2, SHARED)] },
+      { items: [{ ...linked('old', 1, SHARED), publishedAt: TOO_OLD }] },
+    ]);
+    expect(await once()).toMatchObject({ kind: 'done' });
+    expect(calls.map((call) => call.map((item) => item.title))).toEqual([['recent']]);
+    expect(categories().old).toBe(categories().recent);
+    expect(saved).toContainEqual({ id: idOf('old'), categoryKey: categories().recent });
+    // One stored from the reply, one copied by link.
+    expect(ledger(sqlite)).toEqual([expect.objectContaining({ requests: 1, articles: 2 })]);
   });
 });

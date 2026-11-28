@@ -1,7 +1,7 @@
 // What analysis is doing, for the status slot and the reader's category line. deriveStatus and
 // categoryState are pure; the controller publishes each new status through setCurrentStatus.
 import type { AnalysisPauseState } from '../../core';
-import { MAX_ATTEMPTS } from '../../data/repos/analysis';
+import { MAX_ANALYSIS_AGE_MS, MAX_ATTEMPTS } from '../../data/repos/analysis';
 import type { AiBackend } from '../../platform/preferences';
 
 // In priority order (D-21, D-32, UI-SPEC "Analysis status slot"). Every condition from consent to
@@ -86,17 +86,22 @@ export type CategoryState =
   | null;
 
 // The reader's line for one article: its stored category whether or not AI is on; with AI on,
-// failed once MAX_ATTEMPTS attempts ended with an error (D-16), else pending; with AI off, nothing.
+// failed once MAX_ATTEMPTS attempts ended with an error (D-16), else pending while it is not too old
+// to be sent (sortKey within MAX_ANALYSIS_AGE_MS of now); otherwise nothing, as with AI off.
 export function categoryState({
   categoryKey,
   attempts,
   lastError,
   aiOn,
+  sortKey,
+  now,
 }: {
   categoryKey: string | null;
   attempts: number;
   lastError: string | null;
   aiOn: boolean;
+  sortKey: number;
+  now: number;
 }): CategoryState {
   if (categoryKey !== null) {
     return { kind: 'done', categoryKey };
@@ -104,7 +109,10 @@ export function categoryState({
   if (!aiOn) {
     return null;
   }
-  return attempts >= MAX_ATTEMPTS && lastError !== null ? { kind: 'failed' } : { kind: 'pending' };
+  if (attempts >= MAX_ATTEMPTS && lastError !== null) {
+    return { kind: 'failed' };
+  }
+  return now - sortKey > MAX_ANALYSIS_AGE_MS ? null : { kind: 'pending' };
 }
 
 let current: AnalysisStatus = { condition: 'off', pending: 0, failed: 0 };

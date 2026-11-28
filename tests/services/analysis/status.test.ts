@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type AnalysisPauseState, EMPTY_ANALYSIS_PAUSE } from '../../../src/core';
+import { MAX_ANALYSIS_AGE_MS } from '../../../src/data/repos/analysis';
 import {
   categoryState,
   deriveStatus,
@@ -86,9 +87,17 @@ describe('deriveStatus', () => {
 });
 
 describe('categoryState', () => {
+  const NOW_MS = 1_800_000_000_000;
+  // Published an hour ago, well within the age limit.
+  const recent = { sortKey: NOW_MS - 3_600_000, now: NOW_MS };
+  // One millisecond past the age limit.
+  const tooOld = { sortKey: NOW_MS - MAX_ANALYSIS_AGE_MS - 1, now: NOW_MS };
+
   it('shows a stored category whether or not AI is on', () => {
     for (const aiOn of [true, false]) {
-      expect(categoryState({ categoryKey: 'sport', attempts: 3, lastError: 'x', aiOn })).toEqual({
+      expect(
+        categoryState({ categoryKey: 'sport', attempts: 3, lastError: 'x', aiOn, ...recent }),
+      ).toEqual({
         kind: 'done',
         categoryKey: 'sport',
       });
@@ -97,7 +106,7 @@ describe('categoryState', () => {
 
   it('is pending while attempts remain or the last one is unsettled, failed after 3 with an error', () => {
     const at = (attempts: number, lastError: string | null) =>
-      categoryState({ categoryKey: null, attempts, lastError, aiOn: true });
+      categoryState({ categoryKey: null, attempts, lastError, aiOn: true, ...recent });
     expect(at(0, null)).toEqual({ kind: 'pending' });
     expect(at(2, 'refused')).toEqual({ kind: 'pending' });
     expect(at(3, null)).toEqual({ kind: 'pending' });
@@ -106,7 +115,30 @@ describe('categoryState', () => {
 
   it('gives no line with AI off and no category', () => {
     expect(
-      categoryState({ categoryKey: null, attempts: 3, lastError: 'x', aiOn: false }),
+      categoryState({ categoryKey: null, attempts: 3, lastError: 'x', aiOn: false, ...recent }),
     ).toBeNull();
+  });
+
+  it('gives no line for a too-old article still unclassified, but keeps failed and done', () => {
+    const at = (categoryKey: string | null, attempts: number, lastError: string | null) =>
+      categoryState({ categoryKey, attempts, lastError, aiOn: true, ...tooOld });
+    expect(at(null, 0, null)).toBeNull();
+    expect(at(null, 2, 'timeout')).toBeNull();
+    expect(at(null, 3, 'refused')).toEqual({ kind: 'failed' });
+    expect(at('sport', 0, null)).toEqual({ kind: 'done', categoryKey: 'sport' });
+  });
+
+  it('is pending at exactly 72 hours and for a future date', () => {
+    const at = (sortKey: number) =>
+      categoryState({
+        categoryKey: null,
+        attempts: 0,
+        lastError: null,
+        aiOn: true,
+        sortKey,
+        now: NOW_MS,
+      });
+    expect(at(NOW_MS - MAX_ANALYSIS_AGE_MS)).toEqual({ kind: 'pending' });
+    expect(at(NOW_MS + 60_000)).toEqual({ kind: 'pending' });
   });
 });
