@@ -220,8 +220,11 @@ export const imageCache = sqliteTable(
 export const usageLedger = sqliteTable(
   'usage_ledger',
   {
-    // The device-local date, YYYY-MM-DD (localDay).
+    // The device-local date, YYYY-MM-DD (localDay). Part of the key: set when book or addArticles
+    // creates the row.
     day: text('day').notNull(),
+    // Part of the key, set when book or addArticles creates the row: book passes the provider the
+    // request goes to, addArticles the one the copies are counted under.
     providerId: text('provider_id').notNull(),
     // Real input and output tokens a reply reported: added by settle (actual).
     inputTokens: integer('input_tokens').notNull().default(0),
