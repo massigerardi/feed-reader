@@ -341,8 +341,26 @@ export const en = {
       saveKey: 'Save key',
       keySaved: 'API key saved',
       keySaveFailed: "Couldn't save the key. Try again.",
-      noConnection:
-        'No AI provider is set up on this phone yet, so there is no key to enter or test.',
+      providerHeader: 'Provider',
+      compatibleHelp: 'OpenRouter, Groq, a server on your network and others',
+      addressLabel: 'Base URL',
+      addressPlaceholder: 'https://openrouter.ai/api/v1',
+      cleartext:
+        "This address isn't encrypted. Others on this network could read your key and the data sent.",
+      keyOptionalLabel: 'API key (leave empty if your server needs none)',
+      modelLabel: 'Model',
+      modelPlaceholder: 'Model name from your provider',
+      turnOn: 'Turn on analysis',
+      turnedOn: 'Analysis is on',
+      saveFailed: "Couldn't save the connection. Try again.",
+      errors: {
+        addressInvalid: 'Enter a web address, like https://openrouter.ai/api/v1.',
+        addressExtras: 'Remove any username, password, ? or # part from the address.',
+        addressHttp:
+          'Use an https:// address. http:// works only for addresses on your local network.',
+        keyRequired: 'Enter your API key',
+        modelRequired: 'Enter a model name',
+      },
     },
     remove: {
       button: 'Remove API key',
