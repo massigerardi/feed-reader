@@ -21,9 +21,11 @@ import {
   getAiBackend,
   getAnalysisPause,
   getConnection,
+  getDailyCap,
   setAiBackend,
   setAnalysisPause,
   setConnection,
+  setDailyCap,
 } from '../../platform/preferences';
 import {
   deleteApiKey,
@@ -156,9 +158,12 @@ const controller = createAnalysisController({
   readOnline: isOnline,
   readPause: getAnalysisPause,
   savePause: setAnalysisPause,
-  // The usage ledger records every request (SET-05), but there is no daily cap until SET-06, so
-  // there is always room.
-  readRoomUnderCap: async () => true,
+  // Room for `needed` more tokens today, over every provider, under the stored cap.
+  readRoomUnderCap: async (needed) => {
+    const today = await (await usageRepo()).dayUsage(localDay(Date.now()));
+    return today.tokens + needed <= (await getDailyCap());
+  },
+  readDailyCap: getDailyCap,
   createProvider,
   beforeRun: applyFeedSuggestions,
   getRepo: analysisRepo,
@@ -178,6 +183,16 @@ export const analysisConnectionChanged = (): Promise<void> => controller.connect
 
 // A backend, cap or consent change: a fresh run, any pause kept.
 export const analysisSettingsChanged = (): Promise<void> => controller.settingsChanged();
+
+// The daily token cap over every provider (SET-06).
+export const readDailyTokenCap = (): Promise<number> => getDailyCap();
+
+// Stores the cap, then starts a fresh run without waiting for it, so a raised cap sends the pending
+// articles at once. No pause or wait is cleared. A failed write is thrown.
+export async function setDailyTokenCap(cap: number): Promise<void> {
+  await setDailyCap(cap);
+  void analysisSettingsChanged();
+}
 
 // The stored backend and the saved connection, which together decide whether analysis is on.
 export const readAnalysisBackend = (): Promise<AiBackend> => getAiBackend();
@@ -268,9 +283,10 @@ export async function agreeToDisclosure(): Promise<void> {
 
 // Sends one made-up article through the saved connection: no user data. A test that passes clears
 // waits and pauses like a new connection (D-30); one that fails changes nothing and gives its
-// failure, or null when there is no connection or provider to test.
+// failure, cap when its booking does not fit under the daily cap (nothing is sent then), or null when
+// there is no connection or provider to test.
 export async function testAnalysisKey(): Promise<
-  { ok: true } | { ok: false; kind: FailureKind | null }
+  { ok: true } | { ok: false; kind: FailureKind | 'cap' | null }
 > {
   // Nothing is sent from a phone without consent, not even the made-up article (D-32).
   const connection = (await hasCurrentConsent()) ? await getConnection() : null;
@@ -279,14 +295,22 @@ export async function testAnalysisKey(): Promise<
     return { ok: false, kind: null };
   }
   const prompts = [{ ref: newRef(), title: TEST_TITLE }];
-  // A real request: it books and settles like any other, with no article stored.
+  // A real request: it reserves within the cap and settles like any other, with no article stored.
   const ledger = await usageRepo();
   const booking = {
     day: localDay(Date.now()),
     providerId: provider.id,
     reserved: requestEstimate(prompts, provider.outputHeadroom),
   };
-  await ledger.book({ day: booking.day, providerId: booking.providerId, tokens: booking.reserved });
+  const reserved = await ledger.reserve({
+    day: booking.day,
+    providerId: booking.providerId,
+    tokens: booking.reserved,
+    dailyCap: await getDailyCap(),
+  });
+  if (!reserved) {
+    return { ok: false, kind: 'cap' };
+  }
   const outcome = await provider.analyze(prompts);
   await ledger.settle({ ...booking, articles: 0 }, settlementOf(outcome));
   if (!outcome.ok) {

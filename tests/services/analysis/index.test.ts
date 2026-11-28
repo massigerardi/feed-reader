@@ -7,6 +7,7 @@ const settings = vi.hoisted(() => ({
   backend: 'own-key' as string,
   consent: 1 as number | null,
   connection: null as Connection | null,
+  cap: 200_000,
 }));
 const reads = vi.hoisted(() => ({ consent: 0, connection: 0, pending: 0 }));
 // The secure-storage key entry, and every settings write in order.
@@ -52,6 +53,11 @@ vi.mock('../../../src/platform/preferences', () => ({
     rejectedInRow: 0,
   }),
   setAnalysisPause: async () => {},
+  getDailyCap: async () => settings.cap,
+  setDailyCap: async (cap: number) => {
+    await step(`cap:${cap}`);
+    settings.cap = cap;
+  },
   setAiBackend: async (backend: string) => {
     await step(`backend:${backend}`);
     settings.backend = backend;
@@ -117,6 +123,7 @@ const {
   removeAnalysisKey,
   requestAnalysis,
   saveAnalysisKey,
+  setDailyTokenCap,
   subscribeAnalysis,
   testAnalysisKey,
 } = await import('../../../src/services/analysis');
@@ -132,7 +139,7 @@ const ANTHROPIC: Connection = { kind: 'anthropic', model: 'claude-haiku-5-5', ha
 
 beforeEach(() => {
   native.value = false;
-  Object.assign(settings, { backend: 'own-key', consent: 1, connection: CONNECTION });
+  Object.assign(settings, { backend: 'own-key', consent: 1, connection: CONNECTION, cap: 200_000 });
   Object.assign(reads, { consent: 0, connection: 0, pending: 0 });
   secret.entry = null;
   Object.assign(writes, { steps: [], failAt: null });
@@ -472,5 +479,64 @@ describe('usage', () => {
       month: { articles: 4, tokens: 181, estimated: 50, requests: 3 },
       hasRows: true,
     });
+  });
+});
+
+describe('the daily cap', () => {
+  const spend = (tokens: number) =>
+    ledgerDb.sqlite
+      ?.prepare(
+        'INSERT INTO usage_ledger (day, provider_id, input_tokens, output_tokens, reserved_tokens, requests, articles) VALUES (?, ?, ?, ?, 0, 1, 0)',
+      )
+      .run(localDay(Date.now()), 'openai', tokens, 0);
+  const ledger = () =>
+    ledgerDb.sqlite
+      ?.prepare('SELECT provider_id, reserved_tokens, requests FROM usage_ledger')
+      .all();
+
+  it('refuses a key test over the cap without a request or a booking', async () => {
+    native.value = true;
+    settings.connection = ANTHROPIC;
+    settings.cap = 20_000;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    spend(19_990);
+    expect(await testAnalysisKey()).toEqual({ ok: false, kind: 'cap' });
+    expect(posts.sent).toEqual([]);
+    expect(ledger()).toEqual([{ provider_id: 'openai', reserved_tokens: 0, requests: 1 }]);
+  });
+
+  it('lets a key test through while its booking fits', async () => {
+    native.value = true;
+    settings.connection = ANTHROPIC;
+    settings.cap = 20_000;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    spend(10_000);
+    expect(await testAnalysisKey()).toEqual({ ok: false, kind: 'auth' });
+    expect(posts.sent).toHaveLength(1);
+  });
+
+  it('reads no article while today has no room under the cap', async () => {
+    settings.cap = 20_000;
+    spend(20_000);
+    await requestAnalysis();
+    expect(reads.pending).toBe(0);
+    settings.cap = 20_001;
+    await requestAnalysis();
+    expect(reads.pending).toBe(1);
+  });
+
+  it('stores the cap, then starts a run without waiting for it', async () => {
+    settings.cap = 20_000;
+    spend(20_000);
+    await setDailyTokenCap(50_000);
+    expect(writes.steps).toEqual(['cap:50000']);
+    await requestAnalysis();
+    expect(reads.pending).toBeGreaterThan(0);
+  });
+
+  it('throws when the cap write fails, starting no run', async () => {
+    writes.failAt = 'cap:50000';
+    await expect(setDailyTokenCap(50_000)).rejects.toThrow();
+    expect(settings.cap).toBe(200_000);
   });
 });

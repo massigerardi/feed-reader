@@ -12,7 +12,7 @@ import {
 } from '../../../src/core';
 import { createAnalysisRepo, MAX_ANALYSIS_AGE_MS } from '../../../src/data/repos/analysis';
 import { createFeedRepo, type NewArticle } from '../../../src/data/repos/feeds';
-import { createUsageRepo } from '../../../src/data/repos/usage';
+import { createUsageRepo, localDay } from '../../../src/data/repos/usage';
 import {
   type AnalysisEvent,
   type ControllerDeps,
@@ -77,7 +77,10 @@ type Env = {
   validAddress: boolean;
   foreground: boolean;
   online: boolean;
+  // false makes the cap gate fail whatever the ledger holds.
   room: boolean;
+  // The stored daily cap, which the cap gate and every booking read.
+  cap: number;
   pause: AnalysisPauseState;
   answer: Answer;
 };
@@ -112,6 +115,7 @@ async function harness(
     foreground: true,
     online: true,
     room: true,
+    cap: Number.MAX_SAFE_INTEGER,
     pause: EMPTY_ANALYSIS_PAUSE,
     answer: answers,
     ...env,
@@ -122,6 +126,8 @@ async function harness(
   const keyChecks: Connection[] = [];
   const calls: string[][] = [];
   const timers: { at: number }[] = [];
+  // The room each cap gate asked for.
+  const needs: number[] = [];
   const events: AnalysisEvent[] = [];
   const provider: AnalysisProvider = {
     id: 'compatible',
@@ -176,10 +182,13 @@ async function harness(
       savePause: async (pause) => {
         state.pause = pause;
       },
-      readRoomUnderCap: async () => {
+      readRoomUnderCap: async (needed) => {
         reads.push('cap');
-        return state.room;
+        needs.push(needed);
+        const today = await usage.dayUsage(localDay(clock.now));
+        return state.room && today.tokens + needed <= state.cap;
       },
+      readDailyCap: async () => state.cap,
       createProvider: async () => {
         reads.push('provider');
         return provider;
@@ -236,6 +245,7 @@ async function harness(
     reads,
     calls,
     timers,
+    needs,
     events,
     repo,
     fireNext,
@@ -486,5 +496,86 @@ describe('analysis controller: the 72-hour age limit', () => {
     await controller.request();
     expect(calls).toEqual([]);
     expect(status()).toEqual({ condition: 'idle', pending: 0, failed: 0 });
+  });
+});
+
+describe('analysis controller: the daily cap (SET-06)', () => {
+  const MIDNIGHT = new Date(2026, 10, 28).getTime();
+
+  it('publishes cap on a refused booking, arms the next local midnight and stores no pause reason', async () => {
+    const streaks = { strikes: 1, barren: 1, barrenIds: [7], rejectedInRow: 0 };
+    const env = await harness(['sport', 'tech'], {
+      cap: 1,
+      pause: { ...EMPTY_ANALYSIS_PAUSE, ...streaks, reason: 'hold', until: NOW - 1 },
+    });
+    await env.controller.request();
+    expect(env.calls).toEqual([]);
+    expect(env.attempts()).toEqual([]);
+    expect(env.status()).toEqual({ condition: 'cap', pending: 2, failed: 0 });
+    expect(env.timers).toEqual([{ at: MIDNIGHT }]);
+    expect(env.state.pause).toEqual({ ...EMPTY_ANALYSIS_PAUSE, ...streaks });
+  });
+
+  it('asks the gate for the refused booking that day, and for 1 otherwise', async () => {
+    const env = await harness(['sport'], { cap: 1 });
+    await env.controller.request();
+    expect(env.needs).toEqual([1]);
+    // Room for 1 token is not room for the refused booking: the gate stops the next run.
+    env.state.cap = 2;
+    await env.controller.request();
+    expect(env.needs[1]).toBeGreaterThan(2);
+    expect(env.reads.filter((read) => read === 'provider')).toHaveLength(1);
+    expect(env.status()?.condition).toBe('cap');
+    expect(env.calls).toEqual([]);
+
+    // On the next day the refused booking no longer counts.
+    await env.fireNext();
+    expect(env.needs[2]).toBe(1);
+  });
+
+  it('sends at the next local midnight once the day starts over', async () => {
+    const env = await harness(['sport'], { cap: 1 });
+    await env.controller.request();
+    env.state.cap = Number.MAX_SAFE_INTEGER;
+    await env.fireNext();
+    expect(env.clock.now).toBe(MIDNIGHT);
+    expect(env.calls).toEqual([['sport']]);
+    expect(env.status()?.condition).toBe('idle');
+  });
+
+  it('a raised cap sends on settingsChanged() with no other trigger', async () => {
+    const env = await harness(['sport', 'tech'], { cap: 1 });
+    await env.controller.request();
+    expect(env.status()?.condition).toBe('cap');
+    env.state.cap = Number.MAX_SAFE_INTEGER;
+    await env.controller.settingsChanged();
+    expect(env.calls).toEqual([['tech', 'sport']]);
+    expect(env.categorized()).toEqual(['sport', 'tech']);
+    expect(env.status()).toEqual({ condition: 'idle', pending: 0, failed: 0 });
+  });
+
+  it('a cap change keeps a stored provider pause', async () => {
+    const env = await harness(['sport'], {
+      cap: 1,
+      pause: { ...EMPTY_ANALYSIS_PAUSE, reason: 'quota' },
+    });
+    env.state.cap = Number.MAX_SAFE_INTEGER;
+    await env.controller.settingsChanged();
+    expect(env.state.pause.reason).toBe('quota');
+    expect(env.calls).toEqual([]);
+    expect(env.status()?.condition).toBe('quota');
+  });
+
+  it('stops a run whose cap was lowered between batches, keeping what it saved', async () => {
+    const env = await harness(['sport', 'tech', 'health'], {}, { maxItems: 1 });
+    env.state.answer = (articles) => {
+      env.state.cap = 1;
+      return answers(articles);
+    };
+    await env.controller.request();
+    expect(env.calls).toHaveLength(1);
+    expect(env.categorized()).toHaveLength(1);
+    expect(env.status()).toEqual({ condition: 'cap', pending: 2, failed: 0 });
+    expect(env.state.pause.reason).toBeNull();
   });
 });

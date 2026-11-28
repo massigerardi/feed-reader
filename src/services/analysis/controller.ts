@@ -2,8 +2,9 @@
 // after it, so no article is sent twice by overlapping runs. Each run first checks the gates in a
 // fixed order and stops at the first that fails, before anything later is read or sent (D-32). The
 // pause or hold a run ends with is kept in Preferences, so every instance and every restart sees
-// it; only a newly saved connection or a passing key test clears it (D-30). Timers arm only in the
-// foreground.
+// it; only a newly saved connection or a passing key test clears it (D-30). The daily cap is no
+// pause: it is derived from the usage ledger and the stored cap, so a raised cap or a new day ends it
+// with nothing to clear. Timers arm only in the foreground.
 import {
   type AnalysisPauseState,
   type AnalysisProvider,
@@ -11,7 +12,7 @@ import {
   EMPTY_ANALYSIS_PAUSE,
 } from '../../core';
 import type { AnalysisRepo } from '../../data/repos/analysis';
-import type { UsageRepo } from '../../data/repos/usage';
+import { localDay, type UsageRepo } from '../../data/repos/usage';
 import type { AiBackend } from '../../platform/preferences';
 import { needsKey } from './connection';
 import type { RunDeps, RunResult, SavedCategory } from './runAnalysis';
@@ -36,7 +37,10 @@ export type ControllerDeps = {
   readOnline: () => Promise<boolean>;
   readPause: () => Promise<AnalysisPauseState>;
   savePause: (pause: AnalysisPauseState) => Promise<void>;
-  readRoomUnderCap: () => Promise<boolean>;
+  // Whether today's tokens plus `needed` fit under the daily cap.
+  readRoomUnderCap: (needed: number) => Promise<boolean>;
+  // The daily token cap, which a run reads before every booking.
+  readDailyCap: () => Promise<number>;
   createProvider: (connection: Connection) => Promise<AnalysisProvider | null>;
   // Runs once a run passed its gates, before the first batch.
   beforeRun: () => Promise<void>;
@@ -64,6 +68,13 @@ export function createAnalysisController(deps: ControllerDeps) {
   let clears = 0;
   let timer: unknown = null;
   let failed = 0;
+  // The booking the last run could not fit under the cap, and its day. Kept in memory only: after a
+  // restart the next run is refused again, sending nothing.
+  let refused: { day: string; needed: number } | null = null;
+
+  // The room the cap gate asks for: the refused booking on its own day, else 1 (any room left).
+  const neededToday = () =>
+    refused !== null && refused.day === localDay(deps.now()) ? refused.needed : 1;
 
   const publish = (inputs: StatusInputs) => {
     const status: AnalysisStatus = {
@@ -159,7 +170,7 @@ export function createAnalysisController(deps: ControllerDeps) {
       await count(inputs);
       return publish(inputs);
     }
-    inputs.overCap = !(await deps.readRoomUnderCap());
+    inputs.overCap = !(await deps.readRoomUnderCap(neededToday()));
     if (inputs.overCap) {
       await count(inputs);
       arm(nextMidnight(deps.now()));
@@ -181,6 +192,7 @@ export function createAnalysisController(deps: ControllerDeps) {
         provider,
         repo,
         usage,
+        dailyCap: deps.readDailyCap,
         now: deps.now,
         newRef: deps.newRef,
         streaks: { strikes, barren, barrenIds, rejectedInRow },
@@ -201,6 +213,8 @@ export function createAnalysisController(deps: ControllerDeps) {
       });
 
     inputs.running = false;
+    refused = result.kind === 'cap' ? { day: localDay(deps.now()), needed: result.needed } : null;
+    inputs.overCap = result.kind === 'cap';
     if (clears === clearsAtStart) {
       const pause: AnalysisPauseState = {
         ...result.streaks,
@@ -222,6 +236,8 @@ export function createAnalysisController(deps: ControllerDeps) {
       if (due !== null) {
         arm(due);
       }
+    } else if (result.kind === 'cap') {
+      arm(nextMidnight(deps.now()));
     }
   }
 

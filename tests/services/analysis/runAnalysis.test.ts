@@ -13,6 +13,7 @@ import {
   type PromptArticle,
   parseFeedBody,
   requestEstimate,
+  toPromptInput,
   userPrompt,
   validateItems,
 } from '../../../src/core';
@@ -30,6 +31,9 @@ import {
 import { toNewArticles } from '../../../src/services/feeds/fetchFeed';
 import { readFixture } from '../../core/feed/fixtures';
 import { count, createMigratedDatabase } from '../../data/testDatabase';
+
+// A daily cap no test reaches.
+const NO_CAP = async () => Number.MAX_SAFE_INTEGER;
 
 const NOW = 1_800_000_000_000;
 // An hour before NOW: articles are dated this plus their order, well within the 72-hour age limit.
@@ -108,6 +112,7 @@ async function run(
     provider,
     repo: createAnalysisRepo(db),
     usage: createUsageRepo(db),
+    dailyCap: NO_CAP,
     now: () => NOW,
     newRef: () => `ref${(next++).toString(16)}`,
     onSaved: (rows) => saved.push(rows),
@@ -282,6 +287,7 @@ describe('runAnalysis', () => {
       provider,
       repo: createAnalysisRepo(db),
       usage: createUsageRepo(db),
+      dailyCap: NO_CAP,
       now: () => NOW,
       newRef: () => refs.shift() ?? 'spare',
       onSaved: () => {},
@@ -327,6 +333,7 @@ async function retrying(
       provider,
       repo,
       usage: createUsageRepo(db),
+      dailyCap: NO_CAP,
       now: () => clock.now,
       newRef: () => `ref${(next++).toString(16)}`,
       onSaved: () => {},
@@ -601,6 +608,7 @@ describe('runAnalysis: bounded retries', () => {
       provider,
       repo: createAnalysisRepo(db),
       usage: createUsageRepo(db),
+      dailyCap: NO_CAP,
       now: () => NOW,
       newRef: () => `r${next++}`,
       onSaved: (rows) => saved.push(...rows),
@@ -638,9 +646,11 @@ async function queue(
   {
     limits = CLOUD_LIMITS,
     answer = keyed as (articles: readonly PromptArticle[], call: number) => BatchOutcome,
+    dailyCap = NO_CAP,
   }: {
     limits?: BatchLimits;
     answer?: (articles: readonly PromptArticle[], call: number) => BatchOutcome;
+    dailyCap?: () => Promise<number>;
   } = {},
 ) {
   const { db, sqlite } = await createMigratedDatabase();
@@ -680,6 +690,7 @@ async function queue(
       provider,
       repo,
       usage: createUsageRepo(db),
+      dailyCap,
       now: () => NOW,
       newRef: () => `ref${(next++).toString(16)}`,
       onSaved: (rows) => saved.push(...rows),
@@ -990,6 +1001,7 @@ async function runWith(provider: AnalysisProvider, articles: NewArticle[], now =
     provider,
     repo: createAnalysisRepo(db),
     usage: createUsageRepo(db),
+    dailyCap: NO_CAP,
     now: () => now,
     newRef: () => `ref${(next++).toString(16)}`,
     onSaved: () => {},
@@ -1344,6 +1356,7 @@ describe('runAnalysis: the usage ledger (SET-05)', () => {
       provider,
       repo: createAnalysisRepo(db),
       usage: createUsageRepo(db),
+      dailyCap: NO_CAP,
       now: () => clock.now,
       newRef: () => 'ref0',
       onSaved: () => {},
@@ -1394,5 +1407,89 @@ describe('runAnalysis: the 72-hour age limit', () => {
     expect(saved).toContainEqual({ id: idOf('old'), categoryKey: categories().recent });
     // One stored from the reply, one copied by link.
     expect(ledger(sqlite)).toEqual([expect.objectContaining({ requests: 1, articles: 2 })]);
+  });
+});
+
+describe('runAnalysis: the daily cap (SET-06)', () => {
+  const titles = ['a', 'b', 'c', 'd'];
+  const ONE_PER_BATCH = { ...CLOUD_LIMITS, maxItems: 1 };
+
+  it('returns cap with the refused booking before marking or sending anything', async () => {
+    const { once, calls, state, sqlite, categories } = await queue(
+      [{ items: titles.map((title, i) => article(title, i)) }],
+      { dailyCap: async () => 100 },
+    );
+    const result = await once();
+    expect(result).toEqual({ kind: 'cap', needed: expect.any(Number), streaks: NO_STREAKS });
+    expect(result.kind === 'cap' && result.needed).toBeGreaterThan(100);
+    expect(calls).toEqual([]);
+    expect(state()).toEqual([]);
+    expect(categories()).toEqual({});
+    expect(ledger(sqlite)).toEqual([]);
+  });
+
+  it('gives the refused estimate as needed, and keeps the streaks it was given', async () => {
+    const streaks: RunStreaks = { strikes: 2, barren: 1, barrenIds: [9], rejectedInRow: 0 };
+    const { once, calls } = await queue([{ items: [article('sport', 1)] }], {
+      dailyCap: async () => 100,
+    });
+    const result = await once(streaks);
+    expect(calls).toEqual([]);
+    expect(result).toMatchObject({ kind: 'cap', streaks });
+    // What would have been sent for the one article, under its first ref.
+    const prompt = {
+      ref: 'ref0',
+      ...toPromptInput({
+        title: 'sport',
+        link: 'https://alice:pw@example.com/sport',
+        country: null,
+      }),
+    };
+    const needed = requestEstimate([prompt], 0);
+    expect(result).toMatchObject({ needed });
+  });
+
+  it('reads the cap before every booking, so a cap lowered between batches stops the run', async () => {
+    let cap = Number.MAX_SAFE_INTEGER;
+    let reads = 0;
+    const { once, calls, state, categories } = await queue(
+      [{ items: titles.map((title, i) => article(title, i)) }],
+      {
+        limits: ONE_PER_BATCH,
+        answer: (articles) => {
+          cap = 0;
+          return keyed(articles);
+        },
+        dailyCap: async () => {
+          reads += 1;
+          return cap;
+        },
+      },
+    );
+    expect(await once()).toMatchObject({ kind: 'cap' });
+    expect(calls).toHaveLength(1);
+    expect(reads).toBe(2);
+    expect(Object.keys(categories())).toHaveLength(1);
+    expect(state()).toEqual([]);
+  });
+
+  it('still copies stored results by link before a refused booking', async () => {
+    const { repo, once, calls, categories, idOf } = await queue(
+      [{ items: [linked('donor', 1, SHARED)] }, { items: [linked('recipient', 2, SHARED)] }],
+      { dailyCap: async () => 0 },
+    );
+    await repo.saveResults(
+      [{ id: idOf('donor'), categoryKey: 'sport', detectedLang: 'it', sourceCountry: null }],
+      {
+        providerId: 'compatible',
+        modelId: 'local-model',
+        promptVersion: 1,
+        taxonomyVersion: 1,
+        analyzedAt: NOW - 10,
+      },
+    );
+    expect(await once()).toMatchObject({ kind: 'done' });
+    expect(calls).toEqual([]);
+    expect(categories().recipient).toBe('sport');
   });
 });

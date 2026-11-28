@@ -6,8 +6,10 @@
 // before the request, and the reply is mapped back by ref. A batch is the first that planBatches makes
 // within the provider's item and input-token limits. A failure is settled by the policy in
 // policy.ts: an article fails for good after MAX_ATTEMPTS counted attempts (D-16), and its retries
-// wait 5 minutes, then 2 hours. Every request books its estimate in the usage ledger before it is
-// sent and settles it on that same day once it ends; copies by link count there as articles too.
+// wait 5 minutes, then 2 hours. Every request reserves its estimate in the usage ledger before it is
+// sent, within the daily cap read just then, and settles it on that same day once it ends; copies by
+// link count there as articles too. A refused reservation ends the run before anything is marked or
+// sent; no share of the cap is held back for newer articles (D-29).
 import {
   type AnalysisProvider,
   type BatchOutcome,
@@ -57,6 +59,8 @@ export type RunDeps = {
   provider: AnalysisProvider;
   repo: AnalysisRepo;
   usage: UsageRepo;
+  // The daily token cap, read before every booking, so a lowered cap applies to the next batch.
+  dailyCap: () => Promise<number>;
   now: () => number;
   newRef: () => string;
   onSaved: (rows: SavedCategory[]) => void;
@@ -71,6 +75,8 @@ export type RunResult =
   | { kind: 'done'; streaks: RunStreaks }
   | { kind: 'paused'; reason: RunPause; streaks: RunStreaks }
   | { kind: 'hold'; until: number; streaks: RunStreaks }
+  // The next booking, `needed` tokens, did not fit under the daily cap.
+  | { kind: 'cap'; needed: number; streaks: RunStreaks }
   | { kind: 'stopped'; streaks: RunStreaks };
 
 // One request item: the articles that share its link and country, newest first. The first is sent,
@@ -185,7 +191,16 @@ async function reuseStored({ provider, repo, usage, now, onSaved }: RunDeps): Pr
 }
 
 export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
-  const { provider, repo, usage, now, newRef, onBatch, shouldContinue = () => true } = deps;
+  const {
+    provider,
+    repo,
+    usage,
+    dailyCap,
+    now,
+    newRef,
+    onBatch,
+    shouldContinue = () => true,
+  } = deps;
   let streaks: RunStreaks = { ...(deps.streaks ?? NO_STREAKS) };
 
   await repo.sweepStuck();
@@ -213,11 +228,16 @@ export async function runAnalysis(deps: RunDeps): Promise<RunResult> {
       providerId: provider.id,
       reserved: requestEstimate(prompts, provider.outputHeadroom),
     };
-    await usage.book({
+    const reserved = await usage.reserve({
       day: booking.day,
       providerId: booking.providerId,
       tokens: booking.reserved,
+      dailyCap: await dailyCap(),
     });
+    if (!reserved) {
+      // Nothing is marked or sent, so no attempt counts.
+      return { kind: 'cap', needed: booking.reserved, streaks };
+    }
     await repo.markStarted(ids);
     const outcome = judge(
       revalidate(
