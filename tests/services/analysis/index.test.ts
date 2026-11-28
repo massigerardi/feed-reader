@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Connection } from '../../../src/core';
+import { type Connection, requestEstimate } from '../../../src/core';
+import type { createMigratedDatabase } from '../../data/testDatabase';
 
 const native = vi.hoisted(() => ({ value: false }));
 const settings = vi.hoisted(() => ({
@@ -14,6 +15,8 @@ const writes = vi.hoisted(() => ({ steps: [] as string[], failAt: null as string
 // What the native POST port was given, and what it answers.
 const posts = vi.hoisted(() => ({
   sent: [] as { url: string; headers: Record<string, string> }[],
+  // Called as each request is sent.
+  onSend: null as (() => void) | null,
 }));
 const step = vi.hoisted(() => async (name: string) => {
   if (writes.failAt === name) {
@@ -30,6 +33,7 @@ vi.mock('../../../src/platform/network', () => ({ isOnline: async () => true }))
 vi.mock('../../../src/platform/http', () => ({
   httpPost: async (options: { url: string; headers: Record<string, string> }) => {
     posts.sent.push(options);
+    posts.onSend?.();
     return { ok: true, status: 401, headers: {}, text: '{}' };
   },
 }));
@@ -75,6 +79,17 @@ vi.mock('../../../src/platform/secretStore', () => ({
   recordDeviceConsent: async () => {},
 }));
 vi.mock('../../../src/services/database', () => ({ appDatabase: async () => ({}) }));
+// The usage ledger is a real repository over its own in-memory database.
+const ledgerDb = vi.hoisted(() => ({
+  sqlite: null as Awaited<ReturnType<typeof createMigratedDatabase>>['sqlite'] | null,
+}));
+vi.mock('../../../src/data/repos/usage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/data/repos/usage')>();
+  const { createMigratedDatabase } = await import('../../data/testDatabase');
+  const { db, sqlite } = await createMigratedDatabase();
+  ledgerDb.sqlite = sqlite;
+  return { ...actual, createUsageRepo: () => actual.createUsageRepo(db) };
+});
 vi.mock('../../../src/services/feeds', () => ({ applyFeedSuggestions: async () => {} }));
 vi.mock('../../../src/data/repos/analysis', () => ({
   MAX_ATTEMPTS: 3,
@@ -92,7 +107,9 @@ vi.mock('../../../src/data/repos/analysis', () => ({
   }),
 }));
 
+const { localDay } = await import('../../../src/data/repos/usage');
 const {
+  analysisUsage,
   connectAnalysis,
   createProvider,
   hasSavedKey,
@@ -101,6 +118,7 @@ const {
   requestAnalysis,
   saveAnalysisKey,
   subscribeAnalysis,
+  testAnalysisKey,
 } = await import('../../../src/services/analysis');
 
 const CONNECTION: Connection = {
@@ -119,6 +137,8 @@ beforeEach(() => {
   secret.entry = null;
   Object.assign(writes, { steps: [], failAt: null });
   posts.sent = [];
+  posts.onSend = null;
+  ledgerDb.sqlite?.exec('DELETE FROM usage_ledger');
 });
 
 afterEach(() => {
@@ -388,5 +408,69 @@ describe('removeAnalysisKey', () => {
     await expect(removeAnalysisKey()).rejects.toThrow();
     expect(writes.steps).toEqual([]);
     expect(settings).toMatchObject({ backend: 'own-key', connection: ANTHROPIC });
+  });
+});
+
+describe('usage', () => {
+  const ledger = () =>
+    ledgerDb.sqlite
+      ?.prepare(
+        'SELECT day, provider_id, input_tokens, output_tokens, reserved_tokens, requests, articles FROM usage_ledger',
+      )
+      .all();
+
+  it("books and settles a key test's one request, with no article", async () => {
+    native.value = true;
+    settings.connection = ANTHROPIC;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    // The native POST answers 401: an auth failure, certainly not billed, so the booking is released.
+    expect(await testAnalysisKey()).toEqual({ ok: false, kind: 'auth' });
+    expect(posts.sent).toHaveLength(1);
+    expect(ledger()).toEqual([
+      {
+        day: localDay(Date.now()),
+        provider_id: 'anthropic',
+        input_tokens: 0,
+        output_tokens: 0,
+        reserved_tokens: 0,
+        requests: 1,
+        articles: 0,
+      },
+    ]);
+  });
+
+  it('books a key test before it is sent', async () => {
+    native.value = true;
+    settings.connection = ANTHROPIC;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    const bookedAtSend: unknown[] = [];
+    posts.onSend = () => {
+      bookedAtSend.push(ledgerDb.sqlite?.prepare('SELECT reserved_tokens FROM usage_ledger').get());
+    };
+    await testAnalysisKey();
+    expect(bookedAtSend).toHaveLength(1);
+    const [{ reserved_tokens: reserved }] = bookedAtSend as { reserved_tokens: number }[];
+    // One made-up article with an 8-character hex ref.
+    expect(reserved).toBe(requestEstimate([{ ref: 'abcd1234', title: 'Connection test' }], 0));
+  });
+
+  it("gives today's and this month's figures and whether the ledger has rows", async () => {
+    const now = new Date(2026, 10, 28, 9, 0).getTime();
+    expect(await analysisUsage(now)).toEqual({
+      today: { articles: 0, tokens: 0, estimated: 0, requests: 0 },
+      month: { articles: 0, tokens: 0, estimated: 0, requests: 0 },
+      hasRows: false,
+    });
+    const insert = ledgerDb.sqlite?.prepare(
+      'INSERT INTO usage_ledger (day, provider_id, input_tokens, output_tokens, reserved_tokens, requests, articles) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    insert?.run('2026-11-28', 'anthropic', 100, 20, 50, 2, 3);
+    insert?.run('2026-11-02', 'openai', 10, 1, 0, 1, 1);
+    insert?.run('2026-10-31', 'openai', 999, 9, 0, 1, 9);
+    expect(await analysisUsage(now)).toEqual({
+      today: { articles: 3, tokens: 170, estimated: 50, requests: 2 },
+      month: { articles: 4, tokens: 181, estimated: 50, requests: 3 },
+      hasRows: true,
+    });
   });
 });

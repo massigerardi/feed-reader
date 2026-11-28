@@ -7,7 +7,10 @@ import {
   maxOutputTokensFor,
   type PromptArticle,
   planBatches,
+  requestEstimate,
+  SYSTEM_PROMPT,
   toPromptInput,
+  userPrompt,
 } from '../../../src/core';
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8');
@@ -137,5 +140,25 @@ describe('maxOutputTokensFor', () => {
     expect(maxOutputTokensFor(1)).toBe(260);
     expect(maxOutputTokensFor(CLOUD_LIMITS.maxItems)).toBe(1_400);
     expect(maxOutputTokensFor(CUSTOM_LIMITS.maxItems)).toBe(680);
+  });
+});
+
+describe('requestEstimate', () => {
+  it('books the whole prompt, the most the reply may take and the headroom', () => {
+    const prompts = [
+      item('r1', 'Local team wins the cup'),
+      item('r2', '東京で新しい鉄道路線', 'https://e.com/2'),
+    ];
+    const prompt = estimateTokens(SYSTEM_PROMPT + userPrompt(prompts));
+    expect(requestEstimate(prompts, 0)).toBe(prompt + maxOutputTokensFor(2));
+    expect(requestEstimate(prompts, 4_000)).toBe(prompt + maxOutputTokensFor(2) + 4_000);
+    expect(Number.isInteger(requestEstimate(prompts, 0))).toBe(true);
+  });
+
+  it('is the system prompt and the envelope for one made-up article', () => {
+    const prompts = [item('ab12cd34', 'Connection test')];
+    expect(requestEstimate(prompts, 0)).toBe(
+      Math.ceil(utf8Bytes(SYSTEM_PROMPT + userPrompt(prompts)) / 3) + 260,
+    );
   });
 });

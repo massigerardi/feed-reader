@@ -1,5 +1,6 @@
 // Analysis work and results. Pending work is derived from stored state, never queued: an article of a
-// followed feed with no classification, fewer than MAX_ATTEMPTS attempts and no wait still running.
+// followed feed with no classification, fewer than MAX_ATTEMPTS attempts, no wait still running and
+// not older than MAX_ANALYSIS_AGE_MS.
 // Results are written by saveResults (a provider's reply) and copied from a stored result with the
 // same link and country by reuseByLink (no request); attempts are counted by markStarted and given
 // back only by refund; failures are recorded by fail and sweepStuck.
@@ -29,6 +30,11 @@ import { serialized } from '../writeQueue';
 
 // After this many attempts without a result, an article is shown as it is, uncategorized (D-16).
 export const MAX_ATTEMPTS = 3;
+
+// An article whose COALESCE(published_at, fetched_at) is further than this before now is never sent:
+// it is not pending, though it can still get a result copied by link. Exactly this old is still sent,
+// and so is a future date.
+export const MAX_ANALYSIS_AGE_MS = 72 * 60 * 60 * 1000;
 
 export type PendingArticle = {
   id: number;
@@ -80,6 +86,9 @@ export type AnalysisStamp = {
 const sortKey = sql<number>`COALESCE(${articles.publishedAt}, ${articles.fetchedAt})`;
 
 const attemptsSoFar = sql<number>`COALESCE(${analysisState.attempts}, 0)`;
+
+// Not too old to be sent at `now`, on the sort key, so idx_articles_sort_key still serves the order.
+const recentEnough = (now: number) => gte(sortKey, now - MAX_ANALYSIS_AGE_MS);
 
 // Another article of the same feed with the same link, looked up through idx_articles_link.
 function linkTwinInFeed(
@@ -163,7 +172,8 @@ function writeState(
 export function createAnalysisRepo(db: AppDatabase) {
   return {
     // Up to `limit` pending articles, newest first (D-13), ties by id descending. Only articles of
-    // followed feeds (D-28). No prompt or taxonomy version condition: a stored result is final (D-23).
+    // followed feeds (D-28) not older than MAX_ANALYSIS_AGE_MS. No prompt or taxonomy version
+    // condition: a stored result is final (D-23).
     pending(limit: number, now: number): Promise<PendingArticle[]> {
       return db
         .select(pendingColumns(db))
@@ -176,16 +186,18 @@ export function createAnalysisRepo(db: AppDatabase) {
             isNull(articleClassification.articleId),
             lt(attemptsSoFar, MAX_ATTEMPTS),
             or(isNull(analysisState.nextAttemptAt), lte(analysisState.nextAttemptAt, now)),
+            recentEnough(now),
           ),
         )
         .orderBy(desc(sortKey), desc(articles.id))
         .limit(limit);
     },
 
-    // Every unclassified article of a followed feed with attempts left that has one of these links
-    // and countries, whatever its due time or place in the queue, and whose link occurs once in its
-    // feed. Looked up through idx_articles_link.
-    async pendingTwins(items: LinkKey[]): Promise<PendingArticle[]> {
+    // Every unclassified article of a followed feed with attempts left, not older than
+    // MAX_ANALYSIS_AGE_MS at `now`, that has one of these links and countries, whatever its due time
+    // or place in the queue, and whose link occurs once in its feed. Looked up through
+    // idx_articles_link.
+    async pendingTwins(items: LinkKey[], now: number): Promise<PendingArticle[]> {
       const wanted = new Set(items.map(({ link, country }) => linkKey(link, country)));
       const links = [...new Set(items.map(({ link }) => link))];
       const twins: PendingArticle[] = [];
@@ -201,6 +213,7 @@ export function createAnalysisRepo(db: AppDatabase) {
               inArray(articles.link, chunk),
               isNull(articleClassification.articleId),
               lt(attemptsSoFar, MAX_ATTEMPTS),
+              recentEnough(now),
               notExists(linkTwinInFeed(db, articles, 'pending_twin')),
             ),
           );
@@ -403,12 +416,14 @@ export function createAnalysisRepo(db: AppDatabase) {
             isNull(articleClassification.articleId),
             lt(attemptsSoFar, MAX_ATTEMPTS),
             or(isNull(analysisState.nextAttemptAt), lte(analysisState.nextAttemptAt, now)),
+            recentEnough(now),
           ),
         );
       return row?.n ?? 0;
     },
 
-    // The earliest time after `now` at which a waiting article becomes pending, or null for none.
+    // The earliest time after `now` at which a waiting article becomes pending, or null for none. An
+    // article already too old at `now` arms nothing.
     async nextDueAt(now: number): Promise<number | null> {
       const [row] = await db
         .select({ due: sql<number | null>`MIN(${analysisState.nextAttemptAt})`.as('next_due_at') })
@@ -421,6 +436,7 @@ export function createAnalysisRepo(db: AppDatabase) {
             isNull(articleClassification.articleId),
             lt(analysisState.attempts, MAX_ATTEMPTS),
             gt(analysisState.nextAttemptAt, now),
+            recentEnough(now),
           ),
         );
       return row?.due ?? null;

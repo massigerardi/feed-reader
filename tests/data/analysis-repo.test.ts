@@ -3,6 +3,7 @@ import {
   type AnalysisStamp,
   createAnalysisRepo,
   INTERRUPTED,
+  MAX_ANALYSIS_AGE_MS,
   MAX_ATTEMPTS,
   REJECTED,
 } from '../../src/data/repos/analysis';
@@ -159,7 +160,7 @@ describe('analysis repository: pending', () => {
     expect(await titles(repo)).toEqual([]);
   });
 
-  it('reads the queue from idx_articles_sort_key without a temporary sort', async () => {
+  it('reads the queue from idx_articles_sort_key, as a range from the age limit, without a temporary sort', async () => {
     const { repo, sqlite, queries } = await setup([article('a', 1), article('b', 2)]);
     await repo.pending(20, NOW);
     const { query, params } = queries.at(-1) ?? { query: '', params: [] };
@@ -168,7 +169,7 @@ describe('analysis repository: pending', () => {
     )
       .map((row) => row.detail)
       .join('\n');
-    expect(plan).toMatch(/SCAN articles USING INDEX idx_articles_sort_key\b/);
+    expect(plan).toMatch(/SEARCH articles USING INDEX idx_articles_sort_key \(<expr>>\?\)/);
     expect(plan).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
     expect(query).not.toMatch(/prompt_version|taxonomy_version/);
   });
@@ -655,12 +656,12 @@ describe('analysis repository: pendingTwins', () => {
       },
     );
     // Feed B has the link twice, so neither of its articles is a twin.
-    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }])).toEqual([
+    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }], NOW)).toEqual([
       expect.objectContaining({ title: 'newest', linkSharedInFeed: false }),
     ]);
     // Once one of them is classified, the other's link is still repeated in its feed.
     await classify('classified');
-    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }])).toEqual([
+    expect(await repo.pendingTwins([{ link: SHARED, country: 'IT' }], NOW)).toEqual([
       expect.objectContaining({ title: 'newest' }),
     ]);
   });
@@ -681,16 +682,16 @@ describe('analysis repository: pendingTwins', () => {
     const waiting = idOf('waiting');
     await repo.markStarted([waiting]);
     await repo.fail([{ id: waiting, error: 'timeout', nextAt: NOW + 1_000_000 }]);
-    const twins = await repo.pendingTwins([{ link: SHARED, country: 'IT' }]);
+    const twins = await repo.pendingTwins([{ link: SHARED, country: 'IT' }], NOW);
     expect(twins.map((row) => [row.title, row.attempts]).sort()).toEqual([
       ['newest', 0],
       ['waiting', 1],
     ]);
     expect(
-      (await repo.pendingTwins([{ link: SHARED, country: 'FR' }])).map((row) => row.title),
+      (await repo.pendingTwins([{ link: SHARED, country: 'FR' }], NOW)).map((row) => row.title),
     ).toEqual(['french']);
-    expect(await repo.pendingTwins([{ link: SHARED, country: null }])).toEqual([]);
-    expect(await repo.pendingTwins([])).toEqual([]);
+    expect(await repo.pendingTwins([{ link: SHARED, country: null }], NOW)).toEqual([]);
+    expect(await repo.pendingTwins([], NOW)).toEqual([]);
   });
 
   it('looks the links up through idx_articles_link', async () => {
@@ -698,8 +699,84 @@ describe('analysis repository: pendingTwins', () => {
       { items: [linked('a', SHARED)] },
       { items: [linked('b', SHARED)] },
     );
-    await repo.pendingTwins([{ link: SHARED, country: null }]);
+    await repo.pendingTwins([{ link: SHARED, country: null }], NOW);
     const plan = planOf(sqlite, queries.at(-1) ?? { query: '', params: [] });
     expect(plan).toMatch(/SEARCH articles USING INDEX idx_articles_link \(link=\?\)/);
+  });
+});
+
+describe('analysis repository: the 72-hour age limit', () => {
+  // Published at T, so at LIMIT_NOW it is exactly MAX_ANALYSIS_AGE_MS old.
+  const T = 10_000_000;
+  const LIMIT_NOW = T + MAX_ANALYSIS_AGE_MS;
+
+  it('is 72 hours', () => {
+    expect(MAX_ANALYSIS_AGE_MS).toBe(72 * 60 * 60 * 1000);
+  });
+
+  it('keeps an article exactly 72 hours old pending, and leaves out one 1 ms older', async () => {
+    const { repo } = await setup([article('stale', T - 1), article('edge', T)]);
+    expect(await titles(repo, LIMIT_NOW)).toEqual(['edge']);
+    expect(await repo.countPending(LIMIT_NOW)).toBe(1);
+    expect(await titles(repo, LIMIT_NOW + 1)).toEqual([]);
+    expect(await repo.countPending(LIMIT_NOW + 1)).toBe(0);
+  });
+
+  it('ages an undated article from its fetch time', async () => {
+    // insertWithArticles fetches at 500.
+    const { repo } = await setup([article('undated', null)]);
+    expect(await titles(repo, 500 + MAX_ANALYSIS_AGE_MS)).toEqual(['undated']);
+    expect(await titles(repo, 501 + MAX_ANALYSIS_AGE_MS)).toEqual([]);
+  });
+
+  it('keeps an article with a future date pending', async () => {
+    const { repo } = await setup([article('future', LIMIT_NOW + 1_000_000)]);
+    expect(await titles(repo, LIMIT_NOW)).toEqual(['future']);
+    expect(await repo.countPending(LIMIT_NOW)).toBe(1);
+  });
+
+  it('arms no retry for an article too old at now', async () => {
+    const { repo, idOf } = await setup([article('stale', T - 1), article('edge', T)]);
+    await repo.markStarted([idOf('stale'), idOf('edge')]);
+    await repo.fail([
+      { id: idOf('stale'), error: 'timeout', nextAt: LIMIT_NOW + 10 },
+      { id: idOf('edge'), error: 'timeout', nextAt: LIMIT_NOW + 50 },
+    ]);
+    expect(await repo.nextDueAt(LIMIT_NOW)).toBe(LIMIT_NOW + 50);
+    expect(await repo.nextDueAt(LIMIT_NOW + 1)).toBeNull();
+  });
+
+  it('gives no twin too old at now', async () => {
+    const { repo } = await twoFeeds(
+      { items: [linked('edge', SHARED, T)] },
+      { items: [linked('stale', SHARED, T - 1)] },
+    );
+    const twins = async (now: number) =>
+      (await repo.pendingTwins([{ link: SHARED, country: null }], now)).map((row) => row.title);
+    expect(await twins(LIMIT_NOW)).toEqual(['edge']);
+    expect(await twins(LIMIT_NOW + 1)).toEqual([]);
+    expect(await twins(T)).toEqual(['edge', 'stale']);
+  });
+
+  it('still copies a stored result by link to a too-old article, and keeps its state rows', async () => {
+    const { repo, sqlite, idOf, classify, categorized } = await twoFeeds(
+      { items: [linked('donor', SHARED, LIMIT_NOW)] },
+      { items: [linked('old', SHARED, T - 1), linked('old failed', 'https://example.com/f', 1)] },
+    );
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      await repo.markStarted([idOf('old failed')]);
+    }
+    await repo.fail([{ id: idOf('old failed'), error: 'refused', nextAt: null }]);
+    await classify('donor');
+    expect(await titles(repo, LIMIT_NOW)).toEqual([]);
+    expect(await repo.reuseByLink(CURRENT)).toEqual([{ id: idOf('old'), categoryKey: 'sport' }]);
+    expect(categorized()).toEqual(['donor', 'old']);
+    // A too-old article that failed stays failed, its attempt row as it was.
+    expect(await repo.countFailed()).toBe(1);
+    expect(
+      sqlite
+        .prepare('SELECT attempts, last_error FROM analysis_state WHERE article_id = ?')
+        .get(idOf('old failed')),
+    ).toEqual({ attempts: 3, last_error: 'refused' });
   });
 });
