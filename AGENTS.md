@@ -356,8 +356,8 @@ independent of each other. `src/ui/appearanceQuery.ts` holds `useTheme`/`useSetT
 `useTextSize`/`useSetTextSize` (keys `THEME_QUERY_KEY`, `TEXT_SIZE_QUERY_KEY`): a setter updates the query
 data, applies the change and then writes, swallowing a write failure, so the change still applies for the
 session. Settings (`src/ui/pages/Settings.tsx`, route `/settings` = `SETTINGS_PATH`, full screen with no tab
-bar) has one Appearance section: the Theme radio group (Light / Dark / System default) and the Reader text
-size range with its preview at that size; it is opened from the gear (`SettingsButton`, `settingsOutline`,
+bar) has an Appearance section: the Theme radio group (Light / Dark / System default) and the Reader text
+size range with its preview at that size (the AI analysis and Images sections are below); it is opened from the gear (`SettingsButton`, `settingsOutline`,
 "Settings") at the end of the List, Saved and Feeds headers, before their ⋮; a feed's list and Feed settings
 have none. The reader's footer Aa (`textOutline`, "Text and theme", `.reader-footer-text`) opens
 `src/ui/reader/TextSettingsSheet.tsx`, a 0.4 sheet without a backdrop at that breakpoint, with a Theme
@@ -589,7 +589,7 @@ measurements are ignored; a slot that came or went meanwhile is made up for when
 position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
-catalog message and changes nothing). The connect form itself is SET-01 to SET-04. `getArticle` returns `categoryKey`,
+catalog message and changes nothing). The connect form itself is SET-02 to SET-04 and AI-03. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
@@ -647,17 +647,19 @@ ref, a category that is not a key and a malformed `lang` are handled the same wh
 
 Choosing the AI backend exists (SET-01). Settings starts with an AI analysis section: one `IonItem button`
 (`sparklesOutline`, "AI analysis", a chevron) that opens `AI_SETTINGS_PATH` (`/settings/ai`, full screen, Back to
-Settings), with an end `IonNote`: nothing until the backend and the connection are read, "Off" when the effective
+Settings), with an end `IonNote` (`.settings-ai-note`, 14px): nothing until the backend and the connection are read, "Off" when the effective
 backend is No AI, else "Paused" while `useAnalysisStatus().condition` is `consent`, `missing-key`, `auth`, `quota`,
 `bad-request`, `redirect`, `bad-address`, `unusable`, `cap` or `offline`, else the saved connection's provider name
 (`strings.ai.providers`: Anthropic, OpenAI, OpenAI-compatible). `src/ui/pages/AiAnalysis.tsx` has one section, "Analyze
-articles with", an `IonRadioGroup` named by its header with No AI first (the default) and Own API key, each a 16px
+articles with", an `IonRadioGroup` (`name="ai-backend"`) holding its own `IonListHeader`, so Ionic names the group
+after the header on every render (an `aria-labelledby` from React is dropped at the next render), with No AI first (the default) and Own API key, each a 16px
 name over 14px medium helper text inside the radio's label, which wraps in full (`.ai-backend-option::part(label)`
 undoes Ionic's ellipsis). The effective backend is Own API key only when `ai.backend` is `own-key` and a connection
 is saved; anything else, `own-key` with no connection too, shows No AI, and the stored value is not rewritten. Until
 both are read no radio is checked. `src/ui/aiQuery.ts` reads them as session queries (`AI_BACKEND_QUERY_KEY`,
 `AI_CONNECTION_QUERY_KEY`) through the analysis service's `readAnalysisBackend` / `readSavedConnection`, and
-`useEffectiveBackend()` combines them. Choosing the checked option does nothing; Own API key with no saved connection
+`useEffectiveBackend()` combines them; whatever later saves or removes a connection or changes the backend
+(the connect form, Remove API key) must set or invalidate those two queries. Choosing the checked option does nothing; Own API key with no saved connection
 writes nothing, puts the group back on No AI and pushes `AI_CONNECT_PATH`; with a connection, a switch applies at
 once both ways with no confirmation: `useSetAiBackend` shows it, then calls `setAnalysisBackend(backend)` in
 `src/services/analysis/index.ts`, which awaits `setAiBackend` and then calls `analysisSettingsChanged()` without
@@ -758,8 +760,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
   `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). The backend has a UI (the
   AI analysis page, `/settings/ai`); the connection still has none and must be seeded, and the consent record is set
-  through the connect page's Agree and continue. The fake (`src/services/analysis/fakeProvider.ts`) never touches the network: it appends each batch it
-  receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
+  through the connect page's Agree and continue. The fake (`src/services/analysis/fakeProvider.ts`) never touches
+  the network: it appends each batch it receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
   else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
   provider would report: `ok` (default), `auth`, `quota`, `rate-limit` (retry-after 2 minutes), `bad-request`,
