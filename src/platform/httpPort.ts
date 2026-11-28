@@ -30,6 +30,23 @@ export type HttpPort = {
   get(url: string, options: HttpGetOptions): Promise<HttpResult>;
 };
 
+// A JSON POST to an AI provider. The body is sent as given, with Content-Type application/json.
+export type HttpPostOptions = {
+  url: string;
+  headers: Record<string, string>;
+  body: string;
+  readTimeoutMs: number;
+};
+
+export type HttpPostResult =
+  // Any status, redirects included: nothing is followed. The body is always text.
+  | { ok: true; status: number; headers: Record<string, string>; text: string }
+  // `sent` false: the request certainly never reached the server, so nothing was billed.
+  | { ok: false; error: 'network' | 'timeout'; sent: boolean };
+
+// Never throws.
+export type HttpPostPort = (options: HttpPostOptions) => Promise<HttpPostResult>;
+
 // The decoded size of a base64 string, without decoding it. Line breaks and other whitespace
 // (Android wraps base64 at 76 characters) do not count.
 function base64ByteLength(base64: string): number {

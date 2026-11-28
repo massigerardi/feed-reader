@@ -3,9 +3,11 @@ import {
   CONSENT_VERSION,
   type Connection,
   type FailureKind,
+  type ProviderKind,
 } from '../../core';
 import { type AnalysisRepo, createAnalysisRepo } from '../../data/repos/analysis';
 import { isForeground, isNativeApp } from '../../platform/appLifecycle';
+import { httpPost } from '../../platform/http';
 import { isOnline } from '../../platform/network';
 import {
   type AiBackend,
@@ -19,20 +21,24 @@ import {
 import {
   deleteApiKey,
   hasApiKeyFor,
+  readApiKey,
   readDeviceConsent,
   recordDeviceConsent,
   writeApiKey,
 } from '../../platform/secretStore';
 import { appDatabase } from '../database';
 import { applyFeedSuggestions } from '../feeds';
-import { connectionOrigin } from './connection';
+import { checkBaseUrl } from './baseUrl';
+import { connectionOrigin, DEFAULT_MODELS, needsKey } from './connection';
 import { type AnalysisEvent, createAnalysisController } from './controller';
 import { createFakeProvider } from './fakeProvider';
+import type { ProviderConfig } from './models';
 import { runAnalysis } from './runAnalysis';
 import { setCurrentStatus } from './status';
 
 export type { AiBackend } from '../../platform/preferences';
-export { connectionOrigin, needsKey, PROVIDER_ORIGINS } from './connection';
+export { type BaseUrlCheck, checkBaseUrl } from './baseUrl';
+export { connectionOrigin, DEFAULT_MODELS, needsKey, PROVIDER_ORIGINS } from './connection';
 export type { AnalysisEvent } from './controller';
 export type { SavedCategory } from './runAnalysis';
 export {
@@ -72,13 +78,37 @@ function emit(event: AnalysisEvent): void {
   }
 }
 
-// No real provider exists before AI-03: the browser dev mode uses the deterministic fake, and the
-// app and production builds have none, so nothing is ever sent from them.
+// The saved connection's own provider, never another one or another model. In the app it reads the
+// key saved for the connection's origin and loads the SDK only then; it gives none when a needed key
+// is missing or a compatible base URL is not allowed. The browser dev mode uses the deterministic
+// fake, and a production build in a browser has none, so nothing is ever sent from there.
 export async function createProvider(connection: Connection): Promise<AnalysisProvider | null> {
-  if (isNativeApp() || !import.meta.env.DEV) {
+  if (!isNativeApp()) {
+    return import.meta.env.DEV ? createFakeProvider(connection) : null;
+  }
+  const origin = connectionOrigin(connection);
+  const apiKey = origin !== null && needsKey(connection) ? await readApiKey(origin) : null;
+  if (needsKey(connection) && apiKey === null) {
     return null;
   }
-  return createFakeProvider(connection);
+  let config: ProviderConfig;
+  if (connection.kind === 'compatible') {
+    const address = checkBaseUrl(connection.baseURL ?? '');
+    if (!address.ok) {
+      return null;
+    }
+    config = {
+      kind: 'compatible',
+      apiKey,
+      model: connection.model,
+      baseURL: address.baseURL,
+      jsonMode: connection.jsonMode,
+    };
+  } else {
+    config = { kind: connection.kind, apiKey: apiKey ?? '', model: connection.model };
+  }
+  const { cloudProvider } = await import('./classifyBatch');
+  return cloudProvider(config, httpPost);
 }
 
 function newRef(): string {
@@ -86,17 +116,10 @@ function newRef(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// A compatible server needs an http(s) base URL with a host.
+// A compatible server's base URL must pass the base URL policy (D-18), also when it was restored or
+// edited by hand.
 export function isValidConnection(connection: Connection): boolean {
-  if (connection.kind !== 'compatible') {
-    return true;
-  }
-  try {
-    const url = new URL(connection.baseURL ?? '');
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
-  } catch {
-    return false;
-  }
+  return connection.kind !== 'compatible' || checkBaseUrl(connection.baseURL ?? '').ok;
 }
 
 // Whether secure storage keeps a key for the connection's origin. A connection whose origin cannot
@@ -161,6 +184,49 @@ export async function saveAnalysisKey(key: string): Promise<void> {
   }
   await writeApiKey(origin, key);
   void analysisConnectionChanged();
+}
+
+// What the connect form gives: the trimmed key ('' for none), and for a compatible server the base
+// URL as typed and the trimmed model.
+export type ConnectInput =
+  | { kind: Exclude<ProviderKind, 'compatible'>; key: string }
+  | { kind: 'compatible'; key: string; baseURL: string; model: string };
+
+// Saves a new connection and turns analysis on: the key for the connection's origin when one was
+// typed, the connection, then the own-key backend, then starts a fresh run like a new connection
+// (D-30) without waiting for it. Gives the saved connection. Input the form should have refused (no
+// key for a cloud provider, a disallowed base URL, no model) or a failed step is thrown and stops
+// the ones after it.
+export async function connectAnalysis(input: ConnectInput): Promise<Connection> {
+  let connection: Connection;
+  if (input.kind === 'compatible') {
+    const address = checkBaseUrl(input.baseURL);
+    if (!address.ok || input.model === '') {
+      throw new Error('invalid-connection');
+    }
+    connection = {
+      kind: 'compatible',
+      model: input.model,
+      baseURL: address.baseURL,
+      hasKey: input.key !== '',
+    };
+  } else {
+    if (input.key === '') {
+      throw new Error('invalid-connection');
+    }
+    connection = { kind: input.kind, model: DEFAULT_MODELS[input.kind], hasKey: true };
+  }
+  if (input.key !== '') {
+    const origin = connectionOrigin(connection);
+    if (origin === null) {
+      throw new Error('invalid-connection');
+    }
+    await writeApiKey(origin, input.key);
+  }
+  await setConnection(connection);
+  await setAiBackend('own-key');
+  void analysisConnectionChanged();
+  return connection;
 }
 
 // Deletes the key first, then turns analysis off and forgets the connection, then publishes the

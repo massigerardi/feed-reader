@@ -327,16 +327,14 @@ test('a key saved for another origin counts as missing, and nothing is sent', as
   await expect(keyField(page)).not.toContainText(strings.ai.connect.keepKey);
 });
 
-test('with no saved connection, or a keyless one, there is no key field and no Remove API key', async ({
+test('with no saved connection there is no Remove button, and a keyless one has no key field and a Remove connection button', async ({
   page,
 }) => {
   await page.addInitScript(() => {
     localStorage.setItem('capacitor-storage_ai.consent', '1');
   });
   await page.goto('/settings/ai/connect');
-  await expect(shownPage(page).locator('.ai-connect-note')).toHaveText(
-    strings.ai.connect.noConnection,
-  );
+  await expect(shownPage(page).locator('.ai-connect-form ion-radio')).toHaveCount(3);
   await expect(shownPage(page).locator('ion-button')).toHaveCount(0);
   await expect(keyField(page)).toHaveCount(0);
   await page.goto('/settings/ai');
@@ -358,6 +356,21 @@ test('with no saved connection, or a keyless one, there is no key field and no R
   await page.goto('/settings/ai/connect');
   await expect(shownPage(page).locator('.ai-connect > ion-button')).toHaveCount(1);
   await expect(keyField(page)).toHaveCount(0);
+
+  // With no key to delete, the removal speaks of the connection.
+  const copy = strings.ai.removeConnection;
+  await page.goto('/settings/ai');
+  await expect(removeButton(page)).toHaveText(copy.button);
+  await removeButton(page).click();
+  await expect(alert(page).locator('.alert-title')).toHaveText(copy.header);
+  await expect(alert(page).locator('.alert-message')).toHaveText(copy.message);
+  await expect(alert(page).locator('button')).toHaveText([copy.keep, copy.confirm]);
+  await alert(page).locator('button').filter({ hasText: copy.confirm }).click();
+  await expect(toast(page)).toHaveText(copy.done);
+  await expect(removeButton(page)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => localStorage.getItem('CapacitorStorage.ai.connection')),
+  ).toBeNull();
 });
 
 test('Remove API key asks first, then deletes the key and the connection and turns analysis off', async ({

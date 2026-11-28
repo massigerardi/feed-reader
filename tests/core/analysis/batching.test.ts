@@ -4,6 +4,7 @@ import {
   CUSTOM_LIMITS,
   estimateTokens,
   MAX_TITLE_CHARS,
+  maxOutputTokensFor,
   type PromptArticle,
   planBatches,
   toPromptInput,
@@ -128,5 +129,13 @@ describe('planBatches', () => {
       expect(batches.every((batch) => batch.length > 0)).toBe(true);
     }
     expect(planBatches([], CLOUD_LIMITS)).toEqual([]);
+  });
+});
+
+describe('maxOutputTokensFor', () => {
+  it('allows 200 tokens for the envelope and 60 per article', () => {
+    expect(maxOutputTokensFor(1)).toBe(260);
+    expect(maxOutputTokensFor(CLOUD_LIMITS.maxItems)).toBe(1_400);
+    expect(maxOutputTokensFor(CUSTOM_LIMITS.maxItems)).toBe(680);
   });
 });

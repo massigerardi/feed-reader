@@ -29,10 +29,6 @@
   margin-top: 16px;
 }
 
-.ai-connect-note {
-  margin: 16px 0 0;
-}
-
 .ai-connect-result {
   display: flex;
   align-items: center;
@@ -60,6 +56,67 @@
 }
 
 .ai-connect-key ion-button {
+  min-height: 48px;
+  margin: 0;
+}
+
+/* The connect form: each field 16px from the next, Turn on analysis last. */
+.ai-connect-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Full-bleed like the AI analysis page's list, so the radios line up with the fields. */
+.ai-connect-providers {
+  margin: 0 -16px;
+  padding: 0;
+}
+
+.ai-connect-provider::part(label) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.ai-connect-provider-name,
+.ai-connect-provider-help {
+  display: block;
+  white-space: normal;
+}
+
+.ai-connect-provider-name {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.ai-connect-provider-help {
+  margin-top: 2px;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* The warning for a cleartext address on the local network: allowed, but not encrypted. */
+.ai-connect-cleartext {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--ion-background-color-step-50, #f2f2f2);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ai-connect-cleartext ion-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 16px;
+}
+
+.ai-connect-form ion-button {
   min-height: 48px;
   margin: 0;
 }

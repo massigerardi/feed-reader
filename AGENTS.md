@@ -506,8 +506,8 @@ the classification stamped with provider, model, versions and the country sent, 
 one `analyze`, `judge`, then the results mapped back by ref and saved; a failure is settled as described under AI-05
 below, and batches are planned and same-link articles analyzed once as described under AI-06. `src/services/analysis/index.ts` has `requestAnalysis()` and `subscribeAnalysis` over the AI-05 controller.
 `createProvider` returns the browser-dev fake (`src/services/analysis/fakeProvider.ts`) only outside the app
-(`isNativeApp()` from `src/platform/appLifecycle.ts`) and in `import.meta.env.DEV`: on a device or in a production
-build no provider exists yet, so nothing is categorized there until AI-03. `AppShell` patches each saved result into the cached rows with `patchArticleInLists(queryClient,
+(`isNativeApp()` from `src/platform/appLifecycle.ts`) and in `import.meta.env.DEV`; in the app it returns the saved
+connection's real provider (AI-03, below), and a production build in a browser has none. `AppShell` patches each saved result into the cached rows with `patchArticleInLists(queryClient,
 id, { categoryKey })`, never refetching a list, so no row moves. `listVisible` left-joins `article_classification` and
 returns `categoryKey` (alias `category_key`); the row fills its category slot only for a key `isCategoryKey` accepts:
 the short name (`strings.categoriesShort`) in an `aria-hidden` span and the full one (`strings.categories`) in a
@@ -557,7 +557,7 @@ is sent twice. Each run checks, in order, and stops at the first that fails befo
 own-key backend, this phone's consent record for `CONSENT_VERSION` (`hasCurrentConsent`), a saved connection, the key
 when the connection needs one (a cloud provider always, a compatible server when `hasKey`; since SET-02 it counts only
 when saved for the connection's origin, below), a valid connection (`isValidConnection`: a
-compatible server needs an http(s) base URL with a host), the foreground (`isForeground()` in
+compatible server's base URL must pass `checkBaseUrl`, AI-03), the foreground (`isForeground()` in
 `src/platform/appLifecycle.ts`: `appStateChange` on a device, page visibility in the browser), online, no stored pause or
 running hold, and room under the daily cap (`readRoomUnderCap`, always true until the usage ledger and cap exist, SET-05
 and SET-06). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
@@ -589,8 +589,9 @@ measurements are ignored; a slot that came or went meanwhile is made up for when
 position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
-catalog message and changes nothing). With no saved connection the agreed page shows only the note
-`ai.connect.noConnection` and no Test key, which could only fail. The key field is SET-02 (below); the connect form itself is SET-03, SET-04 and AI-03. `getArticle` returns `categoryKey`,
+catalog message and changes nothing). With no saved connection the agreed page shows the connect form
+(AI-03, below) and no Test key, which could only fail. The key field is SET-02 (below); testing the typed values and
+choosing the model are SET-03 and SET-04. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
@@ -690,12 +691,69 @@ connection is saved, with Remove API key (outlined danger, `trashOutline`, 48px 
 API key?" alert (Keep key, Remove key), `removeAnalysisKey()` runs `deleteApiKey()`, `setAiBackend('none')`,
 `setConnection(null)`, then `analysisSettingsChanged()` without awaiting it; the page sets `AI_BACKEND_QUERY_KEY` and
 `AI_CONNECTION_QUERY_KEY`, invalidates `AI_KEY_SAVED_QUERY_KEY` and shows "API key removed", or on any failure "Couldn't
-remove the key. Try again." with nothing changed on screen. The consent record and stored categories stay.
+remove the key. Try again." with nothing changed on screen. The consent record and stored categories stay. For a saved
+connection with no key (a keyless compatible server, AI-03) the same button and alert use `strings.ai.removeConnection`
+("Remove connection", "Remove connection?", "Connection removed", …) instead, since there is no key to delete.
 `capacitor.config.ts` sets `loggingBehavior: 'none'`, so the bridge logs no plugin call in any build.
 `tests/build/analysis-config.test.ts` guards that, `CapacitorHttp.enabled: false` and the backup allow-lists (exactly the
 two includes in `backup_rules.xml` and in both sections of `data_extraction_rules.xml`). `tests/e2e/api-key.spec.ts` checks
 that a canary key reaches only `capacitor-storage_ai.apiKey`, never other storage, the console, the page text or labels, or
 the OPML export.
+
+Connecting your own API key exists (AI-03): Anthropic, OpenAI or an OpenAI-compatible base URL (no Google, D-26),
+through `ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai` and `@ai-sdk/openai-compatible`, pinned exactly. Transport:
+`HttpPostPort` in `src/platform/httpPort.ts` and `httpPost` in `src/platform/http.ts`, a JSON POST over
+`CapacitorHttp.request` (`responseType: 'text'`, `disableRedirects: true`, 15 s connect timeout, the caller's read
+timeout; parsed JSON data comes back as text) that never throws or logs and reads only a native error's `code`
+(`SocketTimeoutException` is a sent timeout; `UnknownHostException`, `ConnectException` and `SSLHandshakeException` an
+unsent network error; anything else a sent one); outside the app it makes no request and reports `network`, not sent.
+`createLlmFetch(allowedOrigin, readTimeoutMs, post)` in `src/services/analysis/llmFetch.ts` (no Capacitor) is the
+`fetch` every provider gets: it refuses another origin (scheme, host or port) or any method but POST with
+`LlmTransportError` `blocked-url`, not sent, before posting; drops the SDK's `user-agent` and `content-type` and sends
+`User-Agent: feed-reader`; turns any 3xx into `redirect` and a status outside 200 to 599 into `network`; and drops
+`content-length`, `content-encoding` and `transfer-encoding` from the reply. Its errors carry only the kind.
+`buildModel(config, post)` in `src/services/analysis/models.ts` (its `model` is never a string, so nothing routes
+through AI Gateway) uses only `createAnthropic`, `createOpenAI` (the Responses model, `store: false` on every call) and
+`createOpenAICompatible` (wrapped with `extractJsonMiddleware()`, temperature 0, `supportsStructuredOutputs` only in
+`json_schema` mode, the default when no `jsonMode` is stored); named providers read for 60 s, compatible servers for
+180 s. `DEFAULT_MODELS` (`claude-haiku-5-5`, `gpt-6-luna`) is in `connection.ts`: only these default models get
+Anthropic's disabled thinking with low effort, or OpenAI's `reasoningEffort: 'none'` with temperature 0; every other
+model, every compatible one included, gets 4,000 tokens of output headroom over `maxOutputTokensFor(items)` (`200 + 60 *
+items`, `src/core/analysis/batching.ts`). `src/services/analysis/classifyBatch.ts` sets `AI_SDK_LOG_WARNINGS = false`;
+`classifyBatch(built, articles, jsonMode)` makes one `generateText` call (`instructions: SYSTEM_PROMPT`, `prompt:
+userPrompt(articles)`, `Output.object` over `wireJsonSchema(false)` validating only the `Envelope`, or in `text` mode no
+output setting and the outermost `{…}` of the text; `maxRetries: 0`; no tools, timeout or streaming), reads usage and
+the finish reason before the output and passes the items through `validateItems`; `cloudProvider(config, post)` wraps
+it as an `AnalysisProvider`. Failures keep only codes, never provider text: 401/403 `auth`; 402, or a 429 with the
+no-credit marker, `quota`; another 429 (with `retryAfterMs` from `retry-after`) and 529 `rate-limit`; any other 4xx
+(400, 404, 413, 422 …) `bad-request` (all unbilled); any other 5xx `server`, billed; transport `network` / `timeout` billed as sent, `redirect`
+unbilled, `blocked-url` an unbilled `bad-request`; a `length` finish `truncated`, `content-filter` `refused`, empty or
+non-JSON text `invalid-output` and anything else `unknown`, all billed. Only `models.ts` and `classifyBatch.ts` import
+the SDK, and `index.ts` loads `classifyBatch.ts` with `import()`, so the SDK is a lazy chunk. In the app
+`createProvider` reads the key with `readApiKey(connectionOrigin(connection))` only when the connection needs one, gives
+none when it is missing or a compatible base URL fails `checkBaseUrl`, and never falls back to another provider or
+model; the fake is the only provider in the browser. `checkBaseUrl(input)` in `src/services/analysis/baseUrl.ts` (D-18)
+trims and parses with `new URL`, accepts only http(s), gives `has-credentials` for a user name, password, query or
+fragment, and allows http only for `localhost`, 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, `[::1]` and `*.local`
+hosts as the parser normalizes them (`0x7f.1` is 127.0.0.1; `127.0.0.1.nip.io` and 100.64/10 are public), else
+`public-http`; it returns the base URL without trailing slashes and `cleartext`. `isValidConnection` uses it, so a saved
+disallowed address gives `bad-address` and no request. After consent with no saved connection, `AiConnect` shows
+`ConnectForm` (`.ai-connect-form`, fields 16px apart): Provider (an `IonRadioGroup`, nothing preselected; the other
+fields appear once one is chosen), for compatible the Base URL (`type="url"`, checked on blur and on submit:
+`addressInvalid`, `addressExtras` or `addressHttp` under it, editing hiding the last check; the cleartext warning block
+shows, in the text colour, as soon as the typed address is a local http one), the API key (masked like SET-02's; required for Anthropic and OpenAI, optional as
+`keyOptionalLabel` for compatible; emptied whenever the provider changes, so a key typed for one is never saved for
+another), for compatible the required Model, and Turn on analysis, disabled until the required
+fields are filled and valid and while a save runs; the keyboard's action key submits. `connectAnalysis(input)` in
+`src/services/analysis/index.ts` runs `writeApiKey(origin, key)` when a key was typed, `setConnection` (the default
+model for Anthropic and OpenAI; for compatible the checked base URL and no `jsonMode`; `hasKey` when a key was typed),
+`setAiBackend('own-key')`, then `analysisConnectionChanged()` without awaiting it, and throws on refused input or a
+failed step. The page then sets `AI_BACKEND_QUERY_KEY` and `AI_CONNECTION_QUERY_KEY`, invalidates
+`AI_KEY_SAVED_QUERY_KEY`, empties the key, shows "Analysis is on" and goes back (else to `AI_SETTINGS_PATH`), keeping
+the form on screen during the transition; a failure shows "Couldn't save the connection. Try again." with the fields
+kept. A saved connection keeps the key field and Test key. The typed key lives only in the form's state, emptied after a
+save and in `useIonViewWillLeave`. `tests/e2e/ai-connect.spec.ts` covers the browser flow and
+`tests/services/analysis/providers.test.ts` the three providers over a fake native POST.
 
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
@@ -789,11 +847,11 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   `CapacitorStorage.ai.backend` = `own-key`, `CapacitorStorage.ai.connection` = a connection as JSON (for example
   `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
   `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). The backend has a UI (the
-  AI analysis page, `/settings/ai`); the connection still has none and must be seeded, and the consent record is set
-  through the connect page's Agree and continue. A connection that needs a key (a cloud provider, or `hasKey: true`)
+  AI analysis page, `/settings/ai`), the connection has one (the connect form on `/settings/ai/connect`; tests may
+  still seed it), and the consent record is set through the connect page's Agree and continue. A connection that needs a key (a cloud provider, or `hasKey: true`)
   also needs `capacitor-storage_ai.apiKey` = `{"origin":"<the connection's origin>","key":"<any made-up text>"}`
-  (for example `{"origin":"https://api.anthropic.com","key":"sk-fake"}`), which the connect page's API key field now
-  writes; a key for another origin reads as missing. The fake never reads the key. The fake (`src/services/analysis/fakeProvider.ts`) never touches
+  (for example `{"origin":"https://api.anthropic.com","key":"sk-fake"}`), which the connect form and the connect page's API key
+  field write; a key for another origin reads as missing. The fake never reads the key. The fake (`src/services/analysis/fakeProvider.ts`) never touches
   the network: it appends each batch it receives to `localStorage` key `fake.ai.calls` (a JSON array of batches) and categorizes by title words (cup,
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
   else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
@@ -904,6 +962,13 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   A key is bound to the origin it was saved for (`{ origin, key }`, read only through `readApiKey(origin)` with
   `connectionOrigin`), so it is never sent to another host. The UI only asks whether a key exists and never
   shows, reads back or passes on the key. `capacitor.config.ts` keeps `loggingBehavior: 'none'`.
+- LLM calls go only through `createLlmFetch` over `httpPost`, pinned to the connection's origin, with redirects
+  disabled; never the global `fetch`, `HttpPort.get` or another origin. Only `src/services/analysis/models.ts` and
+  `classifyBatch.ts` import `ai` or `@ai-sdk/*`, `index.ts` loads `classifyBatch.ts` only with `import()`, and nothing
+  imports `gateway`, a Google provider or calls `registerTelemetry` (`tests/build/analysis-config.test.ts`). A
+  compatible base URL must pass `checkBaseUrl` (D-18) before it is saved and before every run, because
+  `network_security_config.xml` allows cleartext app-wide. Targeting API 37 or higher will need Android's
+  local-network permission for LAN servers.
 - Only `toPromptInput` in `src/core/analysis/payload.ts` builds what is sent for an article (ref, title,
   link without userinfo, the feed's country; D-10, D-11): the title goes through `visibleText`
   and the link through `promptLink`. Every batch is planned by `planBatches`, and every reply

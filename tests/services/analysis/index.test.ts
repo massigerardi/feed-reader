@@ -11,6 +11,10 @@ const reads = vi.hoisted(() => ({ consent: 0, connection: 0, pending: 0 }));
 // The secure-storage key entry, and every settings write in order.
 const secret = vi.hoisted(() => ({ entry: null as { origin: string; key: string } | null }));
 const writes = vi.hoisted(() => ({ steps: [] as string[], failAt: null as string | null }));
+// What the native POST port was given, and what it answers.
+const posts = vi.hoisted(() => ({
+  sent: [] as { url: string; headers: Record<string, string> }[],
+}));
 const step = vi.hoisted(() => async (name: string) => {
   if (writes.failAt === name) {
     throw new Error('write failed');
@@ -23,6 +27,12 @@ vi.mock('../../../src/platform/appLifecycle', () => ({
   isForeground: () => true,
 }));
 vi.mock('../../../src/platform/network', () => ({ isOnline: async () => true }));
+vi.mock('../../../src/platform/http', () => ({
+  httpPost: async (options: { url: string; headers: Record<string, string> }) => {
+    posts.sent.push(options);
+    return { ok: true, status: 401, headers: {}, text: '{}' };
+  },
+}));
 vi.mock('../../../src/platform/preferences', () => ({
   getAiBackend: async () => settings.backend,
   getConnection: async () => {
@@ -53,6 +63,7 @@ vi.mock('../../../src/platform/secretStore', () => ({
     return settings.consent;
   },
   hasApiKeyFor: async (origin: string) => secret.entry?.origin === origin,
+  readApiKey: async (origin: string) => (secret.entry?.origin === origin ? secret.entry.key : null),
   writeApiKey: async (origin: string, key: string) => {
     await step(`write:${origin}`);
     secret.entry = { origin, key };
@@ -82,6 +93,7 @@ vi.mock('../../../src/data/repos/analysis', () => ({
 }));
 
 const {
+  connectAnalysis,
   createProvider,
   hasSavedKey,
   isValidConnection,
@@ -98,12 +110,15 @@ const CONNECTION: Connection = {
   hasKey: false,
 };
 
+const ANTHROPIC: Connection = { kind: 'anthropic', model: 'claude-haiku-5-5', hasKey: true };
+
 beforeEach(() => {
   native.value = false;
   Object.assign(settings, { backend: 'own-key', consent: 1, connection: CONNECTION });
   Object.assign(reads, { consent: 0, connection: 0, pending: 0 });
   secret.entry = null;
   Object.assign(writes, { steps: [], failAt: null });
+  posts.sent = [];
 });
 
 afterEach(() => {
@@ -116,14 +131,52 @@ describe('createProvider', () => {
     expect(provider).toMatchObject({ id: 'compatible', modelId: 'local-model' });
   });
 
-  it('gives none in the app, so a device contacts no provider', async () => {
-    native.value = true;
-    expect(await createProvider(CONNECTION)).toBeNull();
-  });
-
   it('gives none outside the dev mode, so a production build contacts no provider', async () => {
     vi.stubEnv('DEV', false);
     expect(await createProvider(CONNECTION)).toBeNull();
+    expect(await createProvider(ANTHROPIC)).toBeNull();
+  });
+
+  it("gives the connection's own provider in the app, sending its key to its origin only", async () => {
+    native.value = true;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    const provider = await createProvider(ANTHROPIC);
+    expect(provider).toMatchObject({ id: 'anthropic', modelId: 'claude-haiku-5-5' });
+    expect(await provider?.analyze([{ ref: 'r1', title: 'Cup final' }])).toMatchObject({
+      ok: false,
+      kind: 'auth',
+    });
+    expect(posts.sent).toHaveLength(1);
+    expect(posts.sent[0].url).toBe('https://api.anthropic.com/v1/messages');
+    expect(posts.sent[0].headers['x-api-key']).toBe('sk-test');
+  });
+
+  it('gives a keyless compatible server in the app without reading a key', async () => {
+    native.value = true;
+    secret.entry = { origin: 'http://localhost:1234', key: 'sk-other' };
+    const provider = await createProvider(CONNECTION);
+    expect(provider).toMatchObject({ id: 'compatible', modelId: 'local-model' });
+    await provider?.analyze([{ ref: 'r1', title: 'Cup final' }]);
+    expect(posts.sent[0].url).toBe('http://localhost:1234/v1/chat/completions');
+    expect(posts.sent[0].headers.authorization).toBeUndefined();
+  });
+
+  it('gives none in the app when a needed key is missing or saved for another origin', async () => {
+    native.value = true;
+    expect(await createProvider(ANTHROPIC)).toBeNull();
+    secret.entry = { origin: 'https://api.openai.com', key: 'sk-test' };
+    expect(await createProvider(ANTHROPIC)).toBeNull();
+    expect(await createProvider({ ...CONNECTION, hasKey: true })).toBeNull();
+  });
+
+  it('gives none in the app for a disallowed base URL', async () => {
+    native.value = true;
+    for (const baseURL of ['http://example.com/v1', 'https://u:p@example.com/v1', 'nope']) {
+      secret.entry = { origin: 'http://example.com', key: 'sk-test' };
+      expect(await createProvider({ ...CONNECTION, baseURL })).toBeNull();
+      expect(await createProvider({ ...CONNECTION, baseURL, hasKey: true })).toBeNull();
+    }
+    expect(posts.sent).toEqual([]);
   });
 });
 
@@ -146,7 +199,7 @@ describe('requestAnalysis', () => {
     settings.connection = null;
     await requestAnalysis();
     settings.connection = CONNECTION;
-    native.value = true;
+    vi.stubEnv('DEV', false);
     await requestAnalysis();
     expect(reads).toEqual({ consent: 2, connection: 2, pending: 0 });
   });
@@ -158,19 +211,38 @@ describe('requestAnalysis', () => {
 });
 
 describe('isValidConnection', () => {
-  it('needs an http(s) base URL with a host for a compatible server', () => {
+  it("needs a compatible server's base URL to pass the base URL policy", () => {
     expect(isValidConnection(CONNECTION)).toBe(true);
-    expect(isValidConnection({ ...CONNECTION, baseURL: 'https://openrouter.ai/api/v1' })).toBe(
-      true,
-    );
-    for (const baseURL of [undefined, '', 'ftp://example.com/v1', 'not a url', 'file:///v1']) {
+    for (const baseURL of ['https://openrouter.ai/api/v1', 'http://192.168.1.10:11434/v1']) {
+      expect(isValidConnection({ ...CONNECTION, baseURL })).toBe(true);
+    }
+    for (const baseURL of [
+      undefined,
+      '',
+      'ftp://example.com/v1',
+      'not a url',
+      'file:///v1',
+      'http://example.com/v1',
+      'https://user:pw@example.com/v1',
+      'https://example.com/v1?x=1',
+    ]) {
       expect(isValidConnection({ ...CONNECTION, baseURL })).toBe(false);
     }
     expect(isValidConnection({ kind: 'openai', model: 'm', hasKey: true })).toBe(true);
   });
-});
 
-const ANTHROPIC: Connection = { kind: 'anthropic', model: 'claude-haiku-5-5', hasKey: true };
+  it('reads a disallowed saved base URL as bad-address and reads no article', async () => {
+    settings.connection = { ...CONNECTION, baseURL: 'http://example.com/v1' };
+    const conditions: string[] = [];
+    const stop = subscribeAnalysis((event) => {
+      if (event.kind === 'status') conditions.push(event.status.condition);
+    });
+    await requestAnalysis();
+    stop();
+    expect(conditions).toEqual(['bad-address']);
+    expect(reads.pending).toBe(0);
+  });
+});
 
 describe('hasSavedKey', () => {
   it("counts a key only when it was saved for the connection's origin", async () => {
@@ -222,6 +294,80 @@ describe('saveAnalysisKey', () => {
     writes.failAt = 'write:https://api.anthropic.com';
     await expect(saveAnalysisKey('sk-test')).rejects.toThrow();
     expect(secret.entry).toBeNull();
+  });
+});
+
+describe('connectAnalysis', () => {
+  it('saves the key for the provider origin, then the connection, then turns analysis on', async () => {
+    settings.connection = null;
+    settings.backend = 'none';
+    expect(await connectAnalysis({ kind: 'anthropic', key: 'sk-test' })).toEqual(ANTHROPIC);
+    expect(writes.steps).toEqual([
+      'write:https://api.anthropic.com',
+      'connection:anthropic',
+      'backend:own-key',
+    ]);
+    expect(secret.entry).toEqual({ origin: 'https://api.anthropic.com', key: 'sk-test' });
+    expect(settings).toMatchObject({ backend: 'own-key', connection: ANTHROPIC });
+  });
+
+  it('connects OpenAI with its default model', async () => {
+    settings.connection = null;
+    await connectAnalysis({ kind: 'openai', key: 'sk-test' });
+    expect(settings.connection).toEqual({ kind: 'openai', model: 'gpt-6-luna', hasKey: true });
+    expect(secret.entry?.origin).toBe('https://api.openai.com');
+  });
+
+  it('saves a keyless compatible server with its checked base URL and no key', async () => {
+    settings.connection = null;
+    const connection = await connectAnalysis({
+      kind: 'compatible',
+      key: '',
+      baseURL: ' http://192.168.1.10:11434/v1/ ',
+      model: 'local',
+    });
+    expect(connection).toEqual({
+      kind: 'compatible',
+      model: 'local',
+      baseURL: 'http://192.168.1.10:11434/v1',
+      hasKey: false,
+    });
+    expect(writes.steps).toEqual(['connection:compatible', 'backend:own-key']);
+    expect(secret.entry).toBeNull();
+  });
+
+  it("binds a compatible server's key to its base URL origin", async () => {
+    settings.connection = null;
+    await connectAnalysis({
+      kind: 'compatible',
+      key: 'sk-test',
+      baseURL: 'https://openrouter.ai/api/v1',
+      model: 'm',
+    });
+    expect(secret.entry).toEqual({ origin: 'https://openrouter.ai', key: 'sk-test' });
+    expect(settings.connection).toMatchObject({ hasKey: true });
+  });
+
+  it('writes nothing for input the form refuses', async () => {
+    settings.connection = null;
+    for (const input of [
+      { kind: 'anthropic', key: '' },
+      { kind: 'compatible', key: '', baseURL: 'http://example.com/v1', model: 'm' },
+      { kind: 'compatible', key: 'k', baseURL: 'https://example.com/v1?x=1', model: 'm' },
+      { kind: 'compatible', key: '', baseURL: 'https://example.com/v1', model: '' },
+    ] as const) {
+      await expect(connectAnalysis(input)).rejects.toThrow();
+    }
+    expect(writes.steps).toEqual([]);
+  });
+
+  it('stops at the first failed step', async () => {
+    settings.connection = null;
+    settings.backend = 'none';
+    writes.failAt = 'connection:anthropic';
+    await expect(connectAnalysis({ kind: 'anthropic', key: 'sk-test' })).rejects.toThrow();
+    expect(writes.steps).toEqual(['write:https://api.anthropic.com']);
+    expect(settings).toMatchObject({ backend: 'none', connection: null });
   });
 });
 
