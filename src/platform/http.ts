@@ -1,6 +1,12 @@
 // HttpPort → the CapacitorHttp direct API on a device; the fixture stand-in in a browser.
 import { Capacitor, CapacitorHttp, type HttpResponse } from '@capacitor/core';
-import { bodyTooLarge, type HttpPort, type HttpResult } from './httpPort';
+import {
+  bodyTooLarge,
+  type HttpPort,
+  type HttpPostPort,
+  type HttpPostResult,
+  type HttpResult,
+} from './httpPort';
 import { webHttp } from './httpWeb';
 
 const TIMEOUT_MS = 15_000;
@@ -97,3 +103,42 @@ const nativeHttp: HttpPort = {
 };
 
 export const http: HttpPort = Capacitor.isNativePlatform() ? nativeHttp : webHttp;
+
+// Native errors whose request certainly never reached the server.
+const NEVER_SENT = new Set(['UnknownHostException', 'ConnectException', 'SSLHandshakeException']);
+
+// A JSON POST that follows no redirect, so a key is never carried to another URL. Only the error's
+// code is read, never its message, and nothing is logged.
+const nativePost: HttpPostPort = async ({ url, headers, body, readTimeoutMs }) => {
+  let response: HttpResponse;
+  try {
+    response = await CapacitorHttp.request({
+      method: 'POST',
+      url,
+      // Android writes no request body without a Content-Type.
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      data: body,
+      responseType: 'text',
+      disableRedirects: true,
+      connectTimeout: TIMEOUT_MS,
+      readTimeout: readTimeoutMs,
+    });
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code === 'SocketTimeoutException') {
+      return { ok: false, error: 'timeout', sent: true };
+    }
+    return { ok: false, error: 'network', sent: typeof code !== 'string' || !NEVER_SENT.has(code) };
+  }
+  // JSON bodies arrive already parsed.
+  const text =
+    typeof response.data === 'string' ? response.data : (JSON.stringify(response.data) ?? '');
+  return { ok: true, status: response.status, headers: response.headers ?? {}, text };
+};
+
+// Real providers are reached only from the app: the browser makes no request at all.
+const NOT_SENT: HttpPostResult = { ok: false, error: 'network', sent: false };
+
+export const httpPost: HttpPostPort = Capacitor.isNativePlatform()
+  ? nativePost
+  : async () => NOT_SENT;
