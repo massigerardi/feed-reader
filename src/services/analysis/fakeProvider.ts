@@ -84,7 +84,9 @@ export function createFakeProvider(connection: Connection): AnalysisProvider {
         return {
           ok: false,
           ...failure,
-          usage: failure.billed ? { input: 100 + 50 * n, output: 0 } : null,
+          // A billed refusal reports its count; a timed-out request never gets one back, so its
+          // booking stays counted as an estimate.
+          usage: failure.billed && mode !== 'timeout' ? { input: 100 + 50 * n, output: 0 } : null,
         };
       }
       if (mode === 'slow') {
