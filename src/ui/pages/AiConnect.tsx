@@ -14,7 +14,7 @@ import {
 } from '@ionic/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { alertCircleOutline, checkmarkCircleOutline } from 'ionicons/icons';
-import { useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import type { Connection, FailureKind } from '../../core';
 import {
   agreeToDisclosure,
@@ -60,10 +60,20 @@ function testError(kind: FailureKind | null): string {
   }
 }
 
+type KeyFieldProps = {
+  connection: Connection;
+  // A key test is running: no save starts until it ends, so its result is never shown for a key
+  // saved meanwhile.
+  testRunning: boolean;
+  onSavingChange: (saving: boolean) => void;
+  // A new key is saved, so any earlier test result no longer applies.
+  onSaved: () => void;
+};
+
 // The API key of the saved connection (SET-02): masked, with no reveal, and held in this field only
 // until it is saved or the page is left. The saved key is never read back; the page only asks
-// whether one exists.
-function KeyField({ connection }: { connection: Connection }) {
+// whether one exists. The keyboard's action key saves too, as in the add-feed sheet.
+function KeyField({ connection, testRunning, onSavingChange, onSaved }: KeyFieldProps) {
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const keySaved = useKeySaved(connection);
@@ -71,25 +81,36 @@ function KeyField({ connection }: { connection: Connection }) {
   const [saving, setSaving] = useState(false);
   const copy = strings.ai.connect;
   const trimmed = key.trim();
+  const canSave = trimmed !== '' && !saving && !testRunning;
 
   useIonViewWillLeave(() => setKey(''));
 
-  const save = async () => {
-    setSaving(true);
+  const changeSaving = (next: boolean) => {
+    setSaving(next);
+    onSavingChange(next);
+  };
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSave) {
+      return;
+    }
+    changeSaving(true);
     try {
       await saveAnalysisKey(trimmed);
       setKey('');
       queryClient.setQueryData([...AI_KEY_SAVED_QUERY_KEY, connection], true);
+      onSaved();
       await toast({ message: copy.keySaved });
     } catch {
       await toast({ message: copy.keySaveFailed });
     } finally {
-      setSaving(false);
+      changeSaving(false);
     }
   };
 
   return (
-    <div className="ai-connect-key">
+    <form className="ai-connect-key" noValidate onSubmit={(event) => void save(event)}>
       <IonInput
         label={copy.keyLabel}
         labelPlacement="stacked"
@@ -103,10 +124,10 @@ function KeyField({ connection }: { connection: Connection }) {
         disabled={saving}
         onIonInput={(event) => setKey(event.detail.value ?? '')}
       />
-      <IonButton expand="block" disabled={trimmed === '' || saving} onClick={() => void save()}>
+      <IonButton type="submit" expand="block" disabled={!canSave}>
         {copy.saveKey}
       </IonButton>
-    </div>
+    </form>
   );
 }
 
@@ -120,6 +141,7 @@ export function AiConnect() {
   const consent = useQuery({ queryKey: CONSENT_QUERY_KEY, queryFn: hasCurrentConsent });
   const { data: connection } = useSavedConnection();
   const [saving, setSaving] = useState(false);
+  const [keySaving, setKeySaving] = useState(false);
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
   const copy = strings.ai.disclosure;
 
@@ -192,11 +214,18 @@ export function AiConnect() {
         )}
         {consent.data === true && (
           <div className="ai-connect">
-            {connection && needsKey(connection) && <KeyField connection={connection} />}
+            {connection && needsKey(connection) && (
+              <KeyField
+                connection={connection}
+                testRunning={test.kind === 'running'}
+                onSavingChange={setKeySaving}
+                onSaved={() => setTest({ kind: 'idle' })}
+              />
+            )}
             <IonButton
               expand="block"
               fill="outline"
-              disabled={test.kind === 'running'}
+              disabled={test.kind === 'running' || keySaving}
               onClick={() => void runTest()}
             >
               {strings.ai.test.button}

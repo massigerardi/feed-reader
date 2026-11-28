@@ -25,6 +25,7 @@
 }
 
 .ai-connect > ion-button {
+  min-height: 48px;
   margin-top: 16px;
 }
 

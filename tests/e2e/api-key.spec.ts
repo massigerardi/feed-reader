@@ -72,6 +72,8 @@ const keyField = (page: Page) => shownPage(page).locator('.ai-connect-key ion-in
 const keyInput = (page: Page) => keyField(page).locator('input');
 const saveKey = (page: Page) =>
   shownPage(page).locator('ion-button').filter({ hasText: strings.ai.connect.saveKey });
+const testKey = (page: Page) => shownPage(page).locator('.ai-connect > ion-button');
+const testResult = (page: Page) => shownPage(page).locator('.ai-connect-result');
 const removeButton = (page: Page) => shownPage(page).locator('.ai-analysis-remove ion-button');
 const alert = (page: Page) => page.locator('ion-alert');
 const toast = (page: Page) => page.locator('ion-toast');
@@ -224,6 +226,68 @@ test('a typed key is dropped when the page is left unsaved', async ({ page }) =>
   await expect(page).toHaveURL(/\/settings\/ai\/connect$/);
   await expect(keyInput(page)).toHaveValue('');
   expect(await stored(page, KEY_ENTRY)).toBeNull();
+});
+
+test('saving a new key clears the last test result, both a failure and a pass', async ({
+  page,
+}) => {
+  await seed(page, { key: { origin: ANTHROPIC, key: 'sk-old' } });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('moded') === null) {
+      sessionStorage.setItem('moded', '1');
+      localStorage.setItem('fake.ai.mode', 'auth');
+    }
+  });
+  await page.goto('/settings/ai/connect');
+  await expect(keyField(page)).toHaveCount(1);
+  expect((await testKey(page).boundingBox())?.height).toBeGreaterThanOrEqual(48);
+
+  await testKey(page).click();
+  await expect(testResult(page)).toHaveText(strings.ai.test.errors.auth);
+  await keyInput(page).fill(CANARY);
+  await saveKey(page).click();
+  await expect(toast(page)).toHaveText(strings.ai.connect.keySaved);
+  await expect(testResult(page)).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.setItem('fake.ai.mode', 'ok'));
+  await testKey(page).click();
+  await expect(testResult(page)).toHaveText(strings.ai.test.ok);
+  await keyInput(page).fill('sk-another');
+  await saveKey(page).click();
+  await expect(testResult(page)).toHaveCount(0);
+});
+
+test('no key can be saved while a key test runs', async ({ page }) => {
+  await seed(page, { key: { origin: ANTHROPIC, key: 'sk-old' } });
+  await page.goto('/settings/ai/connect');
+  await expect(keyField(page)).toHaveCount(1);
+  await page.evaluate(() => localStorage.setItem('fake.ai.mode', 'slow'));
+  await keyInput(page).fill(CANARY);
+  await testKey(page).click();
+  await expect(testResult(page)).toHaveText(strings.ai.test.running);
+  await expect(saveKey(page)).toHaveAttribute('disabled', '');
+  await keyInput(page).press('Enter');
+  await expect(testResult(page)).toHaveText(strings.ai.test.ok);
+  // Nothing was saved during the test: the old key is still there.
+  expect(JSON.parse((await stored(page, KEY_ENTRY)) ?? 'null')).toEqual({
+    origin: ANTHROPIC,
+    key: 'sk-old',
+  });
+  await expect(saveKey(page)).not.toHaveAttribute('disabled');
+});
+
+test("the keyboard's action key saves the key", async ({ page }) => {
+  await seed(page);
+  await page.goto('/settings/ai/connect');
+  await keyInput(page).fill(CANARY);
+  await keyInput(page).press('Enter');
+  await expect(toast(page)).toHaveText(strings.ai.connect.keySaved);
+  await expect(keyInput(page)).toHaveValue('');
+  expect(JSON.parse((await stored(page, KEY_ENTRY)) ?? 'null')).toEqual({
+    origin: ANTHROPIC,
+    key: CANARY,
+  });
+  expect(await page.evaluate(() => location.pathname)).toBe('/settings/ai/connect');
 });
 
 test('a failed save says so and keeps the typed key in the field only', async ({ page }) => {
