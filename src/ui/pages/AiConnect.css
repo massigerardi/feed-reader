@@ -114,7 +114,6 @@
   flex-shrink: 0;
   margin-top: 2px;
   font-size: 16px;
-  color: var(--ion-color-warning-shade, var(--ion-color-warning));
 }
 
 .ai-connect-form ion-button {

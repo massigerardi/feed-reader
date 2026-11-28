@@ -192,12 +192,22 @@ function ConnectForm({ onConnected }: ConnectFormProps) {
   const trimmedModel = model.trim();
   const keyMissing = !compatible && trimmedKey === '';
   const modelMissing = compatible && trimmedModel === '';
-  const addressOk = !compatible || checkBaseUrl(baseURL).ok;
+  const address = checkBaseUrl(baseURL);
+  const addressOk = !compatible || address.ok;
   const canSave = provider !== null && !keyMissing && !modelMissing && addressOk && !saving;
 
   useIonViewWillLeave(() => setKey(''));
 
   const shownAddressError = shownAddress === null ? null : addressError(shownAddress);
+
+  // A key typed for one provider is never kept for another, so it cannot be sent to the wrong
+  // server; the fields' errors start over too.
+  const changeProvider = (next: ProviderKind) => {
+    setProvider(next);
+    setKey('');
+    setKeyTouched(false);
+    setModelTouched(false);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -238,7 +248,7 @@ function ConnectForm({ onConnected }: ConnectFormProps) {
         <IonRadioGroup
           name="ai-provider"
           value={provider}
-          onIonChange={(event) => setProvider(event.detail.value as ProviderKind)}
+          onIonChange={(event) => changeProvider(event.detail.value as ProviderKind)}
         >
           <IonListHeader>
             <IonLabel>{copy.providerHeader}</IonLabel>
@@ -303,8 +313,9 @@ function ConnectForm({ onConnected }: ConnectFormProps) {
             // The element's own value: a blur right after typing can come before the re-render.
             onIonBlur={(event) => setShownAddress(checkBaseUrl(String(event.target.value ?? '')))}
           />
-          {shownAddress?.ok === true && shownAddress.cleartext && (
-            <p className="ai-connect-cleartext" role="note">
+          {/* Shown as soon as the address is a local http one, so it is read before any save. */}
+          {address.ok && address.cleartext && (
+            <p className="ai-connect-cleartext" role="status">
               <IonIcon icon={warningOutline} aria-hidden="true" />
               {copy.cleartext}
             </p>

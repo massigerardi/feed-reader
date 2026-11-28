@@ -226,7 +226,11 @@ test('a keyless compatible server on the local network connects with a cleartext
   await expect(modelInput(page)).toHaveAttribute('placeholder', copy.modelPlaceholder);
   await expect(turnOn(page)).toHaveAttribute('disabled', '');
 
-  await enterAddress(page, LAN_URL);
+  // The warning shows while the local address is typed, before the field is left.
+  await addressInput(page).fill(LAN_URL);
+  await expect(cleartext(page)).toHaveText(copy.cleartext);
+  await expect(cleartext(page)).toHaveAttribute('role', 'status');
+  await addressInput(page).blur();
   await expect(cleartext(page)).toHaveText(copy.cleartext);
   await expect(cleartext(page).locator('ion-icon')).toHaveCount(1);
   await expect(turnOn(page)).toHaveAttribute('disabled', '');
@@ -379,5 +383,33 @@ test('the typed key is emptied when the page is left', async ({ page }) => {
       .locator('input[type="password"]')
       .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
   ).not.toContain(CANARY);
+  expect(await stored(page, KEY_ENTRY)).toBeNull();
+});
+
+test('a key typed for one provider is emptied when another provider is chosen', async ({
+  page,
+}) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+  await expect(turnOn(page)).not.toHaveAttribute('disabled');
+
+  await providerRadio(page, 'openai').click();
+  await expect(keyInput(page)).toHaveValue('');
+  await expect(turnOn(page)).toHaveAttribute('disabled', '');
+  // The field starts over: no error before it is touched.
+  await expect(keyField(page).getByText(copy.errors.keyRequired)).toHaveCount(0);
+
+  await keyInput(page).fill(CANARY);
+  await providerRadio(page, 'compatible').click();
+  await expect(keyInput(page)).toHaveValue('');
+  await enterAddress(page, 'https://openrouter.ai/api/v1');
+  await modelInput(page).fill('m');
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  expect(JSON.parse((await stored(page, CONNECTION_KEY)) ?? 'null')).toMatchObject({
+    kind: 'compatible',
+    hasKey: false,
+  });
   expect(await stored(page, KEY_ENTRY)).toBeNull();
 });
