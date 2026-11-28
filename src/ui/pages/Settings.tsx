@@ -75,9 +75,9 @@ function useAiNote(): string | null {
 }
 
 // The app's Settings (UI-SPEC "Settings page"), full screen above the tabs: the AI analysis entry,
-// which opens the backend picker; the Appearance section with the theme for the whole app and the reader text size, with a preview at that size,
-// which are the same values the reader's Aa sheet changes; and the Images section with Load images
-// automatically (D-02). Each applies at once.
+// which opens the backend picker; the Appearance section with the theme for the whole app and the
+// reader text size, with a preview at that size, which are the same values the reader's Aa sheet
+// changes; and the Images section with Load images automatically (D-02). Each applies at once.
 export function Settings() {
   const router = useIonRouter();
   const aiNote = useAiNote();
@@ -108,7 +108,11 @@ export function Settings() {
           <IonItem button detail onClick={() => router.push(AI_SETTINGS_PATH)}>
             <IonIcon slot="start" icon={sparklesOutline} aria-hidden="true" />
             <IonLabel>{strings.settings.ai}</IonLabel>
-            {aiNote !== null && <IonNote slot="end">{aiNote}</IonNote>}
+            {aiNote !== null && (
+              <IonNote slot="end" className="settings-ai-note">
+                {aiNote}
+              </IonNote>
+            )}
           </IonItem>
         </IonList>
         <IonList lines="none">

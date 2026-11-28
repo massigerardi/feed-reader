@@ -21,3 +21,8 @@
   color: var(--ion-color-medium);
   font-size: 14px;
 }
+
+/* The AI analysis entry's note at the smallest text size, like the Feed settings country row. */
+.settings-ai-note {
+  font-size: 14px;
+}
