@@ -82,9 +82,9 @@
   line-height: 20px;
 }
 
-/* Today's tokens against the daily limit, under the Today rows. */
+/* Today's tokens against the daily limit, under the Today rows, 16px clear of This month. */
 .ai-usage-limit {
-  margin: 8px 16px 0;
+  margin: 8px 16px 16px;
 }
 
 .ai-usage-limit-text {
