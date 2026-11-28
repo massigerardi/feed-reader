@@ -691,7 +691,9 @@ connection is saved, with Remove API key (outlined danger, `trashOutline`, 48px 
 API key?" alert (Keep key, Remove key), `removeAnalysisKey()` runs `deleteApiKey()`, `setAiBackend('none')`,
 `setConnection(null)`, then `analysisSettingsChanged()` without awaiting it; the page sets `AI_BACKEND_QUERY_KEY` and
 `AI_CONNECTION_QUERY_KEY`, invalidates `AI_KEY_SAVED_QUERY_KEY` and shows "API key removed", or on any failure "Couldn't
-remove the key. Try again." with nothing changed on screen. The consent record and stored categories stay.
+remove the key. Try again." with nothing changed on screen. The consent record and stored categories stay. For a saved
+connection with no key (a keyless compatible server, AI-03) the same button and alert use `strings.ai.removeConnection`
+("Remove connection", "Remove connection?", "Connection removed", …) instead, since there is no key to delete.
 `capacitor.config.ts` sets `loggingBehavior: 'none'`, so the bridge logs no plugin call in any build.
 `tests/build/analysis-config.test.ts` guards that, `CapacitorHttp.enabled: false` and the backup allow-lists (exactly the
 two includes in `backup_rules.xml` and in both sections of `data_extraction_rules.xml`). `tests/e2e/api-key.spec.ts` checks
@@ -723,8 +725,8 @@ userPrompt(articles)`, `Output.object` over `wireJsonSchema(false)` validating o
 output setting and the outermost `{…}` of the text; `maxRetries: 0`; no tools, timeout or streaming), reads usage and
 the finish reason before the output and passes the items through `validateItems`; `cloudProvider(config, post)` wraps
 it as an `AnalysisProvider`. Failures keep only codes, never provider text: 401/403 `auth`; 402, or a 429 with the
-no-credit marker, `quota`; another 429 (with `retryAfterMs` from `retry-after`) and 529 `rate-limit`; 400/404/413/422
-`bad-request` (all unbilled); any other 5xx `server`, billed; transport `network` / `timeout` billed as sent, `redirect`
+no-credit marker, `quota`; another 429 (with `retryAfterMs` from `retry-after`) and 529 `rate-limit`; any other 4xx
+(400, 404, 413, 422 …) `bad-request` (all unbilled); any other 5xx `server`, billed; transport `network` / `timeout` billed as sent, `redirect`
 unbilled, `blocked-url` an unbilled `bad-request`; a `length` finish `truncated`, `content-filter` `refused`, empty or
 non-JSON text `invalid-output` and anything else `unknown`, all billed. Only `models.ts` and `classifyBatch.ts` import
 the SDK, and `index.ts` loads `classifyBatch.ts` with `import()`, so the SDK is a lazy chunk. In the app
@@ -738,9 +740,10 @@ hosts as the parser normalizes them (`0x7f.1` is 127.0.0.1; `127.0.0.1.nip.io` a
 disallowed address gives `bad-address` and no request. After consent with no saved connection, `AiConnect` shows
 `ConnectForm` (`.ai-connect-form`, fields 16px apart): Provider (an `IonRadioGroup`, nothing preselected; the other
 fields appear once one is chosen), for compatible the Base URL (`type="url"`, checked on blur and on submit:
-`addressInvalid`, `addressExtras` or `addressHttp` under it, or the cleartext warning block for a local http address;
-editing hides the last check), the API key (masked like SET-02's; required for Anthropic and OpenAI, optional as
-`keyOptionalLabel` for compatible), for compatible the required Model, and Turn on analysis, disabled until the required
+`addressInvalid`, `addressExtras` or `addressHttp` under it, editing hiding the last check; the cleartext warning block
+shows, in the text colour, as soon as the typed address is a local http one), the API key (masked like SET-02's; required for Anthropic and OpenAI, optional as
+`keyOptionalLabel` for compatible; emptied whenever the provider changes, so a key typed for one is never saved for
+another), for compatible the required Model, and Turn on analysis, disabled until the required
 fields are filled and valid and while a save runs; the keyboard's action key submits. `connectAnalysis(input)` in
 `src/services/analysis/index.ts` runs `writeApiKey(origin, key)` when a key was typed, `setConnection` (the default
 model for Anthropic and OpenAI; for compatible the checked base URL and no `jsonMode`; `hasKey` when a key was typed),
