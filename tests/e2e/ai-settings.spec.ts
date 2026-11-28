@@ -255,6 +255,15 @@ test('without a saved connection, Own API key opens the connect page and stores 
   await expect(pageTitle(page)).toHaveText([strings.ai.connect.title]);
   expect(await stored(page, BACKEND_KEY)).toBeNull();
 
+  // After agreeing there is nothing to enter or test yet: a note, and no Test key that can only fail.
+  await shownPage(page).getByRole('button', { name: strings.ai.disclosure.agree }).click();
+  await expect(shownPage(page).locator('.ai-connect-note')).toHaveText(
+    strings.ai.connect.noConnection,
+  );
+  await expect(shownPage(page).locator('ion-button')).toHaveCount(0);
+  await expect(shownPage(page).locator('ion-input')).toHaveCount(0);
+  expect(await stored(page, BACKEND_KEY)).toBeNull();
+
   await goBack(page, strings.ai.title);
   await expect(page).toHaveURL(/\/settings\/ai$/);
   await expectChecked(page, 'none');

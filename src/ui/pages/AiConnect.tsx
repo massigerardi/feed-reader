@@ -132,8 +132,9 @@ function KeyField({ connection, testRunning, onSavingChange, onSaved }: KeyField
 }
 
 // The disclosure, which must be agreed on this phone before anything is sent (D-12, D-32), and,
-// once agreed, the key of the saved connection and its test. The connect form comes with SET-03,
-// SET-04 and AI-03.
+// once agreed, the key of the saved connection and its test. With no saved connection there is
+// nothing to enter or test, so the page says so. The connect form comes with SET-03, SET-04 and
+// AI-03.
 export function AiConnect() {
   const router = useIonRouter();
   const queryClient = useQueryClient();
@@ -212,9 +213,14 @@ export function AiConnect() {
             </div>
           </div>
         )}
-        {consent.data === true && (
+        {consent.data === true && connection === null && (
           <div className="ai-connect">
-            {connection && needsKey(connection) && (
+            <p className="ai-connect-note">{strings.ai.connect.noConnection}</p>
+          </div>
+        )}
+        {consent.data === true && connection && (
+          <div className="ai-connect">
+            {needsKey(connection) && (
               <KeyField
                 connection={connection}
                 testRunning={test.kind === 'running'}

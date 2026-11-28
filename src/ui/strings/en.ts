@@ -341,6 +341,8 @@ export const en = {
       saveKey: 'Save key',
       keySaved: 'API key saved',
       keySaveFailed: "Couldn't save the key. Try again.",
+      noConnection:
+        'No AI provider is set up on this phone yet, so there is no key to enter or test.',
     },
     remove: {
       button: 'Remove API key',

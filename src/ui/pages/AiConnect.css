@@ -29,6 +29,10 @@
   margin-top: 16px;
 }
 
+.ai-connect-note {
+  margin: 16px 0 0;
+}
+
 .ai-connect-result {
   display: flex;
   align-items: center;

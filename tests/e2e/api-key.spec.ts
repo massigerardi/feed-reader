@@ -334,9 +334,10 @@ test('with no saved connection, or a keyless one, there is no key field and no R
     localStorage.setItem('capacitor-storage_ai.consent', '1');
   });
   await page.goto('/settings/ai/connect');
-  await expect(saveKey(page).or(shownPage(page).locator('.ai-connect > ion-button'))).toHaveCount(
-    1,
+  await expect(shownPage(page).locator('.ai-connect-note')).toHaveText(
+    strings.ai.connect.noConnection,
   );
+  await expect(shownPage(page).locator('ion-button')).toHaveCount(0);
   await expect(keyField(page)).toHaveCount(0);
   await page.goto('/settings/ai');
   await expect(pageTitle(page)).toHaveText([strings.ai.title]);
