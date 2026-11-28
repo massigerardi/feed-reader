@@ -81,3 +81,31 @@
   font-size: 14px;
   line-height: 20px;
 }
+
+/* Today's tokens against the daily limit, under the Today rows. */
+.ai-usage-limit {
+  margin: 8px 16px 0;
+}
+
+.ai-usage-limit-text {
+  margin: 8px 0 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Daily token limit (SET-06): 24px below Usage, the field, then Save limit 16px under it. */
+.ai-limit {
+  margin: 24px 16px 0;
+}
+
+.ai-limit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ai-limit-form ion-button {
+  min-height: 48px;
+  margin: 0;
+}

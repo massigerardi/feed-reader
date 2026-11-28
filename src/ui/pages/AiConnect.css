@@ -120,3 +120,11 @@
   min-height: 48px;
   margin: 0;
 }
+
+/* The daily token limit that applies once analysis is on, just above Turn on analysis. */
+.ai-connect-limit-note {
+  margin: 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
