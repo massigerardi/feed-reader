@@ -1,0 +1,73 @@
+// The AI backend and the saved connection as TanStack queries. Settings and the AI analysis page both
+// read them here, so the Settings note and the backend picker always agree.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import type { Connection } from '../core';
+import {
+  type AiBackend,
+  readAnalysisBackend,
+  readSavedConnection,
+  setAnalysisBackend,
+} from '../services/analysis';
+
+export const AI_BACKEND_QUERY_KEY = ['ai', 'backend'];
+export const AI_CONNECTION_QUERY_KEY = ['ai', 'connection'];
+
+// Read once per session, like the appearance settings: the query data is the session's value. A
+// local read, so it runs offline too.
+const SESSION_VALUE = {
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: Number.POSITIVE_INFINITY,
+  networkMode: 'always',
+} as const;
+
+export function useAiBackend() {
+  return useQuery({
+    queryKey: AI_BACKEND_QUERY_KEY,
+    queryFn: readAnalysisBackend,
+    ...SESSION_VALUE,
+  });
+}
+
+export function useSavedConnection() {
+  return useQuery({
+    queryKey: AI_CONNECTION_QUERY_KEY,
+    queryFn: readSavedConnection,
+    ...SESSION_VALUE,
+  });
+}
+
+export type EffectiveBackend = {
+  // Own API key only when it is stored and a connection is saved; undefined until both are read.
+  backend: AiBackend | undefined;
+  connection: Connection | null | undefined;
+};
+
+export function useEffectiveBackend(): EffectiveBackend {
+  const { data: stored } = useAiBackend();
+  const { data: connection } = useSavedConnection();
+  if (stored === undefined || connection === undefined) {
+    return { backend: undefined, connection: undefined };
+  }
+  return { backend: stored === 'own-key' && connection !== null ? 'own-key' : 'none', connection };
+}
+
+// Shows the new backend at once, then stores it. When the write fails the previous value comes
+// back and this resolves false.
+export function useSetAiBackend() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (next: AiBackend): Promise<boolean> => {
+      const previous = queryClient.getQueryData<AiBackend>(AI_BACKEND_QUERY_KEY);
+      queryClient.setQueryData(AI_BACKEND_QUERY_KEY, next);
+      try {
+        await setAnalysisBackend(next);
+        return true;
+      } catch {
+        queryClient.setQueryData(AI_BACKEND_QUERY_KEY, previous);
+        return false;
+      }
+    },
+    [queryClient],
+  );
+}
