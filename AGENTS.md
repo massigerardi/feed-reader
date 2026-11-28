@@ -589,7 +589,8 @@ measurements are ignored; a slot that came or went meanwhile is made up for when
 position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
-catalog message and changes nothing). The key field is SET-02 (below); the connect form itself is SET-03, SET-04 and AI-03. `getArticle` returns `categoryKey`,
+catalog message and changes nothing). With no saved connection the agreed page shows only the note
+`ai.connect.noConnection` and no Test key, which could only fail. The key field is SET-02 (below); the connect form itself is SET-03, SET-04 and AI-03. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
