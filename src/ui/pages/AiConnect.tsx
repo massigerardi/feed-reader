@@ -5,16 +5,25 @@ import {
   IonContent,
   IonHeader,
   IonIcon,
+  IonInput,
   IonPage,
   IonTitle,
   IonToolbar,
   useIonRouter,
+  useIonViewWillLeave,
 } from '@ionic/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { alertCircleOutline, checkmarkCircleOutline } from 'ionicons/icons';
 import { useState } from 'react';
-import type { FailureKind } from '../../core';
-import { agreeToDisclosure, hasCurrentConsent, testAnalysisKey } from '../../services/analysis';
+import type { Connection, FailureKind } from '../../core';
+import {
+  agreeToDisclosure,
+  hasCurrentConsent,
+  needsKey,
+  saveAnalysisKey,
+  testAnalysisKey,
+} from '../../services/analysis';
+import { AI_KEY_SAVED_QUERY_KEY, useKeySaved, useSavedConnection } from '../aiQuery';
 import { strings } from '../strings';
 import { TAB_PATHS } from '../tabBar';
 import { useAppToast } from '../useAppToast';
@@ -51,13 +60,65 @@ function testError(kind: FailureKind | null): string {
   }
 }
 
+// The API key of the saved connection (SET-02): masked, with no reveal, and held in this field only
+// until it is saved or the page is left. The saved key is never read back; the page only asks
+// whether one exists.
+function KeyField({ connection }: { connection: Connection }) {
+  const queryClient = useQueryClient();
+  const toast = useAppToast();
+  const keySaved = useKeySaved(connection);
+  const [key, setKey] = useState('');
+  const [saving, setSaving] = useState(false);
+  const copy = strings.ai.connect;
+  const trimmed = key.trim();
+
+  useIonViewWillLeave(() => setKey(''));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await saveAnalysisKey(trimmed);
+      setKey('');
+      queryClient.setQueryData([...AI_KEY_SAVED_QUERY_KEY, connection], true);
+      await toast({ message: copy.keySaved });
+    } catch {
+      await toast({ message: copy.keySaveFailed });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="ai-connect-key">
+      <IonInput
+        label={copy.keyLabel}
+        labelPlacement="stacked"
+        fill="outline"
+        type="password"
+        autocomplete="off"
+        autocorrect={false}
+        spellcheck={false}
+        helperText={keySaved.data === true ? copy.keepKey : undefined}
+        value={key}
+        disabled={saving}
+        onIonInput={(event) => setKey(event.detail.value ?? '')}
+      />
+      <IonButton expand="block" disabled={trimmed === '' || saving} onClick={() => void save()}>
+        {copy.saveKey}
+      </IonButton>
+    </div>
+  );
+}
+
 // The disclosure, which must be agreed on this phone before anything is sent (D-12, D-32), and,
-// once agreed, the key test of the saved connection. The connect form comes with SET-01 to SET-04.
+// once agreed, the key of the saved connection and its test. The connect form comes with SET-03,
+// SET-04 and AI-03.
 export function AiConnect() {
   const router = useIonRouter();
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const consent = useQuery({ queryKey: CONSENT_QUERY_KEY, queryFn: hasCurrentConsent });
+  const { data: connection } = useSavedConnection();
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
   const copy = strings.ai.disclosure;
@@ -131,6 +192,7 @@ export function AiConnect() {
         )}
         {consent.data === true && (
           <div className="ai-connect">
+            {connection && needsKey(connection) && <KeyField connection={connection} />}
             <IonButton
               expand="block"
               fill="outline"

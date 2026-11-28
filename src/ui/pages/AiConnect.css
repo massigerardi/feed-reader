@@ -45,3 +45,16 @@
 .ai-connect-result--failed {
   color: var(--ion-color-danger);
 }
+
+/* The key field, then Save key under it. */
+.ai-connect-key {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.ai-connect-key ion-button {
+  min-height: 48px;
+  margin: 0;
+}

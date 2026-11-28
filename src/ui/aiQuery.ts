@@ -5,6 +5,7 @@ import { useCallback } from 'react';
 import type { Connection } from '../core';
 import {
   type AiBackend,
+  hasSavedKey,
   readAnalysisBackend,
   readSavedConnection,
   setAnalysisBackend,
@@ -12,6 +13,9 @@ import {
 
 export const AI_BACKEND_QUERY_KEY = ['ai', 'backend'];
 export const AI_CONNECTION_QUERY_KEY = ['ai', 'connection'];
+// Whether a key is saved for a connection's origin, keyed under this by the connection. Only the
+// answer is held here, never the key.
+export const AI_KEY_SAVED_QUERY_KEY = ['ai', 'keySaved'];
 
 // Read once per session, like the appearance settings: the query data is the session's value. A
 // local read, so it runs offline too.
@@ -34,6 +38,15 @@ export function useSavedConnection() {
     queryKey: AI_CONNECTION_QUERY_KEY,
     queryFn: readSavedConnection,
     ...SESSION_VALUE,
+  });
+}
+
+// Whether secure storage keeps a key for the connection; read only for a saved connection.
+export function useKeySaved(connection: Connection | null | undefined) {
+  return useQuery({
+    queryKey: [...AI_KEY_SAVED_QUERY_KEY, connection ?? null],
+    queryFn: () => (connection ? hasSavedKey(connection) : false),
+    enabled: connection !== undefined && connection !== null,
   });
 }
 

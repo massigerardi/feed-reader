@@ -1,6 +1,16 @@
-/* The tab bar is hidden here, so the list clears the navigation bar itself. */
-.ai-analysis-list {
+/* The tab bar is hidden here, so the last section clears the navigation bar itself. */
+.ai-analysis-list:last-child {
   padding-bottom: calc(16px + var(--ion-safe-area-bottom, 0px));
+}
+
+.ai-analysis-remove {
+  margin: 48px 16px calc(16px + var(--ion-safe-area-bottom, 0px));
+}
+
+/* Without the button's own margin, so it spans the section, and at least 48px tall. */
+.ai-analysis-remove ion-button {
+  min-height: 48px;
+  margin: 0;
 }
 
 /* Each option's name and helper wrap in full, at any width or font scale (E7/long-text). */
