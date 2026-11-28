@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'app.ambulando.feedreader',
   appName: 'feed-reader',
   webDir: 'dist',
+  // The bridge logs no plugin calls in any build, so a stored secret never reaches logcat (SET-02).
+  loggingBehavior: 'none',
   plugins: {
     CapacitorHttp: {
       enabled: false,
