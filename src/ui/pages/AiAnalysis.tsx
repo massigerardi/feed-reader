@@ -19,7 +19,7 @@ import {
 } from '@ionic/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { trashOutline } from 'ionicons/icons';
-import { type AiBackend, removeAnalysisKey } from '../../services/analysis';
+import { type AiBackend, needsKey, removeAnalysisKey } from '../../services/analysis';
 import {
   AI_BACKEND_QUERY_KEY,
   AI_CONNECTION_QUERY_KEY,
@@ -45,6 +45,9 @@ export function AiAnalysis() {
   const { backend, connection } = useEffectiveBackend();
   const setBackend = useSetAiBackend();
   const copy = strings.ai.backend;
+  // A keyless connection has no key to remove, so its removal speaks of the connection.
+  const removeCopy =
+    connection && !needsKey(connection) ? strings.ai.removeConnection : strings.ai.remove;
 
   const choose = async (group: HTMLIonRadioGroupElement, next: AiBackend) => {
     if (backend === undefined || next === backend) {
@@ -69,23 +72,23 @@ export function AiAnalysis() {
     try {
       await removeAnalysisKey();
     } catch {
-      await toast({ message: strings.ai.remove.failed });
+      await toast({ message: removeCopy.failed });
       return;
     }
     queryClient.setQueryData(AI_BACKEND_QUERY_KEY, 'none');
     queryClient.setQueryData(AI_CONNECTION_QUERY_KEY, null);
     void queryClient.invalidateQueries({ queryKey: AI_KEY_SAVED_QUERY_KEY });
-    await toast({ message: strings.ai.remove.done });
+    await toast({ message: removeCopy.done });
   };
 
   const confirmRemove = () =>
     void presentAlert({
-      header: strings.ai.remove.header,
-      message: strings.ai.remove.message,
+      header: removeCopy.header,
+      message: removeCopy.message,
       buttons: [
-        { text: strings.ai.remove.keep, role: 'cancel' },
+        { text: removeCopy.keep, role: 'cancel' },
         {
-          text: strings.ai.remove.confirm,
+          text: removeCopy.confirm,
           role: 'destructive',
           cssClass: 'alert-button-danger',
           handler: () => void remove(),
@@ -132,7 +135,7 @@ export function AiAnalysis() {
           <div className="ai-analysis-remove">
             <IonButton expand="block" fill="outline" color="danger" onClick={confirmRemove}>
               <IonIcon slot="start" icon={trashOutline} aria-hidden="true" />
-              {strings.ai.remove.button}
+              {removeCopy.button}
             </IonButton>
           </div>
         )}

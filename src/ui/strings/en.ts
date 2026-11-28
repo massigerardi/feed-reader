@@ -372,6 +372,16 @@ export const en = {
       done: 'API key removed',
       failed: "Couldn't remove the key. Try again.",
     },
+    // The same action for a saved connection with no key (a keyless compatible server).
+    removeConnection: {
+      button: 'Remove connection',
+      header: 'Remove connection?',
+      message: 'Analysis stops. Categories already assigned are kept.',
+      confirm: 'Remove',
+      keep: 'Keep',
+      done: 'Connection removed',
+      failed: "Couldn't remove the connection. Try again.",
+    },
     disclosure: {
       consentTitle: 'Before you turn on analysis',
       intro:
