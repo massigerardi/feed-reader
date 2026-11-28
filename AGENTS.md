@@ -497,8 +497,9 @@ turns a reply of 4 or more items with at least half coerced into an `invalid-out
 (`SYSTEM_PROMPT`, the category rules of D-01 to D-07 pinned by its SHA-256 in `tests/core/analysis/prompts.test.ts`
 at `PROMPT_VERSION` 1, and `userPrompt`, the articles as one JSON object). Pending work is derived from stored state,
 never queued: `createAnalysisRepo` in `src/data/repos/analysis.ts` has `pending(limit, now)` (articles of followed
-feeds with no classification, fewer than `MAX_ATTEMPTS` 3 attempts and `next_attempt_at` null or due, newest first
-by the `idx_articles_sort_key` expression then id, with no prompt or taxonomy version condition, D-23, D-28;
+feeds with no classification, fewer than `MAX_ATTEMPTS` 3 attempts, `next_attempt_at` null or due and not older than
+`MAX_ANALYSIS_AGE_MS` (72 hours, below), newest first by the `idx_articles_sort_key` expression then id, with no prompt
+or taxonomy version condition, D-23, D-28;
 each row carries its `sortKey` and `linkSharedInFeed`, below),
 `markStarted(ids)` (attempts + 1, committed before the request) and `saveResults(rows, stamp)` (one transaction:
 the classification stamped with provider, model, versions and the country sent, then the attempt rows deleted).
@@ -559,8 +560,8 @@ when the connection needs one (a cloud provider always, a compatible server when
 when saved for the connection's origin, below), a valid connection (`isValidConnection`: a
 compatible server's base URL must pass `checkBaseUrl`, AI-03), the foreground (`isForeground()` in
 `src/platform/appLifecycle.ts`: `appStateChange` on a device, page visibility in the browser), online, no stored pause or
-running hold, and room under the daily cap (`readRoomUnderCap`, always true until the usage ledger and cap exist, SET-05
-and SET-06). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
+running hold, and room under the daily cap (`readRoomUnderCap`: the usage ledger exists since SET-05, but it is always
+true until the daily cap, SET-06). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
 `AnalysisPauseState` from `src/core/analysis/pause.ts` as JSON; anything malformed reads as no pause), so every instance
 and every reload sees them. `connectionChanged()` (a newly saved connection) and `testPassed()` (a passing key test)
 store no pause and `clearWaits()` (D-30), then request a run; `settingsChanged()` (backend, cap or consent) only requests
@@ -595,7 +596,8 @@ choosing the model are SET-03 and SET-04. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
-with an error, and no line with AI off and no category. Every status or saved event invalidates the active queries under
+with an error, and no line with AI off and no category, nor for an unclassified, not failed article too old to be sent
+(`categoryState` takes its `sortKey` and `now`). Every status or saved event invalidates the active queries under
 `ARTICLE_QUERY_KEY` only, never a list; categories reach rows only through `patchArticleInLists`, and rows carry no
 pending or failed label.
 
@@ -618,8 +620,9 @@ in the donor's feed and once in the article's feed; it deletes the article's `an
 500 articles per call and returns the copied `{ id, categoryKey }`. `PendingArticle.linkSharedInFeed` is true when
 another article of the same feed has the same non-null link. The run groups the window by `(link, country)`, never an
 article with a null link or `linkSharedInFeed`, and widens each group with `pendingTwins(items)`: every unclassified
-article of a followed feed with attempts left and the same link and country, whose link occurs once in its feed,
-whatever its due time or place in the queue. A group is one request item sent as its newest member (sort key, then
+article of a followed feed with attempts left and the same link and country, whose link occurs once in its feed and that
+is not older than `MAX_ANALYSIS_AGE_MS` at `now` (`pendingTwins(items, now)`), whatever its due time or place in the
+queue. A group is one request item sent as its newest member (sort key, then
 id); every member is marked, saved with the item's result, failed or refunded together, each with its own `nextAt`
 from its own attempts and its own `REJECTED` mark; the item goes alone if any member must, counts as already rejected
 if any member is marked `REJECTED`, and `barrenStep` gets the ids of every member. `rejectionStep(streaks, items,
@@ -755,6 +758,41 @@ kept. A saved connection keeps the key field and Test key. The typed key lives o
 save and in `useIonViewWillLeave`. `tests/e2e/ai-connect.spec.ts` covers the browser flow and
 `tests/services/analysis/providers.test.ts` the three providers over a fake native POST.
 
+Usage figures exist (SET-05). The `usage_ledger` table (migration `0015_usage_ledger`: `day` as the device-local
+`YYYY-MM-DD`, `provider_id`, and `input_tokens`, `output_tokens`, `reserved_tokens`, `requests`, `articles`, primary key
+`(day, provider_id)`) is written only by `createUsageRepo` in `src/data/repos/usage.ts`, on the write queue: `book({ day,
+providerId, tokens })` adds an estimate to `reserved_tokens` and 1 to `requests` (no cap check; SET-06 adds it),
+`settle({ day, providerId, reserved, articles }, settlement)` with `actual` (adds the reported input and output, removes
+the booking), `release` (removes it) or `keep` (leaves it counted as an estimate), always adding `articles`, and
+`addArticles` for results copied by link. `localDay(now)` gives the day; `dayUsage(day)` and `monthUsage('YYYY-MM')` sum
+every provider into `{ articles, tokens, estimated, requests }` (tokens = input + output + reserved, estimated =
+reserved, 0 with no rows), and `hasRows()` says whether anything was recorded. `requestEstimate(prompts,
+outputHeadroom)` in `src/core/analysis/batching.ts` is `estimateTokens(SYSTEM_PROMPT + userPrompt(prompts)) +
+maxOutputTokensFor(n) + outputHeadroom`. `runAnalysis` (dep `usage`, which the controller gets from
+`ControllerDeps.getUsageRepo`) books every request on `localDay(now())` under `provider.id` before `markStarted`, and
+settles it on that same day with `settlementOf(outcome)`: `actual` when the outcome has usage, else `release` for an
+unbilled failure, else `keep`, with `articles` the rows stored from the reply (every group member); every
+`reuseByLink` copy is counted with `addArticles`. `testAnalysisKey()` books and settles its one request the same way,
+with 0 articles. `analysisUsage(now)` in `src/services/analysis/index.ts` returns `{ today, month, hasRows }`; the figures
+never leave the device. `useAnalysisUsage()` in `src/ui/aiQuery.ts` (`AI_USAGE_QUERY_KEY`, no retry) is refetched on every
+entry to the AI analysis page and invalidated on every `subscribeAnalysis` event while it is mounted. The page shows the
+Usage section after the backend picker and before Remove API key, only when a connection is saved or the ledger has
+rows, and nothing until it is read or when the read failed: an `IonListHeader` "Usage", then Today and This month
+(`.ai-usage-group`, a 16/500 title), each with Articles analyzed and Tokens used (`formatNumber`, the catalog's
+`Intl.NumberFormat`), a 14px medium "Includes {count} estimated" under Tokens used while that group's estimate is above 0,
+and the help text (`strings.ai.usage`).
+
+Articles older than 72 hours are not analyzed (user addition to SET-05; it replaces D-13's "every stored article").
+`MAX_ANALYSIS_AGE_MS` (72 h) in `src/data/repos/analysis.ts`: an article whose `COALESCE(published_at, fetched_at)` is more
+than that before now is too old; exactly 72 h, or a future date, is not. `pending`, `countPending`, `nextDueAt` and
+`pendingTwins` add `sortKey >= now - MAX_ANALYSIS_AGE_MS` on the same sort-key expression (the queue is a range read of
+`idx_articles_sort_key`), so a too-old article is never sent, marked, counted as pending (the status is not `cap`,
+`offline` or `retry-later` for it) nor arms a timer. `reuseByLink`, `countFailed`, `sweepStuck`, `saveResults`, `fail`,
+`refund` and `clearWaits` have no age condition: a too-old article can still get a result copied by link (counted in
+Articles analyzed), a failed one stays failed, a reply in flight is saved, and no `analysis_state` row is deleted or
+rewritten. The reader shows no category line for it (above). E2E specs that analyze the January 2026 fixtures pin the page
+clock near them (`page.clock.install({ time: FIXTURE_CLOCK })`); the fixture dates are never changed.
+
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
 
@@ -856,7 +894,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   match, football: sport; council, election, government, parliament: politics; chip, software, phone, app: tech;
   else other). `localStorage` key `fake.ai.mode` makes it answer like a failing provider, with the billed flag that
   provider would report: `ok` (default), `auth`, `quota`, `rate-limit` (retry-after 2 minutes), `bad-request`,
-  `redirect`, `network` and `server` (none billed), `timeout` and `refused` (billed), `unusable` (a reply with no
+  `redirect`, `network` and `server` (none billed), `timeout` (billed, no usage reported, so its booking stays an
+  estimate) and `refused` (billed, with usage), `unusable` (a reply with no
   items), `slow` (answers after 1.5 s) and `expensive` (a large token count). An analysis run starts on load, on a
   `visibilitychange` to visible, on the window's `online` and `offline` events, after a refresh and after an added
   feed. Offline, secure storage's web code cannot load on first use, so a run started offline in a fresh page reads
@@ -976,6 +1015,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   anything is stored. A stored result is never
   sent again; results are copied only by `reuseByLink`. `article_classification` and `analysis_state`
   are written only by the analysis repository.
+- `usage_ledger` is written only by the usage repository (`src/data/repos/usage.ts`). Every request to a provider,
+  the key test's too, books its `requestEstimate` before it is sent and is settled on its booking day once it ends.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
   and `data_extraction_rules.xml`. It covers the SQLite databases and
   `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase
