@@ -3,6 +3,47 @@
   padding-bottom: calc(16px + var(--ion-safe-area-bottom, 0px));
 }
 
+/* Usage (SET-05): 24px below the backend picker, each group named above its two rows. */
+.ai-usage {
+  margin-top: 24px;
+}
+
+.ai-usage-group-title {
+  margin: 8px 16px 0;
+  color: var(--ion-text-color);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+/* The value, with its estimate under it, at the end of the row. */
+.ai-usage-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: end;
+}
+
+.ai-usage-value ion-note,
+ion-note.ai-usage-value {
+  color: var(--ion-text-color);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.ai-usage-estimated {
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ai-usage-help {
+  margin: 8px 16px 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .ai-analysis-remove {
   margin: 48px 16px calc(16px + var(--ion-safe-area-bottom, 0px));
 }
