@@ -679,10 +679,11 @@ controller's key gate is `readKeyPresent(connection)`, wired to `hasSavedKey(con
 `missing-key`; the gate order is unchanged. After consent, `AiConnect` shows the key field above Test key while a saved
 connection needs a key (where Enter key and Check key lead): an `IonInput` "API key" with `type="password"`,
 `autocomplete="off"`, `autocorrect` off and no spellcheck or reveal button, the helper "Leave empty to keep the saved key."
-when `useKeySaved(connection)` (`AI_KEY_SAVED_QUERY_KEY` in `src/ui/aiQuery.ts`, a yes/no only) finds one, and Save key,
-disabled while the trimmed value is empty or saving. `saveAnalysisKey(key)` writes it for the saved connection's origin and
-calls `analysisConnectionChanged()` without awaiting it; the page then empties the field and shows "API key saved", or
-"Couldn't save the key. Try again." with the field kept. The typed key lives only in the field's state, emptied after a
+when `useKeySaved(connection)` (`AI_KEY_SAVED_QUERY_KEY` in `src/ui/aiQuery.ts`, a yes/no only) finds one, and Save key
+(48px, like Test key), disabled while the trimmed value is empty, a save runs or a key test runs (Test key is disabled
+during a save); the field is a form, so the keyboard's action key saves too. `saveAnalysisKey(key)` writes it for the
+saved connection's origin and calls `analysisConnectionChanged()` without awaiting it; the page then empties the field,
+clears the last Test key result and shows "API key saved", or "Couldn't save the key. Try again." with the field kept. The typed key lives only in the field's state, emptied after a
 save and in `useIonViewWillLeave`; no code reads the stored key back into the UI. The AI analysis page ends, only while a
 connection is saved, with Remove API key (outlined danger, `trashOutline`, 48px above it and 48px tall); after the "Remove
 API key?" alert (Keep key, Remove key), `removeAnalysisKey()` runs `deleteApiKey()`, `setAiBackend('none')`,
