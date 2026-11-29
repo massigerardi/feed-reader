@@ -28,8 +28,13 @@ import {
 } from '../../platform/secretStore';
 import { appDatabase } from '../database';
 import { applyFeedSuggestions } from '../feeds';
-import { checkBaseUrl } from './baseUrl';
-import { type ConnectInput, connectionOrigin, draftConnection } from './connection';
+import {
+  type ConnectInput,
+  connectionOrigin,
+  draftConnection,
+  isValidConnection,
+  sameConnection,
+} from './connection';
 import { type AnalysisEvent, createAnalysisController } from './controller';
 import { createProvider, providerWithKey } from './providerFactory';
 import { runAnalysis } from './runAnalysis';
@@ -43,6 +48,7 @@ export {
   type ConnectInput,
   connectionOrigin,
   DEFAULT_MODELS,
+  isValidConnection,
   needsKey,
   PROVIDER_ORIGINS,
 } from './connection';
@@ -95,12 +101,6 @@ function emit(event: AnalysisEvent): void {
 function newRef(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(REF_BYTES));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-// A compatible server's base URL must pass the base URL policy (D-18), also when it was restored or
-// edited by hand.
-export function isValidConnection(connection: Connection): boolean {
-  return connection.kind !== 'compatible' || checkBaseUrl(connection.baseURL ?? '').ok;
 }
 
 // Whether secure storage keeps a key for the connection's origin. A connection whose origin cannot
@@ -271,11 +271,13 @@ export async function testAnalysisKey(): Promise<TestResult> {
   }
   const deps = await testDeps((jsonMode) => createProvider({ ...connection, jsonMode }));
   const result = await testConnection(connection.kind, deps);
-  if (!result.ok) {
+  // A connection removed or replaced while the test ran gets nothing from it.
+  const current = result.ok ? await getConnection() : null;
+  if (!result.ok || current === null || !sameConnection(current, connection)) {
     return result;
   }
-  if (result.jsonMode !== undefined && result.jsonMode !== connection.jsonMode) {
-    await setConnection({ ...connection, jsonMode: result.jsonMode });
+  if (result.jsonMode !== undefined && result.jsonMode !== current.jsonMode) {
+    await setConnection({ ...current, jsonMode: result.jsonMode });
   }
   void controller.testPassed();
   return result;

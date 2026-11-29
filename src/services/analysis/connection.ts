@@ -29,6 +29,12 @@ export function connectionOrigin(connection: Connection): string | null {
   }
 }
 
+// A compatible server's base URL must pass the base URL policy (D-18), also when it was restored or
+// edited by hand.
+export function isValidConnection(connection: Connection): boolean {
+  return connection.kind !== 'compatible' || checkBaseUrl(connection.baseURL ?? '').ok;
+}
+
 // A connection to a cloud provider always needs a key; a compatible server only when one was saved.
 export function needsKey(connection: Connection): boolean {
   return connection.hasKey || connection.kind !== 'compatible';
@@ -60,4 +66,12 @@ export function draftConnection(input: ConnectInput): Connection | null {
     return null;
   }
   return { kind: input.kind, model: DEFAULT_MODELS[input.kind], hasKey: true };
+}
+
+// Whether two connections send to the same server and model with the same key need; the JSON mode
+// may differ.
+export function sameConnection(a: Connection, b: Connection): boolean {
+  return (
+    a.kind === b.kind && a.baseURL === b.baseURL && a.model === b.model && a.hasKey === b.hasKey
+  );
 }

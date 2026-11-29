@@ -532,6 +532,21 @@ describe('the JSON mode ladder', () => {
     expect(settings.connection).toEqual({ ...CONNECTION, jsonMode: 'text' });
   });
 
+  it('writes nothing when the connection is removed or replaced while the test runs', async () => {
+    native.value = true;
+    posts.answer = textOnlyServer;
+    const other = { ...CONNECTION, baseURL: 'http://localhost:5678/v1' };
+    for (const replacement of [null, other, { ...CONNECTION, model: 'other-model' }]) {
+      settings.connection = CONNECTION;
+      posts.onSend = () => {
+        settings.connection = replacement;
+      };
+      await testAnalysisKey();
+      expect(writes.steps).toEqual([]);
+      expect(settings.connection).toEqual(replacement);
+    }
+  });
+
   it('writes nothing when the saved mode already worked', async () => {
     stubFakeStorage();
     settings.connection = { ...CONNECTION, jsonMode: 'json_schema' };

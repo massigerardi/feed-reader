@@ -835,8 +835,9 @@ other failure, `cap` or a pass stops it, the last attempt's result is returned a
 `providerWithKey`) with no write to Preferences or secure storage and no controller call; it returns a failure with no
 request or booking without consent, offline (`isOnline()` false: `offline`) and for input the form should have refused or
 no provider (`null`). `testAnalysisKey()` runs the same test on the saved connection with the same consent and offline
-gates; when the mode that worked differs from the stored `jsonMode` it saves it with `setConnection` before
-`testPassed()`, and `AiConnect` invalidates `AI_CONNECTION_QUERY_KEY` after every pass. The connect page is split into
+gates; after a pass it reads the connection again and, when it was removed or replaced meanwhile (`sameConnection` in
+`connection.ts`: kind, base URL, model and `hasKey`), writes nothing and skips `testPassed()`; otherwise, when the mode
+that worked differs from the stored `jsonMode`, it saves it with `setConnection` before `testPassed()`, and `AiConnect` invalidates `AI_CONNECTION_QUERY_KEY` after every pass. The connect page is split into
 `src/ui/components/ConnectForm.tsx` (with `ProviderRadios.tsx` and `BaseUrlField.tsx`), `SavedKeyField.tsx` (SET-02's key
 field) and `KeyTestResult.tsx`, the one result line and `testError` mapping both flows use (`errors.unknown` for
 `unknown`, a null kind and a thrown error; every other kind its own message; never provider text, an address or a
