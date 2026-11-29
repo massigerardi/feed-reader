@@ -590,10 +590,10 @@ top they move with it (A-8). While the page is hidden (another tab, the reader o
 measurements are ignored; a slot that came or went meanwhile is made up for when the page shows again, from the scroll
 position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the consent step: the disclosure (`strings.ai.disclosure`) with Agree and
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
-(`testAnalysisKey()`: one made-up article through the saved connection; a pass calls `testPassed()`, a failure shows a
-catalog message and changes nothing). With no saved connection the agreed page shows the connect form
-(AI-03, below) and no Test key, which could only fail. The key field is SET-02 (below); testing the typed values and
-choosing the model are SET-03 and SET-04. `getArticle` returns `categoryKey`,
+(`testAnalysisKey()`: the two sample articles through the saved connection, SET-03 below; a pass calls `testPassed()`,
+a failure shows a catalog message and changes nothing). With no saved connection the agreed page shows the connect form
+(AI-03, below) with its own Test key on the typed values. The key field is SET-02 (below); choosing the model is
+SET-04. `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
@@ -733,10 +733,11 @@ no-credit marker, `quota`; another 429 (with `retryAfterMs` from `retry-after`) 
 (400, 404, 413, 422 …) `bad-request` (all unbilled); any other 5xx `server`, billed; transport `network` / `timeout` billed as sent, `redirect`
 unbilled, `blocked-url` an unbilled `bad-request`; a `length` finish `truncated`, `content-filter` `refused`, empty or
 non-JSON text `invalid-output` and anything else `unknown`, all billed. Only `models.ts` and `classifyBatch.ts` import
-the SDK, and `index.ts` loads `classifyBatch.ts` with `import()`, so the SDK is a lazy chunk. In the app
-`createProvider` reads the key with `readApiKey(connectionOrigin(connection))` only when the connection needs one, gives
-none when it is missing or a compatible base URL fails `checkBaseUrl`, and never falls back to another provider or
-model; the fake is the only provider in the browser. `checkBaseUrl(input)` in `src/services/analysis/baseUrl.ts` (D-18)
+the SDK, and `providerFactory.ts` loads `classifyBatch.ts` with `import()`, so the SDK is a lazy chunk. In the app
+`createProvider` (`src/services/analysis/providerFactory.ts`, re-exported from `index.ts`) reads the key with
+`readApiKey(connectionOrigin(connection))` only when the connection needs one and passes it to `providerWithKey(connection,
+apiKey)`, which also takes a typed key: it gives none when a needed key is missing or a compatible base URL fails
+`checkBaseUrl`, and never falls back to another provider or model; the fake is the only provider in the browser. `checkBaseUrl(input)` in `src/services/analysis/baseUrl.ts` (D-18)
 trims and parses with `new URL`, accepts only http(s), gives `has-credentials` for a user name, password, query or
 fragment, and allows http only for `localhost`, 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16, `[::1]` and `*.local`
 hosts as the parser normalizes them (`0x7f.1` is 127.0.0.1; `127.0.0.1.nip.io` and 100.64/10 are public), else
@@ -748,9 +749,10 @@ fields appear once one is chosen), for compatible the Base URL (`type="url"`, ch
 shows, in the text colour, as soon as the typed address is a local http one), the API key (masked like SET-02's; required for Anthropic and OpenAI, optional as
 `keyOptionalLabel` for compatible; emptied whenever the provider changes, so a key typed for one is never saved for
 another), for compatible the required Model, and Turn on analysis, disabled until the required
-fields are filled and valid and while a save runs; the keyboard's action key submits. `connectAnalysis(input)` in
+fields are filled and valid and while a save runs; the keyboard's action key submits. `connectAnalysis(input, jsonMode)` in
 `src/services/analysis/index.ts` runs `writeApiKey(origin, key)` when a key was typed, `setConnection` (the default
-model for Anthropic and OpenAI; for compatible the checked base URL and no `jsonMode`; `hasKey` when a key was typed),
+model for Anthropic and OpenAI, with no `jsonMode`; for compatible the checked base URL and the `jsonMode` its passing
+test found, SET-03 below; `hasKey` when a key was typed; `draftConnection(input)` in `connection.ts` builds it),
 `setAiBackend('own-key')`, then `analysisConnectionChanged()` without awaiting it, and throws on refused input or a
 failed step. The page then sets `AI_BACKEND_QUERY_KEY` and `AI_CONNECTION_QUERY_KEY`, invalidates
 `AI_KEY_SAVED_QUERY_KEY`, empties the key, shows "Analysis is on" and goes back (else to `AI_SETTINGS_PATH`), keeping
@@ -774,8 +776,8 @@ maxOutputTokensFor(n) + outputHeadroom`. `runAnalysis` (dep `usage`, which the c
 `ControllerDeps.getUsageRepo`) reserves every request on `localDay(now())` under `provider.id` before `markStarted`, and
 settles it on that same day with `settlementOf(outcome)`: `actual` when the outcome has usage, else `release` for an
 unbilled failure, else `keep`, with `articles` the rows stored from the reply (every group member); every
-`reuseByLink` copy is counted with `addArticles`. `testAnalysisKey()` reserves and settles its one request the same way,
-with 0 articles. `analysisUsage(now)` in `src/services/analysis/index.ts` returns `{ today, month, hasRows }`; the figures
+`reuseByLink` copy is counted with `addArticles`. A key test (SET-03, below) reserves and settles each of its attempts the
+same way, one booking per request, with 0 articles. `analysisUsage(now)` in `src/services/analysis/index.ts` returns `{ today, month, hasRows }`; the figures
 never leave the device. `useAnalysisUsage()` in `src/ui/aiQuery.ts` (`AI_USAGE_QUERY_KEY`, no retry) is refetched on every
 entry to the AI analysis page and invalidated on every `subscribeAnalysis` event while it is mounted. The page shows the
 Usage section after the backend picker and before Remove API key, only when a connection is saved or the ledger has
@@ -803,8 +805,8 @@ pending > 0, and arms a timer at the next local midnight; a raised cap or a new 
 nothing to clear, and no provider pause or hold is cleared by a cap change. `setDailyTokenCap(value)` in the service
 awaits `setDailyCap` and calls `analysisSettingsChanged()` without awaiting it, so a raised cap sends at once;
 `readDailyTokenCap()` reads it into `useDailyCap()` (`AI_DAILY_CAP_QUERY_KEY` in `src/ui/aiQuery.ts`, a session value
-set after a save). `testAnalysisKey()` reserves with the stored cap and returns `{ ok: false, kind: 'cap' }` without a
-request when refused, which `AiConnect` shows as `ai.test.errors.cap`. The AI analysis page has a Daily token limit section
+set after a save). A key test reserves each attempt with the stored cap and returns `{ ok: false, kind: 'cap' }` without
+that request when refused, which `AiConnect` shows as `ai.test.errors.cap`. The AI analysis page has a Daily token limit section
 (`.ai-limit`, 24px under Usage, before Remove API key), only with a saved connection and once the cap is read: an
 `IonInput` (`fill="outline"`, stacked label "Daily token limit", `inputmode="numeric"`, pre-filled with the cap as plain
 digits, the helper "Analysis pauses for the day when this limit is reached.") and a filled 48px Save limit in a form (the
@@ -818,6 +820,35 @@ first-setup `ConnectForm` shows "Daily limit: {limit} tokens. You can change it 
 `.ai-connect-limit-note`) above Turn on analysis once a provider is chosen. The cap bounds the estimates checked before a
 request, not the reported spend, so a batch reporting more than its estimate can end the day above it; the next booking is
 then refused (`tests/e2e/ai-usage.spec.ts`).
+
+One tap tests the API key and model (SET-03). `src/services/analysis/testConnection.ts` (no Capacitor) has
+`SAMPLE_ARTICLES`, two fixed, hand-written English articles with `https://example.com/…` links (titles with "cup" and
+"election", so the fake gives sport and politics), each sent with a fresh random ref per request, and
+`testConnection(kind, deps)` (`providerFor(jsonMode)`, the usage repository, `dailyCap`, `newRef`, `now`). Each attempt
+is one request: it reserves `requestEstimate(samples, provider.outputHeadroom)` on `localDay(now)` under the cap (refused:
+`cap`, nothing sent) and settles with `settlementOf(outcome)` and 0 articles. It passes only when the reply is `ok` and
+its `results` hold both sample refs; a missing ref, `invalid-output` and `truncated` are `unusable`, other kinds pass
+through. Anthropic and OpenAI get exactly one attempt. A compatible server walks the ladder `json_schema` →
+`json_object` → `text` (`JSON_MODE_LADDER`), moving on only after `bad-request`, `invalid-output` or a missing ref; any
+other failure, `cap` or a pass stops it, the last attempt's result is returned and a pass gives the mode that worked.
+`testAnalysisDraft(input)` in `index.ts` tests the form's typed values (`draftConnection`, the typed key through
+`providerWithKey`) with no write to Preferences or secure storage and no controller call; it returns a failure with no
+request or booking without consent, offline (`isOnline()` false: `offline`) and for input the form should have refused or
+no provider (`null`). `testAnalysisKey()` runs the same test on the saved connection with the same consent and offline
+gates; when the mode that worked differs from the stored `jsonMode` it saves it with `setConnection` before
+`testPassed()`, and `AiConnect` invalidates `AI_CONNECTION_QUERY_KEY` after every pass. The connect page is split into
+`src/ui/components/ConnectForm.tsx` (with `ProviderRadios.tsx` and `BaseUrlField.tsx`), `SavedKeyField.tsx` (SET-02's key
+field) and `KeyTestResult.tsx`, the one result line and `testError` mapping both flows use (`errors.unknown` for
+`unknown`, a null kind and a thrown error; every other kind its own message; never provider text, an address or a
+key). After the limit note `ConnectForm` shows the help line "Testing sends two sample articles and uses a few tokens."
+(`.ai-connect-test-help`), Test key (outline, 48px, in `.ai-connect-test` with its result line) and then Turn on
+analysis, the only filled button; Test key is disabled exactly when Turn on analysis is. Turn on analysis saves only
+values that passed a test: if they have not, it runs the same test first, shows its result and saves only on a pass,
+with the mode found. Editing the provider, base URL, key or model clears the result and forgets the pass. Leaving the
+page (`useIonViewWillLeave`) while a test runs makes its end a no-op: no result shown, and a save-initiated test saves
+nothing. While either test runs, an indeterminate `IonProgressBar` sits in the connect page's `IonHeader` under the
+toolbar, every input, radio and button on the page is disabled, the result line reads "Testing the key and model…"
+(`role="status"`) and, for a compatible server only, "A local model can take a few minutes." (`.ai-connect-slow`) under it.
 
 Articles older than 72 hours are not analyzed (user addition to SET-05; it replaces D-13's "every stored article").
 `MAX_ANALYSIS_AGE_MS` (72 h) in `src/data/repos/analysis.ts`: an article whose `COALESCE(published_at, fetched_at)` is more
@@ -936,7 +967,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   estimate) and `refused` (billed, with usage), `unusable` (a reply with no
   items), `slow` (answers after 1.5 s) and `expensive` (a large token count). An analysis run starts on load, on a
   `visibilitychange` to visible, on the window's `online` and `offline` events, after a refresh and after an added
-  feed. Offline, secure storage's web code cannot load on first use, so a run started offline in a fresh page reads
+  feed. The fake ignores `jsonMode`, so a compatible key test passes at `json_schema` unless `fake.ai.mode` makes it
+  fail; mode `unusable` walks all three ladder steps (three recorded batches). Offline, secure storage's web code cannot load on first use, so a run started offline in a fresh page reads
   no consent record and shows the consent banner; on a device it reads normally.
 
 View pages at 412×915 (a common Android phone size), in light and dark mode:
@@ -1041,7 +1073,7 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   shows, reads back or passes on the key. `capacitor.config.ts` keeps `loggingBehavior: 'none'`.
 - LLM calls go only through `createLlmFetch` over `httpPost`, pinned to the connection's origin, with redirects
   disabled; never the global `fetch`, `HttpPort.get` or another origin. Only `src/services/analysis/models.ts` and
-  `classifyBatch.ts` import `ai` or `@ai-sdk/*`, `index.ts` loads `classifyBatch.ts` only with `import()`, and nothing
+  `classifyBatch.ts` import `ai` or `@ai-sdk/*`, only `providerFactory.ts` loads `classifyBatch.ts`, with `import()`, and nothing
   imports `gateway`, a Google provider or calls `registerTelemetry` (`tests/build/analysis-config.test.ts`). A
   compatible base URL must pass `checkBaseUrl` (D-18) before it is saved and before every run, because
   `network_security_config.xml` allows cleartext app-wide. Targeting API 37 or higher will need Android's
