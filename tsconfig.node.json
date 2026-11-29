@@ -16,5 +16,5 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true
   },
-  "include": ["tests", "scripts", "*.config.ts"]
+  "include": ["tests", "scripts", "evals", "*.config.ts"]
 }

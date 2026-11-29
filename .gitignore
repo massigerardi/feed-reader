@@ -7,3 +7,6 @@ playwright-report/
 *.jks
 *.keystore
 .DS_Store
+.env*
+evals/.runs/
+evals/data/local/
