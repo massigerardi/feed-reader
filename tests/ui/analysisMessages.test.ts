@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnalysisCondition } from '../../src/services/analysis';
 import { analysisMessage } from '../../src/ui/analysisMessages';
 import { strings } from '../../src/ui/strings';
+import { AI_CONNECT_PATH, AI_LIMIT_PATH } from '../../src/ui/tabBar';
 
 const message = (condition: AnalysisCondition, pending = 3) =>
   analysisMessage({ condition, pending, failed: 0 });
@@ -26,7 +27,7 @@ describe('analysisMessage', () => {
     expect(message('consent')).toEqual({
       text: 'Analysis paused: agree again to what is sent from this phone.',
       tone: 'danger',
-      action: { label: 'Review' },
+      action: { label: 'Review', path: AI_CONNECT_PATH },
     });
   });
 
@@ -47,9 +48,22 @@ describe('analysisMessage', () => {
       'Analyzing articles · 3 left',
     ]);
     expect(message('running', 1)?.text).toBe('Analyzing articles · 1 left');
-    expect(message('missing-key')?.action).toEqual({ label: copy.enterKey });
-    expect(message('auth')?.action).toEqual({ label: copy.checkKey });
+    expect(message('missing-key')?.action).toEqual({ label: copy.enterKey, path: AI_CONNECT_PATH });
+    expect(message('auth')?.action).toEqual({ label: copy.checkKey, path: AI_CONNECT_PATH });
+    for (const condition of ['quota', 'bad-request', 'redirect', 'unusable'] as const) {
+      expect(message(condition)?.action).toEqual({ label: copy.testKey, path: AI_CONNECT_PATH });
+    }
+    expect(message('bad-address')?.action).toBeNull();
     expect(message('offline')?.action).toBeNull();
+  });
+
+  it('gives the cap Change limit, which opens the AI analysis page at the Daily token limit', () => {
+    expect(message('cap')).toEqual({
+      text: "Analysis paused: today's token limit is reached. It resumes tomorrow.",
+      tone: 'cap',
+      action: { label: 'Change limit', path: AI_LIMIT_PATH },
+    });
+    expect(AI_LIMIT_PATH).toBe('/settings/ai?focus=limit');
   });
 
   it('carries only catalog text: no provider message, address or key', () => {

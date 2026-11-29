@@ -2,12 +2,15 @@
 // text, an address or a key (T-03-40). Null when the slot shows nothing (off, idle).
 import type { AnalysisStatus } from '../services/analysis';
 import { plural, strings } from './strings';
+import { AI_CONNECT_PATH, AI_LIMIT_PATH } from './tabBar';
 
 export type AnalysisTone = 'danger' | 'cap' | 'offline' | 'retry' | 'running';
 
-// Opens the consent step, where the user agrees again or tests the key; a passing test clears the
-// pause (D-30). A disallowed address and the daily cap have none: a key test cannot clear them.
-export type AnalysisAction = { label: string };
+// Where the action leads. Every pause opens the consent step, where the user agrees again or tests
+// the key; a passing test clears the pause (D-30). The daily cap's Change limit opens the AI analysis
+// page at its Daily token limit, since a raised limit ends it. A disallowed address has none: a key
+// test cannot clear it.
+export type AnalysisAction = { label: string; path: string };
 
 export type AnalysisMessage = { text: string; tone: AnalysisTone; action: AnalysisAction | null };
 
@@ -16,7 +19,7 @@ export function analysisMessage({ condition, pending }: AnalysisStatus): Analysi
   const danger = (text: string, label?: string): AnalysisMessage => ({
     text,
     tone: 'danger',
-    action: label === undefined ? null : { label },
+    action: label === undefined ? null : { label, path: AI_CONNECT_PATH },
   });
   switch (condition) {
     case 'consent':
@@ -36,7 +39,11 @@ export function analysisMessage({ condition, pending }: AnalysisStatus): Analysi
     case 'unusable':
       return danger(copy.unusable, copy.testKey);
     case 'cap':
-      return { text: copy.cap, tone: 'cap', action: null };
+      return {
+        text: copy.cap,
+        tone: 'cap',
+        action: { label: copy.changeLimit, path: AI_LIMIT_PATH },
+      };
     case 'offline':
       return { text: copy.offline, tone: 'offline', action: null };
     case 'retry-later':

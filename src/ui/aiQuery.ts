@@ -9,6 +9,7 @@ import {
   analysisUsage,
   hasSavedKey,
   readAnalysisBackend,
+  readDailyTokenCap,
   readSavedConnection,
   setAnalysisBackend,
   subscribeAnalysis,
@@ -20,6 +21,7 @@ export const AI_CONNECTION_QUERY_KEY = ['ai', 'connection'];
 // answer is held here, never the key.
 export const AI_KEY_SAVED_QUERY_KEY = ['ai', 'keySaved'];
 export const AI_USAGE_QUERY_KEY = ['ai', 'usage'];
+export const AI_DAILY_CAP_QUERY_KEY = ['ai', 'dailyCap'];
 
 // Read once per session, like the appearance settings: the query data is the session's value. A
 // local read, so it runs offline too.
@@ -41,6 +43,15 @@ export function useSavedConnection() {
   return useQuery({
     queryKey: AI_CONNECTION_QUERY_KEY,
     queryFn: readSavedConnection,
+    ...SESSION_VALUE,
+  });
+}
+
+// The daily token cap. The Daily token limit section sets the query data after a save.
+export function useDailyCap() {
+  return useQuery({
+    queryKey: AI_DAILY_CAP_QUERY_KEY,
+    queryFn: readDailyTokenCap,
     ...SESSION_VALUE,
   });
 }

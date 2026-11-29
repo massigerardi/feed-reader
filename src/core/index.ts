@@ -11,6 +11,7 @@ export {
   isCategoryKey,
   TAXONOMY_VERSION,
 } from './analysis/categories';
+export { DEFAULT_DAILY_CAP, MIN_DAILY_CAP } from './analysis/dailyCap';
 export { judge } from './analysis/judge';
 export {
   type AnalysisPauseState,

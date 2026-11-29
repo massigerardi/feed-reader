@@ -418,3 +418,27 @@ test('a key typed for one provider is emptied when another provider is chosen', 
   });
   expect(await stored(page, KEY_ENTRY)).toBeNull();
 });
+
+test('the first-setup form names the daily token limit above Turn on analysis once a provider is chosen', async ({
+  page,
+}) => {
+  await openForm(page);
+  const note = form(page).locator('.ai-connect-limit-note');
+  await expect(note).toHaveCount(0);
+  await providerRadio(page, 'openai').click();
+  await expect(note).toHaveText('Daily limit: 200,000 tokens. You can change it in AI analysis.');
+  await expect(note).toHaveCSS('font-size', '14px');
+  // Directly above Turn on analysis.
+  await expect(form(page).locator('.ai-connect-limit-note + ion-button')).toHaveClass(
+    /ai-connect-turn-on/,
+  );
+});
+
+test('the first-setup note shows the stored limit', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('CapacitorStorage.ai.dailyCap', '50000'));
+  await openForm(page);
+  await providerRadio(page, 'compatible').click();
+  await expect(form(page).locator('.ai-connect-limit-note')).toHaveText(
+    'Daily limit: 50,000 tokens. You can change it in AI analysis.',
+  );
+});

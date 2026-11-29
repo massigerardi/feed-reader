@@ -7,7 +7,6 @@ import {
 } from 'ionicons/icons';
 import { type AnalysisTone, analysisMessage } from '../analysisMessages';
 import { useAnalysisStatus } from '../analysisStatus';
-import { AI_CONNECT_PATH } from '../tabBar';
 import './AnalysisStatusSlot.css';
 
 const ICONS: Record<Exclude<AnalysisTone, 'running'>, string> = {
@@ -26,6 +25,7 @@ export function AnalysisStatusSlot() {
   if (message === null) {
     return null;
   }
+  const { action } = message;
   return (
     <div className="analysis-status" role="status">
       {message.tone === 'running' ? (
@@ -39,13 +39,13 @@ export function AnalysisStatusSlot() {
         />
       )}
       <p className="analysis-status-text">{message.text}</p>
-      {message.action !== null && (
+      {action !== null && (
         <IonButton
           className="analysis-status-action"
           fill="clear"
-          onClick={() => router.push(AI_CONNECT_PATH)}
+          onClick={() => router.push(action.path)}
         >
-          {message.action.label}
+          {action.label}
         </IonButton>
       )}
     </div>

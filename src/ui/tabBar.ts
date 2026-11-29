@@ -54,6 +54,14 @@ export const AI_SETTINGS_PATH = `${SETTINGS_PATH}/ai`;
 // The AI consent step, opened from the analysis status slot and the backend picker.
 export const AI_CONNECT_PATH = `${AI_SETTINGS_PATH}/connect`;
 
+// The focus marker of the AI analysis page: entered with it, the page scrolls to the Daily token
+// limit and focuses its input.
+export const AI_FOCUS_PARAM = 'focus';
+export const AI_FOCUS_LIMIT = 'limit';
+
+// The AI analysis page at its Daily token limit, opened from the cap message's Change limit.
+export const AI_LIMIT_PATH = `${AI_SETTINGS_PATH}?${AI_FOCUS_PARAM}=${AI_FOCUS_LIMIT}`;
+
 // Full-screen pages, the reader, Settings and its pages, hide the tab bar.
 export function isFullScreenRoute(pathname: string): boolean {
   return (

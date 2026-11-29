@@ -1,6 +1,7 @@
 // The usage ledger (SET-05): what analysis spent, per device-local day and provider. Every request
-// books its estimate before it is sent and settles it afterwards on the booking's own day, so a
-// request that never comes back stays counted as an estimate. The figures never leave the device.
+// reserves its estimate before it is sent, within the daily cap (SET-06), and settles it afterwards on
+// the booking's own day, so a request that never comes back stays counted as an estimate. The
+// figures never leave the device.
 import { eq, type SQL, sql } from 'drizzle-orm';
 import type { AppDatabase } from '../database';
 import { usageLedger } from '../schema';
@@ -14,7 +15,8 @@ export type Settlement =
   | { kind: 'release' }
   | { kind: 'keep' };
 
-export type Booking = { day: string; providerId: string; tokens: number };
+// A booking and the daily cap it must fit under, over every provider of its day.
+export type Reservation = { day: string; providerId: string; tokens: number; dailyCap: number };
 
 // The figures of a day or month, summed over every provider. tokens includes the estimates, which
 // estimated gives on their own.
@@ -48,24 +50,23 @@ const NO_FIGURES: UsageFigures = { articles: 0, tokens: 0, estimated: 0, request
 
 export function createUsageRepo(db: AppDatabase) {
   // Adds to the day's row of the provider, creating it.
-  const add = (
+  const insertOrAdd = (
+    target: Pick<AppDatabase, 'insert'>,
     day: string,
     providerId: string,
     values: { reservedTokens?: number; requests?: number; articles?: number },
   ) =>
-    serialized(db, async () => {
-      await db
-        .insert(usageLedger)
-        .values({ day, providerId, ...values })
-        .onConflictDoUpdate({
-          target: [usageLedger.day, usageLedger.providerId],
-          set: {
-            reservedTokens: sql`${usageLedger.reservedTokens} + ${values.reservedTokens ?? 0}`,
-            requests: sql`${usageLedger.requests} + ${values.requests ?? 0}`,
-            articles: sql`${usageLedger.articles} + ${values.articles ?? 0}`,
-          },
-        });
-    });
+    target
+      .insert(usageLedger)
+      .values({ day, providerId, ...values })
+      .onConflictDoUpdate({
+        target: [usageLedger.day, usageLedger.providerId],
+        set: {
+          reservedTokens: sql`${usageLedger.reservedTokens} + ${values.reservedTokens ?? 0}`,
+          requests: sql`${usageLedger.requests} + ${values.requests ?? 0}`,
+          articles: sql`${usageLedger.articles} + ${values.articles ?? 0}`,
+        },
+      });
 
   const figures = async (where: SQL): Promise<UsageFigures> => {
     const [row] = await db.select(figureColumns).from(usageLedger).where(where);
@@ -73,9 +74,24 @@ export function createUsageRepo(db: AppDatabase) {
   };
 
   return {
-    // Books one request's estimate before it is sent. No cap check here (SET-06 adds it).
-    book({ day, providerId, tokens }: Booking): Promise<void> {
-      return add(day, providerId, { reservedTokens: tokens, requests: 1 });
+    // Books one request's estimate before it is sent, unless the day's tokens (input, output and
+    // estimates, over every provider) plus this booking would go above the cap: then it writes
+    // nothing and gives false. Reaching the cap exactly is allowed. One transaction on the write
+    // queue, so two reservations never both take the last room.
+    reserve({ day, providerId, tokens, dailyCap }: Reservation): Promise<boolean> {
+      return serialized(db, () =>
+        db.transaction(async (tx) => {
+          const [row] = await tx
+            .select({ tokens: figureColumns.tokens })
+            .from(usageLedger)
+            .where(eq(usageLedger.day, day));
+          if ((row?.tokens ?? 0) + tokens > dailyCap) {
+            return false;
+          }
+          await insertOrAdd(tx, day, providerId, { reservedTokens: tokens, requests: 1 });
+          return true;
+        }),
+      );
     },
 
     // Settles a booking on its own day, and counts the article results stored from its reply.
@@ -110,7 +126,9 @@ export function createUsageRepo(db: AppDatabase) {
       providerId: string;
       articles: number;
     }): Promise<void> {
-      return add(day, providerId, { articles });
+      return serialized(db, async () => {
+        await insertOrAdd(db, day, providerId, { articles });
+      });
     },
 
     // One day's figures, YYYY-MM-DD.

@@ -5,8 +5,10 @@ import { Preferences } from '@capacitor/preferences';
 import {
   type AnalysisPauseState,
   type Connection,
+  DEFAULT_DAILY_CAP,
   EMPTY_ANALYSIS_PAUSE,
   type JsonMode,
+  MIN_DAILY_CAP,
   type PauseReason,
   type ProviderKind,
 } from '../core';
@@ -157,6 +159,23 @@ export async function setConnection(connection: Connection | null): Promise<void
     return;
   }
   await Preferences.set({ key: AI_CONNECTION_KEY, value: JSON.stringify(connection) });
+}
+
+const AI_DAILY_CAP_KEY = 'ai.dailyCap';
+
+// The daily token cap over every provider (SET-06): the stored whole number when it is ASCII digits
+// from MIN_DAILY_CAP to the largest safe integer, else DEFAULT_DAILY_CAP.
+export async function getDailyCap(): Promise<number> {
+  const { value } = await Preferences.get({ key: AI_DAILY_CAP_KEY });
+  if (value === null || !/^[0-9]+$/.test(value)) {
+    return DEFAULT_DAILY_CAP;
+  }
+  const cap = Number(value);
+  return cap >= MIN_DAILY_CAP && cap <= Number.MAX_SAFE_INTEGER ? cap : DEFAULT_DAILY_CAP;
+}
+
+export async function setDailyCap(cap: number): Promise<void> {
+  await Preferences.set({ key: AI_DAILY_CAP_KEY, value: String(cap) });
 }
 
 // Why analysis stopped and its failure streaks (AnalysisPauseState), as JSON. Anything malformed

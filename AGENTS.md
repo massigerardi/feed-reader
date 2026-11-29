@@ -560,8 +560,7 @@ when the connection needs one (a cloud provider always, a compatible server when
 when saved for the connection's origin, below), a valid connection (`isValidConnection`: a
 compatible server's base URL must pass `checkBaseUrl`, AI-03), the foreground (`isForeground()` in
 `src/platform/appLifecycle.ts`: `appStateChange` on a device, page visibility in the browser), online, no stored pause or
-running hold, and room under the daily cap (`readRoomUnderCap`: the usage ledger exists since SET-05, but it is always
-true until the daily cap, SET-06). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
+running hold, and room under the daily cap (`readRoomUnderCap(needed)`, SET-06, below). The pause and streaks are the Preferences key `ai.pause` (`getAnalysisPause`/`setAnalysisPause`, an
 `AnalysisPauseState` from `src/core/analysis/pause.ts` as JSON; anything malformed reads as no pause), so every instance
 and every reload sees them. `connectionChanged()` (a newly saved connection) and `testPassed()` (a passing key test)
 store no pause and `clearWaits()` (D-30), then request a run; `settingsChanged()` (backend, cap or consent) only requests
@@ -576,10 +575,12 @@ it: `AppShell` on start, on every resume and on every `onNetworkChange` (`src/pl
 cap, offline and retry later only with pending > 0), `categoryState` and `currentAnalysisStatus()`; the controller emits
 `{ kind: 'status', status: { condition, pending, failed } }` after every gate stop and batch. `useAnalysisStatus()` in
 `src/ui/analysisStatus.ts` reads it, and `analysisMessage` in `src/ui/analysisMessages.ts` maps each condition to one
-catalog message (`strings.aiStatus`, never provider text, an address or a key), its tone and its action: **Review**
-(consent, D-35: "Analysis paused: agree again to what is sent from this phone."), **Enter key**, **Check key**, and
-**Test key** for quota, bad request, redirect and unusable, each opening `AI_CONNECT_PATH` (`/settings/ai/connect`), where
-a passing key test clears the pause; a disallowed address and the cap have none, since a key test cannot clear them.
+catalog message (`strings.aiStatus`, never provider text, an address or a key), its tone and its action, which carries
+its label and destination (`AnalysisAction`: `{ label, path }`): **Review** (consent, D-35: "Analysis paused: agree again
+to what is sent from this phone."), **Enter key**, **Check key**, and **Test key** for quota, bad request, redirect and
+unusable, each opening `AI_CONNECT_PATH` (`/settings/ai/connect`), where a passing key test clears the pause, and **Change
+limit** for the cap, which opens `AI_LIMIT_PATH` (SET-06, below); a disallowed address has none, since a key test cannot
+clear it.
 `AnalysisStatusSlot` (`src/ui/components/AnalysisStatusSlot.tsx`) renders it in `ReadingListPage`'s header, under the
 toolbar (the List tab and feed lists; Saved and Feeds have none), as one non-dismissible `role="status"` block (48px
 minimum, 16px/8px padding, a 16px icon or spinner, wrapping 14px text, the action at the end); the auto-refresh bar sits
@@ -760,8 +761,9 @@ save and in `useIonViewWillLeave`. `tests/e2e/ai-connect.spec.ts` covers the bro
 
 Usage figures exist (SET-05). The `usage_ledger` table (migration `0015_usage_ledger`: `day` as the device-local
 `YYYY-MM-DD`, `provider_id`, and `input_tokens`, `output_tokens`, `reserved_tokens`, `requests`, `articles`, primary key
-`(day, provider_id)`) is written only by `createUsageRepo` in `src/data/repos/usage.ts`, on the write queue: `book({ day,
-providerId, tokens })` adds an estimate to `reserved_tokens` and 1 to `requests` (no cap check; SET-06 adds it),
+`(day, provider_id)`) is written only by `createUsageRepo` in `src/data/repos/usage.ts`, on the write queue: `reserve({ day,
+providerId, tokens, dailyCap })` adds an estimate to `reserved_tokens` and 1 to `requests` when it fits under the daily cap
+(SET-06, below),
 `settle({ day, providerId, reserved, articles }, settlement)` with `actual` (adds the reported input and output, removes
 the booking), `release` (removes it) or `keep` (leaves it counted as an estimate), always adding `articles`, and
 `addArticles` for results copied by link. `localDay(now)` gives the day; `dayUsage(day)` and `monthUsage('YYYY-MM')` sum
@@ -769,10 +771,10 @@ every provider into `{ articles, tokens, estimated, requests }` (tokens = input 
 reserved, 0 with no rows), and `hasRows()` says whether anything was recorded. `requestEstimate(prompts,
 outputHeadroom)` in `src/core/analysis/batching.ts` is `estimateTokens(SYSTEM_PROMPT + userPrompt(prompts)) +
 maxOutputTokensFor(n) + outputHeadroom`. `runAnalysis` (dep `usage`, which the controller gets from
-`ControllerDeps.getUsageRepo`) books every request on `localDay(now())` under `provider.id` before `markStarted`, and
+`ControllerDeps.getUsageRepo`) reserves every request on `localDay(now())` under `provider.id` before `markStarted`, and
 settles it on that same day with `settlementOf(outcome)`: `actual` when the outcome has usage, else `release` for an
 unbilled failure, else `keep`, with `articles` the rows stored from the reply (every group member); every
-`reuseByLink` copy is counted with `addArticles`. `testAnalysisKey()` books and settles its one request the same way,
+`reuseByLink` copy is counted with `addArticles`. `testAnalysisKey()` reserves and settles its one request the same way,
 with 0 articles. `analysisUsage(now)` in `src/services/analysis/index.ts` returns `{ today, month, hasRows }`; the figures
 never leave the device. `useAnalysisUsage()` in `src/ui/aiQuery.ts` (`AI_USAGE_QUERY_KEY`, no retry) is refetched on every
 entry to the AI analysis page and invalidated on every `subscribeAnalysis` event while it is mounted. The page shows the
@@ -782,6 +784,40 @@ rows, and nothing until it is read or when the read failed: an `IonListHeader` "
 `Intl.NumberFormat`), a 14px medium "Includes {count} estimated" under Tokens used while that group's estimate is above 0 (the value
 column, `.ai-usage-value`, takes at most 55% of the row, so at large text the estimate wraps, not the label),
 and the help text (`strings.ai.usage`).
+
+The daily token cap exists (SET-06). `DEFAULT_DAILY_CAP` (200,000, D-14) and `MIN_DAILY_CAP` (20,000, which the largest
+booking, about 15,000 tokens, always fits) are in `src/core/analysis/dailyCap.ts` (exported from `src/core`). The cap spans
+every provider and is the Preferences key `ai.dailyCap` (`getDailyCap`/`setDailyCap`): anything unset, not ASCII digits,
+below `MIN_DAILY_CAP` or above `Number.MAX_SAFE_INTEGER` reads as the default. The usage repository's `reserve({ day,
+providerId, tokens, dailyCap })` is one transaction on the write queue: it sums the day's input + output + reserved over
+every provider and, when that plus `tokens` is above `dailyCap`, writes nothing and returns false; otherwise it books as
+before and returns true (reaching the cap exactly is allowed, and two concurrent reservations never both take the last
+room). There is no other booking writer. `RunDeps.dailyCap` is read before every booking, so a lowered cap applies to the
+next batch; a refused reservation makes `runAnalysis` return `{ kind: 'cap', needed, streaks }` (`needed` = the refused
+estimate) before `markStarted` and the provider call, so no attempt counts and nothing is sent; `reuseStored` still runs
+before it, and no share of the cap is held back (D-29). The controller's cap gate is `readRoomUnderCap(needed)`, wired in
+`src/services/analysis/index.ts` to `dayUsage(localDay(now)).tokens + needed <= getDailyCap()` (`ControllerDeps.readDailyCap`
+feeds the run); `needed` is the booking the last run refused, kept in memory with its day, else 1 (any room left). A `cap`
+result is not stored in `ai.pause` (its streaks are, with reason null), sets `overCap`, so the status is `cap` while
+pending > 0, and arms a timer at the next local midnight; a raised cap or a new day therefore resumes analysis with
+nothing to clear, and no provider pause or hold is cleared by a cap change. `setDailyTokenCap(value)` in the service
+awaits `setDailyCap` and calls `analysisSettingsChanged()` without awaiting it, so a raised cap sends at once;
+`readDailyTokenCap()` reads it into `useDailyCap()` (`AI_DAILY_CAP_QUERY_KEY` in `src/ui/aiQuery.ts`, a session value
+set after a save). `testAnalysisKey()` reserves with the stored cap and returns `{ ok: false, kind: 'cap' }` without a
+request when refused, which `AiConnect` shows as `ai.test.errors.cap`. The AI analysis page has a Daily token limit section
+(`.ai-limit`, 24px under Usage, before Remove API key), only with a saved connection and once the cap is read: an
+`IonInput` (`fill="outline"`, stacked label "Daily token limit", `inputmode="numeric"`, pre-filled with the cap as plain
+digits, the helper "Analysis pauses for the day when this limit is reached.") and a filled 48px Save limit in a form (the
+keyboard's action key saves), disabled while the value equals the stored cap, is invalid or a save runs. `parseDailyLimit`
+in `src/ui/dailyLimit.ts` trims and accepts ASCII digits from `MIN_DAILY_CAP` to the safe integer; anything else shows "Enter
+a whole number of at least 20,000.". A save shows "Limit saved", or "Couldn't save the limit. Try again." with the stored
+cap kept. Under Today in Usage, once the cap is read, a determinate `IonProgressBar` (`min(1, tokens / cap)`) and "{used}
+of {limit} tokens today" (`.ai-usage-limit`). Change limit pushes `AI_LIMIT_PATH` (`/settings/ai?focus=limit`, in
+`src/ui/tabBar.ts`); the page, shown with that marker, scrolls the section into view and focuses its input. The
+first-setup `ConnectForm` shows "Daily limit: {limit} tokens. You can change it in AI analysis." (14px medium,
+`.ai-connect-limit-note`) above Turn on analysis once a provider is chosen. The cap bounds the estimates checked before a
+request, not the reported spend, so a batch reporting more than its estimate can end the day above it; the next booking is
+then refused (`tests/e2e/ai-usage.spec.ts`).
 
 Articles older than 72 hours are not analyzed (user addition to SET-05; it replaces D-13's "every stored article").
 `MAX_ANALYSIS_AGE_MS` (72 h) in `src/data/repos/analysis.ts`: an article whose `COALESCE(published_at, fetched_at)` is more
@@ -885,7 +921,8 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   into the app or the repo. Analysis runs in the browser when `localStorage` holds
   `CapacitorStorage.ai.backend` = `own-key`, `CapacitorStorage.ai.connection` = a connection as JSON (for example
   `{"kind":"compatible","baseURL":"http://localhost:1234/v1","model":"local-model","hasKey":false}`) and
-  `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). The backend has a UI (the
+  `capacitor-storage_ai.consent` = `1` (this phone's consent record, in secure storage). `CapacitorStorage.ai.dailyCap`
+  sets the daily token cap (digits, at least 20,000; 200,000 when unset). The backend has a UI (the
   AI analysis page, `/settings/ai`), the connection has one (the connect form on `/settings/ai/connect`; tests may
   still seed it), and the consent record is set through the connect page's Agree and continue. A connection that needs a key (a cloud provider, or `hasKey: true`)
   also needs `capacitor-storage_ai.apiKey` = `{"origin":"<the connection's origin>","key":"<any made-up text>"}`
@@ -1017,7 +1054,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   sent again; results are copied only by `reuseByLink`. `article_classification` and `analysis_state`
   are written only by the analysis repository.
 - `usage_ledger` is written only by the usage repository (`src/data/repos/usage.ts`). Every request to a provider,
-  the key test's too, books its `requestEstimate` before it is sent and is settled on its booking day once it ends.
+  the key test's too, reserves its `requestEstimate` through `reserve` before it is sent, which refuses a booking over
+  the daily cap (`ai.dailyCap`); nothing is sent when it refuses. Every reserved request is settled on its booking day
+  once it ends.
 - Android backup is an allow-list in `android/app/src/main/res/xml/backup_rules.xml`
   and `data_extraction_rules.xml`. It covers the SQLite databases and
   `CapacitorStorage.xml` only. Never add secure storage, the SQLite passphrase

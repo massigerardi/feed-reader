@@ -38,10 +38,11 @@ import {
   AI_BACKEND_QUERY_KEY,
   AI_CONNECTION_QUERY_KEY,
   AI_KEY_SAVED_QUERY_KEY,
+  useDailyCap,
   useKeySaved,
   useSavedConnection,
 } from '../aiQuery';
-import { strings } from '../strings';
+import { format, strings } from '../strings';
 import { AI_SETTINGS_PATH, TAB_PATHS } from '../tabBar';
 import { useAppToast } from '../useAppToast';
 import './AiConnect.css';
@@ -55,7 +56,7 @@ type TestState =
   | { kind: 'failed'; text: string };
 
 // The test's failure in the catalog's words, never the provider's.
-function testError(kind: FailureKind | null): string {
+function testError(kind: FailureKind | 'cap' | null): string {
   const { errors } = strings.ai.test;
   switch (kind) {
     case 'auth':
@@ -72,6 +73,8 @@ function testError(kind: FailureKind | null): string {
       return errors.network;
     case 'timeout':
       return errors.timeout;
+    case 'cap':
+      return errors.cap;
     default:
       return errors.server;
   }
@@ -173,10 +176,12 @@ type ConnectFormProps = {
 // the key, required for Anthropic and OpenAI and optional for a compatible server. Anthropic and
 // OpenAI connect with their default model. The base URL is checked with the policy the runs use
 // (D-18) on blur and on submit. The typed key lives only in this form's state until it is saved or
-// the page is left. The keyboard's action key submits.
+// the page is left. The keyboard's action key submits. Above Turn on analysis, the daily token limit
+// that will apply, once it is read.
 function ConnectForm({ onConnected }: ConnectFormProps) {
   const queryClient = useQueryClient();
   const toast = useAppToast();
+  const { data: dailyCap } = useDailyCap();
   const [provider, setProvider] = useState<ProviderKind | null>(null);
   const [baseURL, setBaseURL] = useState('');
   const [key, setKey] = useState('');
@@ -363,6 +368,9 @@ function ConnectForm({ onConnected }: ConnectFormProps) {
           onIonInput={(event) => setModel(event.detail.value ?? '')}
           onIonBlur={() => setModelTouched(true)}
         />
+      )}
+      {provider !== null && dailyCap !== undefined && (
+        <p className="ai-connect-limit-note">{format(copy.limitNote, { limit: dailyCap })}</p>
       )}
       {provider !== null && (
         <IonButton className="ai-connect-turn-on" type="submit" expand="block" disabled={!canSave}>

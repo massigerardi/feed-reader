@@ -12,6 +12,9 @@ import { runAnalysis } from '../../../src/services/analysis/runAnalysis';
 import { createMigratedDatabase } from '../../data/testDatabase';
 
 const KEY = 'sk-canary-7f3a9c';
+// A daily cap no test reaches.
+const NO_CAP = async () => Number.MAX_SAFE_INTEGER;
+
 const NOW = 1_800_000_000_000;
 
 const ANTHROPIC: ProviderConfig = { kind: 'anthropic', apiKey: KEY, model: 'claude-haiku-5-5' };
@@ -187,6 +190,7 @@ async function classifyStored(provider: ReturnType<typeof cloudProvider>) {
     provider,
     repo: createAnalysisRepo(db),
     usage: createUsageRepo(db),
+    dailyCap: NO_CAP,
     now: () => NOW,
     newRef: () => 'ref1',
     onSaved: () => {},

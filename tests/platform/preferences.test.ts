@@ -18,10 +18,12 @@ const {
   getAiBackend,
   getAnalysisPause,
   getConnection,
+  getDailyCap,
   getLoadImages,
   setAiBackend,
   setAnalysisPause,
   setConnection,
+  setDailyCap,
   setLoadImages,
 } = await import('../../src/platform/preferences');
 const { EMPTY_ANALYSIS_PAUSE } = await import('../../src/core');
@@ -167,5 +169,53 @@ describe('the analysis pause', () => {
       store.set('ai.pause', value);
       expect(await getAnalysisPause()).toEqual(EMPTY_ANALYSIS_PAUSE);
     }
+  });
+});
+
+describe('the daily token cap', () => {
+  const CAP = 'ai.dailyCap';
+
+  it('is 200,000 when unset', async () => {
+    expect(await getDailyCap()).toBe(200_000);
+  });
+
+  it('reads anything but ASCII digits from 20,000 to the largest safe integer as 200,000', async () => {
+    for (const value of [
+      '',
+      'abc',
+      '1.5',
+      '50000.0',
+      '200,000',
+      '-50000',
+      '+50000',
+      ' 50000',
+      '5e4',
+      '０５００００',
+      '19999',
+      '0',
+      '9007199254740992',
+      '99999999999999999999',
+    ]) {
+      store.set(CAP, value);
+      expect(await getDailyCap()).toBe(200_000);
+    }
+  });
+
+  it('keeps a whole number from 20,000 to the largest safe integer', async () => {
+    for (const [value, cap] of [
+      ['20000', 20_000],
+      ['50000', 50_000],
+      ['9007199254740991', Number.MAX_SAFE_INTEGER],
+    ] as const) {
+      store.set(CAP, value);
+      expect(await getDailyCap()).toBe(cap);
+    }
+  });
+
+  it('writes the digits on its own key and touches no other', async () => {
+    store.set('ai.backend', 'own-key');
+    await setDailyCap(75_000);
+    expect(Object.fromEntries(store)).toEqual({ 'ai.backend': 'own-key', [CAP]: '75000' });
+    expect(await getDailyCap()).toBe(75_000);
   });
 });
