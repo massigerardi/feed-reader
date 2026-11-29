@@ -182,14 +182,14 @@ test('after analyzing, the AI analysis page shows the articles analyzed and toke
   await openList(page);
   await expect(tags(page)).toHaveCount(2);
 
-  // A key test is a billed request too: 170 tokens for its one made-up article, no article stored.
+  // A key test is a billed request too: 240 tokens for its two sample articles, no article stored.
   await page.goto('/settings/ai/connect');
   await page.getByRole('button', { name: strings.ai.test.button }).click();
   await expect(shownPage(page).locator('.ai-connect-result')).toHaveText(strings.ai.test.ok);
 
   await page.goto('/settings/ai');
   const calls = await recordedCalls(page);
-  expect(calls.map((batch) => batch.length)).toEqual([2, 1]);
+  expect(calls.map((batch) => batch.length)).toEqual([2, 2]);
   await expect(usage(page).locator('ion-list-header')).toHaveText(strings.ai.usage.header);
   await expect(usage(page).locator('.ai-usage-group-title')).toHaveText([
     strings.ai.usage.today,
@@ -200,7 +200,7 @@ test('after analyzing, the AI analysis page shows the articles analyzed and toke
     strings.ai.usage.tokens,
   ]);
   const figures = { articles: 2, tokens: okTokens(calls) };
-  expect(figures.tokens).toBe(240 + 170);
+  expect(figures.tokens).toBe(240 + 240);
   await expectFigures(page, 0, figures);
   // This month equals Today.
   await expectFigures(page, 1, figures);

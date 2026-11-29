@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from '@playwright/test';
+import { SAMPLE_ARTICLES } from '../../src/services/analysis/testConnection';
 import { strings } from '../../src/ui/strings';
 
 // The fixture feeds are dated 5 to 7 January 2026: the page clock starts within 72 hours of them,
@@ -16,7 +17,12 @@ const LAN_URL = 'http://192.168.1.10:11434/v1';
 const BACKEND_KEY = 'CapacitorStorage.ai.backend';
 const CONNECTION_KEY = 'CapacitorStorage.ai.connection';
 const KEY_ENTRY = 'capacitor-storage_ai.apiKey';
+const PAUSE_KEY = 'CapacitorStorage.ai.pause';
+const SAMPLE_TITLES = SAMPLE_ARTICLES.map((article) => article.title);
+// The fake's slow mode answers after 1.5 s (SLOW_MS).
+const SLOW_WAIT_MS = 2_000;
 const copy = strings.ai.connect;
+const testCopy = strings.ai.test;
 
 let dialogs: string[] = [];
 let foreignRequests: string[] = [];
@@ -67,6 +73,10 @@ const keyInput = (page: Page) => keyField(page).locator('input');
 const modelField = (page: Page) => form(page).locator('ion-input.ai-connect-model');
 const modelInput = (page: Page) => modelField(page).locator('input');
 const turnOn = (page: Page) => form(page).locator('ion-button.ai-connect-turn-on');
+const testKey = (page: Page) => form(page).locator('.ai-connect-test > ion-button');
+const result = (page: Page) => shownPage(page).locator('.ai-connect-result');
+const slowNote = (page: Page) => shownPage(page).locator('.ai-connect-slow');
+const progress = (page: Page) => shownPage(page).locator('ion-header ion-progress-bar');
 const cleartext = (page: Page) => form(page).locator('.ai-connect-cleartext');
 const toast = (page: Page) => page.locator('ion-toast');
 const slot = (page: Page) => page.locator('.analysis-status').filter({ visible: true });
@@ -110,6 +120,12 @@ async function storageWithoutRefresh(page: Page): Promise<Record<string, string>
 async function recordedCalls(page: Page): Promise<{ title: string }[][]> {
   return page.evaluate(() => JSON.parse(localStorage.getItem('fake.ai.calls') ?? '[]'));
 }
+
+const recordedTitles = async (page: Page) =>
+  (await recordedCalls(page)).map((batch) => batch.map((item) => item.title));
+
+const setMode = (page: Page, mode: string) =>
+  page.evaluate((value) => localStorage.setItem('fake.ai.mode', value), mode);
 
 // The connect page after Agree and continue, opened directly.
 async function openForm(page: Page) {
@@ -201,8 +217,9 @@ test('connecting Anthropic with a key turns analysis on through that connection'
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);
   await openTab(page, 'list');
-  await expect.poll(() => recordedCalls(page)).toHaveLength(1);
-  expect((await recordedCalls(page))[0].map((item) => item.title)).toEqual([CUP, PARK]);
+  // Turn on analysis tested the values first, then the run sent the feed's articles.
+  await expect.poll(() => recordedCalls(page)).toHaveLength(2);
+  expect(await recordedTitles(page)).toEqual([SAMPLE_TITLES, [CUP, PARK]]);
   await expect(tag(page, CUP)).toHaveText(strings.categoriesShort.sport);
   await expect(tag(page, PARK)).toHaveText(strings.categoriesShort.politics);
   await expect(slot(page)).toHaveCount(0);
@@ -247,11 +264,13 @@ test('a keyless compatible server on the local network connects with a cleartext
   await expect(toast(page)).toHaveText(copy.turnedOn);
   await expect(page).toHaveURL(/\/settings\/ai$/);
   expect(await stored(page, BACKEND_KEY)).toBe('own-key');
+  // The fake ignores the mode, so the first step of the ladder passed and is saved.
   expect(JSON.parse((await stored(page, CONNECTION_KEY)) ?? 'null')).toEqual({
     kind: 'compatible',
     model: 'local',
     baseURL: LAN_URL,
     hasKey: false,
+    jsonMode: 'json_schema',
   });
   expect(await stored(page, KEY_ENTRY)).toBeNull();
 
@@ -265,7 +284,7 @@ test('a keyless compatible server on the local network connects with a cleartext
   await page.goto('/feeds');
   await addFeed(page, EXAMPLE_DAILY);
   await openTab(page, 'list');
-  await expect.poll(() => recordedCalls(page)).toHaveLength(1);
+  await expect.poll(() => recordedCalls(page)).toHaveLength(2);
   await expect(tag(page, CUP)).toHaveText(strings.categoriesShort.sport);
 });
 
@@ -428,10 +447,21 @@ test('the first-setup form names the daily token limit above Turn on analysis on
   await providerRadio(page, 'openai').click();
   await expect(note).toHaveText('Daily limit: 200,000 tokens. You can change it in AI analysis.');
   await expect(note).toHaveCSS('font-size', '14px');
-  // Directly above Turn on analysis.
-  await expect(form(page).locator('.ai-connect-limit-note + ion-button')).toHaveClass(
+  // Then the test help, Test key with its result line, and Turn on analysis last.
+  await expect(form(page).locator('.ai-connect-limit-note + p')).toHaveText(copy.testHelp);
+  await expect(form(page).locator('.ai-connect-test-help')).toHaveCSS('font-size', '14px');
+  await expect(form(page).locator('.ai-connect-test-help + .ai-connect-test')).toHaveCount(1);
+  await expect(form(page).locator('.ai-connect-test + ion-button')).toHaveClass(
     /ai-connect-turn-on/,
   );
+  await expect(testKey(page)).toHaveText(testCopy.button);
+  await expect(testKey(page)).toHaveAttribute('fill', 'outline');
+  await expect(turnOn(page)).not.toHaveAttribute('fill', 'outline');
+  // Test key waits for the same fields as Turn on analysis.
+  await expect(testKey(page)).toHaveAttribute('disabled', '');
+  await keyInput(page).fill(CANARY);
+  await expect(testKey(page)).not.toHaveAttribute('disabled');
+  expect((await testKey(page).boundingBox())?.height).toBeGreaterThanOrEqual(48);
 });
 
 test('the first-setup note shows the stored limit', async ({ page }) => {
@@ -441,4 +471,213 @@ test('the first-setup note shows the stored limit', async ({ page }) => {
   await expect(form(page).locator('.ai-connect-limit-note')).toHaveText(
     'Daily limit: 50,000 tokens. You can change it in AI analysis.',
   );
+});
+
+test('one tap on Test key confirms the typed key and model and saves nothing', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await expect(result(page)).toHaveAttribute('role', 'status');
+  expect(await recordedTitles(page)).toEqual([SAMPLE_TITLES]);
+  expect(await stored(page, CONNECTION_KEY)).toBeNull();
+  expect(await stored(page, BACKEND_KEY)).toBeNull();
+  expect(await stored(page, KEY_ENTRY)).toBeNull();
+  for (const [name, value] of Object.entries(await allStorage(page))) {
+    expect(`${name}=${value}`).not.toContain(CANARY);
+  }
+  await expect(page.locator('body')).not.toContainText(CANARY);
+
+  // The values passed: Turn on analysis saves them with no further test.
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  expect(JSON.parse((await stored(page, CONNECTION_KEY)) ?? 'null')).toEqual({
+    kind: 'anthropic',
+    model: 'claude-haiku-5-5',
+    hasKey: true,
+  });
+  expect(await recordedCalls(page)).toHaveLength(1);
+});
+
+test('the saved connection is tested with the two samples, and a pass clears its pause', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded') !== null) {
+      return;
+    }
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('capacitor-storage_ai.consent', '1');
+    localStorage.setItem('CapacitorStorage.ai.backend', 'own-key');
+    localStorage.setItem(
+      'CapacitorStorage.ai.connection',
+      JSON.stringify({ kind: 'anthropic', model: 'claude-haiku-5-5', hasKey: true }),
+    );
+    localStorage.setItem(
+      'capacitor-storage_ai.apiKey',
+      JSON.stringify({ origin: 'https://api.anthropic.com', key: 'sk-fake' }),
+    );
+    localStorage.setItem(
+      'CapacitorStorage.ai.pause',
+      JSON.stringify({
+        reason: 'auth',
+        until: null,
+        strikes: 0,
+        barren: 0,
+        barrenIds: [],
+        rejectedInRow: 0,
+      }),
+    );
+  });
+  await page.goto('/settings/ai/connect');
+  await setMode(page, 'slow');
+  await shownPage(page).locator('.ai-connect > ion-button').click();
+  // Locked while it runs: the key field, Save key and Test key.
+  await expect(progress(page)).toHaveClass(/progress-bar-indeterminate/);
+  await expect(result(page)).toHaveText(testCopy.running);
+  const disabled = await shownPage(page)
+    .locator('.ai-connect ion-input, .ai-connect ion-button')
+    .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).disabled));
+  expect(disabled).toEqual([true, true, true]);
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await expect(progress(page)).toHaveCount(0);
+  expect(await recordedTitles(page)).toEqual([SAMPLE_TITLES]);
+  await expect
+    .poll(async () => JSON.parse((await stored(page, PAUSE_KEY)) ?? 'null')?.reason)
+    .toBeNull();
+});
+
+test('a failed test saves nothing and says why; a passing one then saves', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+
+  await setMode(page, 'auth');
+  await testKey(page).click();
+  await expect(page.getByRole('alert')).toHaveText(testCopy.errors.auth);
+  await expect(result(page).locator('ion-icon')).toHaveCount(1);
+
+  await setMode(page, 'bad-request');
+  await turnOn(page).click();
+  await expect(page.getByRole('alert')).toHaveText(testCopy.errors.badRequest);
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/settings\/ai\/connect$/);
+  expect(await stored(page, CONNECTION_KEY)).toBeNull();
+  expect(await stored(page, BACKEND_KEY)).toBeNull();
+  expect(await stored(page, KEY_ENTRY)).toBeNull();
+  await expect(page.locator('body')).not.toContainText(CANARY);
+
+  await setMode(page, 'ok');
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  await expect(page).toHaveURL(/\/settings\/ai$/);
+  expect(await stored(page, BACKEND_KEY)).toBe('own-key');
+  expect(await recordedCalls(page)).toHaveLength(3);
+});
+
+test('editing a field clears the result, and Turn on analysis tests again', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'compatible').click();
+  await enterAddress(page, LAN_URL);
+  await modelInput(page).fill('local');
+  for (const edit of [
+    () => keyInput(page).fill('sk-other'),
+    () => modelInput(page).fill('local-2'),
+    () => addressInput(page).fill('http://192.168.1.11:11434/v1'),
+  ]) {
+    await testKey(page).click();
+    await expect(result(page)).toHaveText(testCopy.ok);
+    await edit();
+    await expect(result(page)).toHaveCount(0);
+  }
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await providerRadio(page, 'openai').click();
+  await expect(result(page)).toHaveCount(0);
+  expect(await recordedCalls(page)).toHaveLength(4);
+
+  await keyInput(page).fill(CANARY);
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  expect(await recordedTitles(page)).toEqual(Array(5).fill(SAMPLE_TITLES));
+});
+
+test('while a test runs, the page is locked and shows its progress', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'compatible').click();
+  await enterAddress(page, LAN_URL);
+  await modelInput(page).fill('local');
+  await setMode(page, 'slow');
+  await expect(progress(page)).toHaveCount(0);
+  await testKey(page).click();
+
+  await expect(progress(page)).toHaveClass(/progress-bar-indeterminate/);
+  await expect(result(page)).toHaveText(testCopy.running);
+  await expect(result(page)).toHaveAttribute('role', 'status');
+  await expect(slowNote(page)).toHaveText(testCopy.slow);
+  const disabled = await form(page)
+    .locator('ion-input, ion-radio, ion-button')
+    .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).disabled));
+  expect(disabled).toEqual(Array(8).fill(true));
+
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await expect(progress(page)).toHaveCount(0);
+  await expect(slowNote(page)).toHaveCount(0);
+  await expect(turnOn(page)).not.toHaveAttribute('disabled');
+
+  // A named provider gets no local-model note.
+  await providerRadio(page, 'openai').click();
+  await keyInput(page).fill(CANARY);
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.running);
+  await expect(slowNote(page)).toHaveCount(0);
+  await expect(result(page)).toHaveText(testCopy.ok);
+});
+
+test('leaving during a save-initiated test saves nothing', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+  await setMode(page, 'slow');
+  await turnOn(page).click();
+  await expect(result(page)).toHaveText(testCopy.running);
+  await shownPage(page).locator('ion-back-button').filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/list$/);
+  await page.waitForTimeout(SLOW_WAIT_MS);
+  expect(await recordedCalls(page)).toHaveLength(1);
+  expect(await stored(page, CONNECTION_KEY)).toBeNull();
+  expect(await stored(page, BACKEND_KEY)).toBeNull();
+  expect(await stored(page, KEY_ENTRY)).toBeNull();
+  await expect(toast(page)).toHaveCount(0);
+});
+
+test('the test needs both refs back: one attempt for Anthropic, the three-step ladder for a compatible server', async ({
+  page,
+}) => {
+  await openForm(page);
+  await setMode(page, 'unusable');
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+  await testKey(page).click();
+  await expect(page.getByRole('alert')).toHaveText(testCopy.errors.unusable);
+  expect(await recordedCalls(page)).toHaveLength(1);
+
+  await providerRadio(page, 'compatible').click();
+  await enterAddress(page, LAN_URL);
+  await modelInput(page).fill('local');
+  await testKey(page).click();
+  await expect(page.getByRole('alert')).toHaveText(testCopy.errors.unusable);
+  expect(await recordedCalls(page)).toHaveLength(4);
+});
+
+test('offline, Test key says so and sends nothing', async ({ page, context }) => {
+  await openForm(page);
+  await providerRadio(page, 'openai').click();
+  await keyInput(page).fill(CANARY);
+  await context.setOffline(true);
+  await testKey(page).click();
+  await expect(page.getByRole('alert')).toHaveText(testCopy.errors.offline);
+  expect(await recordedCalls(page)).toEqual([]);
+  await context.setOffline(false);
 });

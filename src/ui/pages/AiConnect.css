@@ -47,6 +47,14 @@
   color: var(--ion-color-danger);
 }
 
+/* Under the running line while a compatible server is tested. */
+.ai-connect-slow {
+  margin: 4px 0 0;
+  color: var(--ion-color-medium);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 /* The key field, then Save key under it. */
 .ai-connect-key {
   display: flex;
@@ -121,8 +129,9 @@
   margin: 0;
 }
 
-/* The daily token limit that applies once analysis is on, just above Turn on analysis. */
-.ai-connect-limit-note {
+/* The daily token limit that applies once analysis is on, and what a test sends, above Test key. */
+.ai-connect-limit-note,
+.ai-connect-test-help {
   margin: 0;
   color: var(--ion-color-medium);
   font-size: 14px;
