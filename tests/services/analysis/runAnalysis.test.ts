@@ -10,12 +10,16 @@ import {
   estimateTokens,
   type FailureKind,
   isCategoryKey,
+  MAX_TITLE_CHARS,
   type PromptArticle,
   parseFeedBody,
+  planBatches,
   requestEstimate,
   toPromptInput,
+  truncate,
   userPrompt,
   validateItems,
+  visibleText,
 } from '../../../src/core';
 import { createAnalysisRepo, MAX_ANALYSIS_AGE_MS } from '../../../src/data/repos/analysis';
 import { createFeedRepo, type NewArticle } from '../../../src/data/repos/feeds';
@@ -1156,6 +1160,99 @@ describe('runAnalysis: prompt-injection safety (AI-07)', () => {
     expect(state()).toEqual([{ title: 'Rail strike ends', attempts: 1, last_error: 'missing' }]);
     for (const articles of calls) {
       expect(JSON.parse(userPrompt(articles)).articles).toEqual(articles);
+    }
+  });
+});
+
+// The answer for each parsed title: a category and the language the provider names.
+const MULTISCRIPT_ANSWERS: [RegExp, string, string][] = [
+  [/^🚆 افتتاح/, 'country', 'ar'],
+  [/^临江市地铁/, 'country', 'zh'],
+  [/^मुंबई/, 'country', 'hi'],
+  [/^El Ayuntamiento/, 'politics', 'es'],
+  [/^FC Riverton/, 'sport', 'ar'],
+  [/^東京/, 'science', 'ja'],
+  [/^新しい駅/, 'country', 'ja'],
+  [/^Привет/, 'other', 'ru'],
+  [/^Погода/, 'country', 'ru'],
+];
+
+// A lone surrogate: a high one not followed by a low one, or a low one not preceded by a high one.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+describe('runAnalysis: any language (AI-02)', () => {
+  it('sends Arabic, Chinese, Hindi, Spanish, Japanese and Cyrillic titles as written and stores their answers', async () => {
+    const articles = [
+      'rss2-multiscript.xml',
+      'rss2-shift-jis.xml',
+      'rss2-windows-1251.xml',
+    ].flatMap((name) => {
+      const parsed = parseFeedBody({
+        body: readFixture(name),
+        url: `https://fixtures.local/${name}`,
+      });
+      if (!parsed.ok) {
+        throw new Error(parsed.error);
+      }
+      return toNewArticles(parsed.feed.items);
+    });
+    const answerFor = (title: string) => {
+      const answer = MULTISCRIPT_ANSWERS.find(([pattern]) => pattern.test(title));
+      if (answer === undefined) {
+        throw new Error(`no answer for ${title}`);
+      }
+      return { category: answer[1], lang: answer[2] };
+    };
+    const { provider, calls } = scriptedProvider(
+      (sent) => sent.map(({ ref, title }) => ({ ref, ...answerFor(title) })),
+      () => [],
+      3,
+    );
+    // The fixtures are dated 7 January 2026, so the clock is that noon, within 72 hours of them.
+    const { rows } = await runWith(provider, articles, Date.UTC(2026, 0, 7, 12));
+    const sent = calls.flatMap((call) => call.articles);
+
+    // Each article exactly once, its title only cut and cleaned: no translation, no normalization.
+    expect(sent).toHaveLength(articles.length);
+    expect(articles).toHaveLength(MULTISCRIPT_ANSWERS.length);
+    const expected = articles.map((item) => truncate(visibleText(item.title), MAX_TITLE_CHARS));
+    expect(sent.map((item) => item.title).toSorted()).toEqual(expected.toSorted());
+    for (const { title } of sent) {
+      expect(title).not.toMatch(LONE_SURROGATE);
+    }
+
+    // The long Chinese title is cut at 300 code points, keeping the pair that is the 300th whole.
+    const chinese = articles.find((item) => item.title.startsWith('临江市'));
+    const sentChinese = sent.find((item) => item.title.startsWith('临江市'));
+    expect(Array.from(chinese?.title ?? '').length).toBeGreaterThan(MAX_TITLE_CHARS);
+    expect(Array.from(sentChinese?.title ?? '')).toHaveLength(MAX_TITLE_CHARS);
+    expect(sentChinese?.title.endsWith('𠮷')).toBe(true);
+
+    // The decomposed accent and the emoji reach the provider unchanged.
+    const spanish = sent.find((item) => item.title.startsWith('El Ayuntamiento'))?.title ?? '';
+    expect(spanish).toContain('café');
+    expect(spanish).not.toBe(spanish.normalize('NFC'));
+    expect(sent.map((item) => item.title)).toEqual(
+      expect.arrayContaining([
+        '🚆 افتتاح خط سكة حديد جديد في الإسكندرية وسط إقبال كبير من الركاب',
+        'FC Riverton يفوز بالكأس after extra time في الدوحة',
+        'मुंबई में नई मेट्रो लाइन का उद्घाटन, पहले दिन यात्रियों की भीड़ उमड़ी',
+        '東京で桜が開花',
+        'Погода в Москве',
+      ]),
+    );
+
+    // Every request is one batch as planBatches would cut it.
+    expect(calls.length).toBeGreaterThan(1);
+    for (const { articles: batch } of calls) {
+      expect(planBatches(batch, provider.limits)).toEqual([batch]);
+    }
+
+    // Each stored row holds the answered category and language.
+    expect(rows()).toHaveLength(articles.length);
+    for (const row of rows()) {
+      const { category, lang } = answerFor(truncate(visibleText(row.title), MAX_TITLE_CHARS));
+      expect(row).toEqual({ title: row.title, category_key: category, detected_lang: lang });
     }
   });
 });

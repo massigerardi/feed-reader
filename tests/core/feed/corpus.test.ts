@@ -24,6 +24,7 @@ describe('fixture corpus', () => {
         'rss2-markup-title.xml',
         'rss2-media-thumbnail.xml',
         'rss2-missing-dates.xml',
+        'rss2-multiscript.xml',
         'rss2-relative-links.xml',
         'rss2-shift-jis.xml',
         'rss2-utf8-bom.xml',

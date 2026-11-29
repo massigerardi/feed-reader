@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Multiscript Wire</title>
+    <link>https://fixtures.local/</link>
+    <description>Synthetic RSS 2.0 feed whose titles are in Arabic, Chinese, Hindi, Spanish and mixed scripts.</description>
+    <item>
+      <title>🚆 افتتاح خط سكة حديد جديد في الإسكندرية وسط إقبال كبير من الركاب</title>
+      <link>https://fixtures.local/multiscript/%D8%B3%D9%83%D8%A9-%D8%AD%D8%AF%D9%8A%D8%AF</link>
+      <guid isPermaLink="false">multiscript-arabic-emoji</guid>
+      <pubDate>Wed, 07 Jan 2026 03:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>临江市地铁三号线今日正式开通运营，全长二十八公里，共设二十二座车站，途经𠮷祥路站，连接城东新区与老城区的主要商业中心和交通枢纽。市交通局表示，新线路开通后，早晚高峰时段的行车间隔将缩短至三分钟，预计每日可服务乘客超过四十万人次，有效缓解地面道路拥堵状况。沿线居民纷纷表示，通勤时间大幅缩短，出行更加便捷。与此同时，市政府宣布将在未来五年内继续推进四号线和五号线的规划与建设工作，进一步完善城市轨道交通网络，并计划在主要站点周边增设公共自行车停放点和公交接驳线路，方便市民实现无缝换乘。专家指出，轨道交通的发展不仅能够改善市民的日常出行体验，还将带动沿线区域的经济发展和城市更新，促进产业结构的优化，𠮷祥路一带尤为明显。部分市民代表在开通仪式上发言，希望相关部门继续提升服务质量，加强站内无障碍设施建设。</title>
+      <link>https://fixtures.local/multiscript/linjiang-metro</link>
+      <guid isPermaLink="false">multiscript-chinese-long</guid>
+      <pubDate>Wed, 07 Jan 2026 04:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>मुंबई में नई मेट्रो लाइन का उद्घाटन, पहले दिन यात्रियों की भीड़ उमड़ी</title>
+      <link>https://fixtures.local/multiscript/mumbai-metro</link>
+      <guid isPermaLink="false">multiscript-hindi</guid>
+      <pubDate>Wed, 07 Jan 2026 05:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>El Ayuntamiento de Sevilla aprueba la ampliación del tranvía: ¿qué cambiará para el café de Triana?</title>
+      <link>https://fixtures.local/multiscript/sevilla-tranvia</link>
+      <guid isPermaLink="false">multiscript-spanish</guid>
+      <pubDate>Wed, 07 Jan 2026 06:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>FC Riverton يفوز بالكأس after extra time في الدوحة</title>
+      <link>https://fixtures.local/multiscript/riverton-cup</link>
+      <guid isPermaLink="false">multiscript-mixed</guid>
+      <pubDate>Wed, 07 Jan 2026 07:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
