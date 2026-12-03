@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { requestAnalysis } from '../services/analysis';
 import { refreshAllFeeds } from '../services/feeds';
 import { FEEDS_QUERY_KEY } from './feedsQuery';
-import { READING_LIST_QUERY_KEY } from './readingListQuery';
+import { READING_LIST_QUERY_KEY, refreshCategoryCounts } from './readingListQuery';
 import { type RefreshTrigger, refreshToast } from './refreshMessages';
 import { markRefreshDone, setAutoRefreshing } from './refreshStatus';
 import { strings } from './strings';
@@ -30,6 +30,7 @@ export function useRefreshAll(): (trigger: RefreshTrigger) => Promise<void> {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: READING_LIST_QUERY_KEY }),
           queryClient.invalidateQueries({ queryKey: FEEDS_QUERY_KEY }),
+          refreshCategoryCounts(queryClient),
         ]);
         markRefreshDone();
         void requestAnalysis();

@@ -37,7 +37,7 @@ import { useLoadImages } from '../appearanceQuery';
 import { startsInEdgeZone } from '../gestures/edgeDeadZone';
 import { setReaderContext } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
-import { useReadingList } from '../readingListQuery';
+import { refreshCategoryCounts, useReadingList } from '../readingListQuery';
 import { formatRelativeTime, formatShortRelativeTime } from '../relativeTime';
 import { strings } from '../strings';
 import { readerPath } from '../tabBar';
@@ -188,7 +188,9 @@ export function ReadingList({
       await setArticleRead(id, read);
     } catch {
       patchArticleInLists(queryClient, id, { isRead: !read });
+      return;
     }
+    void refreshCategoryCounts(queryClient);
   };
   const toggleSaved = async (target: EventTarget, id: number, saved: boolean) => {
     patchArticleInLists(queryClient, id, { isStarred: saved });

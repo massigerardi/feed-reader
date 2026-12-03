@@ -69,7 +69,7 @@ import {
   setReaderContext,
 } from '../readerContext';
 import { patchArticleInLists } from '../readingListCache';
-import { useReadingOrder, useUnreadOnly } from '../readingListQuery';
+import { refreshCategoryCounts, useReadingOrder, useUnreadOnly } from '../readingListQuery';
 import { format, strings } from '../strings';
 import { listPath, parseFeedId, readerPath, TAB_PATHS } from '../tabBar';
 import { DEFAULT_TEXT_STEP, readerFontSizePx } from '../theme/appTheme';
@@ -126,7 +126,7 @@ const PAGING_ANIMATIONS: Record<NeighborDirection, AnimationBuilder> = {
 };
 
 // The list the reader walks: the one it was opened from when that list is this route's view (the
-// same feed, for a feed's list). Otherwise (after a reload or a deep link) the route's view in the
+// same feed, for a feed's list), or a category of the List tab on its All route. Otherwise (after a reload or a deep link) the route's view in the
 // stored order and Unread only, loaded from when this reader opened, which then stays the context
 // while it pages. Null until the stored settings are read.
 function useReaderContext(view: ArticleView): ReaderContext | null {
@@ -142,7 +142,9 @@ function useReaderContext(view: ArticleView): ReaderContext | null {
         : { view, order, unreadOnly: view.kind === 'saved' ? false : unreadOnly, since: openedAt },
     [view, order, unreadOnly, openedAt],
   );
-  const matches = stored !== null && isSameView(stored.view, view);
+  const matches =
+    stored !== null &&
+    (isSameView(stored.view, view) || (view.kind === 'all' && stored.view.kind === 'category'));
   useEffect(() => {
     if (!matches && fallback !== null) {
       setReaderContext(fallback);
@@ -403,7 +405,10 @@ export function Reader({ view }: { view: ArticleView }) {
   // page for the next article, which starts at its top.
   useEffect(() => {
     void contentRef.current?.scrollToTop(0);
-    void openArticle(id).then(() => patchArticleInLists(queryClient, id, { isRead: true }));
+    void openArticle(id).then(() => {
+      patchArticleInLists(queryClient, id, { isRead: true });
+      void refreshCategoryCounts(queryClient);
+    });
   }, [id, queryClient]);
 
   // Runs the extraction, then reads the article again, which swaps in the extracted text or shows

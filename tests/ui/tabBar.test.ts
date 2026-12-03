@@ -7,6 +7,7 @@ import {
   feedSettingsPath,
   isFullScreenRoute,
   isTabRoot,
+  listPath,
   parseFeedId,
   readerPath,
   SETTINGS_PATH,
@@ -17,6 +18,13 @@ describe('routes', () => {
     expect(readerPath({ kind: 'all' }, 7)).toBe('/list/article/7');
     expect(readerPath({ kind: 'saved' }, 7)).toBe('/saved/article/7');
     expect(readerPath({ kind: 'feed', feedId: 3 }, 7)).toBe('/feeds/3/article/7');
+  });
+
+  it('lists a category on the List tab and pushes its reader there', () => {
+    const sport = { kind: 'category', category: 'sport' } as const;
+    expect(listPath(sport)).toBe('/list');
+    expect(readerPath(sport, 7)).toBe('/list/article/7');
+    expect(isFullScreenRoute(readerPath(sport, 7))).toBe(true);
   });
 
   it("opens a feed's list inside the Feeds tab, which shows the tab bar", () => {
@@ -67,5 +75,13 @@ describe('isSameView', () => {
     expect(isSameView({ kind: 'feed', feedId: 3 }, { kind: 'all' })).toBe(false);
     expect(isSameView({ kind: 'all' }, { kind: 'all' })).toBe(true);
     expect(isSameView({ kind: 'saved' }, { kind: 'all' })).toBe(false);
+  });
+
+  it('matches a category view only for the same category', () => {
+    const sport = { kind: 'category', category: 'sport' } as const;
+    expect(isSameView(sport, { kind: 'category', category: 'sport' })).toBe(true);
+    expect(isSameView(sport, { kind: 'category', category: 'politics' })).toBe(false);
+    expect(isSameView(sport, { kind: 'all' })).toBe(false);
+    expect(isSameView({ kind: 'all' }, sport)).toBe(false);
   });
 });
