@@ -20,11 +20,13 @@ const {
   getConnection,
   getDailyCap,
   getLoadImages,
+  getSetupDismissed,
   setAiBackend,
   setAnalysisPause,
   setConnection,
   setDailyCap,
   setLoadImages,
+  setSetupDismissed,
 } = await import('../../src/platform/preferences');
 const { EMPTY_ANALYSIS_PAUSE } = await import('../../src/core');
 
@@ -73,6 +75,24 @@ describe('the AI backend', () => {
   it('writes its own key', async () => {
     await setAiBackend('own-key');
     expect(Object.fromEntries(store)).toEqual({ [BACKEND]: 'own-key' });
+  });
+});
+
+describe('the setup card dismissal', () => {
+  const DISMISSED = 'ai.setupDismissed';
+
+  it('is false when unset or for any value other than true', async () => {
+    expect(await getSetupDismissed()).toBe(false);
+    for (const value of ['', 'false', 'TRUE', '1', 'true ', 'yes']) {
+      store.set(DISMISSED, value);
+      expect(await getSetupDismissed()).toBe(false);
+    }
+  });
+
+  it('is true after it is set, on its own key', async () => {
+    await setSetupDismissed();
+    expect(Object.fromEntries(store)).toEqual({ [DISMISSED]: 'true' });
+    expect(await getSetupDismissed()).toBe(true);
   });
 });
 

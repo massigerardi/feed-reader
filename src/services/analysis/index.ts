@@ -14,10 +14,12 @@ import {
   getAnalysisPause,
   getConnection,
   getDailyCap,
+  getSetupDismissed,
   setAiBackend,
   setAnalysisPause,
   setConnection,
   setDailyCap,
+  setSetupDismissed,
 } from '../../platform/preferences';
 import {
   deleteApiKey,
@@ -161,6 +163,8 @@ export async function setDailyTokenCap(cap: number): Promise<void> {
 // The stored backend and the saved connection, which together decide whether analysis is on.
 export const readAnalysisBackend = (): Promise<AiBackend> => getAiBackend();
 export const readSavedConnection = (): Promise<Connection | null> => getConnection();
+// Whether the List tab's setup card is dismissed for good (D-22), and its dismissal.
+export { getSetupDismissed as readSetupDismissed, setSetupDismissed as dismissSetupCard };
 
 // Stores the backend, then starts a fresh run without waiting for it. A failed write is thrown.
 // The consent record, the connection and the key stay as they are.
@@ -206,6 +210,9 @@ export async function connectAnalysis(
   }
   await setConnection(connection);
   await setAiBackend('own-key');
+  // Connecting dismisses the setup card for good. A failed write is ignored: the card only shows
+  // again after a later Remove key.
+  await setSetupDismissed().catch(() => undefined);
   void analysisConnectionChanged();
   return connection;
 }

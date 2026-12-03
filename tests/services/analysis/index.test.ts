@@ -71,6 +71,8 @@ vi.mock('../../../src/platform/preferences', () => ({
     await step(`connection:${connection === null ? 'null' : connection.kind}`);
     settings.connection = connection;
   },
+  getSetupDismissed: async () => false,
+  setSetupDismissed: () => step('setupDismissed'),
 }));
 vi.mock('../../../src/platform/secretStore', () => ({
   readDeviceConsent: async () => {
@@ -353,6 +355,7 @@ describe('connectAnalysis', () => {
       'write:https://api.anthropic.com',
       'connection:anthropic',
       'backend:own-key',
+      'setupDismissed',
     ]);
     expect(secret.entry).toEqual({ origin: 'https://api.anthropic.com', key: 'sk-test' });
     expect(settings).toMatchObject({ backend: 'own-key', connection: ANTHROPIC });
@@ -379,7 +382,7 @@ describe('connectAnalysis', () => {
       baseURL: 'http://192.168.1.10:11434/v1',
       hasKey: false,
     });
-    expect(writes.steps).toEqual(['connection:compatible', 'backend:own-key']);
+    expect(writes.steps).toEqual(['connection:compatible', 'backend:own-key', 'setupDismissed']);
     expect(secret.entry).toBeNull();
   });
 
@@ -418,6 +421,21 @@ describe('connectAnalysis', () => {
     ).rejects.toThrow();
     expect(writes.steps).toEqual(['write:https://api.anthropic.com']);
     expect(settings).toMatchObject({ backend: 'none', connection: null });
+  });
+
+  it('still connects when dismissing the setup card fails', async () => {
+    settings.connection = null;
+    settings.backend = 'none';
+    writes.failAt = 'setupDismissed';
+    expect(
+      await connectAnalysis({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).toEqual(ANTHROPIC);
+    expect(writes.steps).toEqual([
+      'write:https://api.anthropic.com',
+      'connection:anthropic',
+      'backend:own-key',
+    ]);
+    expect(settings).toMatchObject({ backend: 'own-key', connection: ANTHROPIC });
   });
 });
 

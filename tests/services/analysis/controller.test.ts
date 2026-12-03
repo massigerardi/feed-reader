@@ -298,6 +298,15 @@ describe('analysis controller: gates', () => {
     });
   }
 
+  it('reads only the backend with backend none, on a request and on a settings change (DIST-05)', async () => {
+    const { controller, reads, calls, status } = await harness(['sport'], { backend: 'none' });
+    await controller.request();
+    await controller.settingsChanged();
+    expect(reads).toEqual(['backend', 'backend']);
+    expect(calls).toEqual([]);
+    expect(status()?.condition).toBe('off');
+  });
+
   it('checks the key of the saved connection itself, so a key for another origin is missing', async () => {
     const cloud: Connection = { kind: 'anthropic', model: 'claude-haiku-5-5', hasKey: true };
     const { controller, keyChecks, calls, status } = await harness(['sport'], {
