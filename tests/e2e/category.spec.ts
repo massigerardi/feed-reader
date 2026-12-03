@@ -4,7 +4,7 @@ import { format, strings } from '../../src/ui/strings';
 
 // The fixture feeds are dated 5 to 7 January 2026: tests on them start the page clock within 72
 // hours of them, so their articles are still analyzed (MAX_ANALYSIS_AGE_MS). The feeds built here
-// are dated from the real time instead, as row swipes do not work under the installed clock.
+// are dated from the real time instead, so the tests on them need no clock.
 const FIXTURE_CLOCK = Date.UTC(2026, 0, 7, 12, 0);
 
 test.use({ viewport: { width: 412, height: 915 } });
