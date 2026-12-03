@@ -12,6 +12,8 @@ const settings = vi.hoisted(() => ({
 }));
 const reads = vi.hoisted(() => ({ consent: 0, connection: 0, pending: 0 }));
 const network = vi.hoisted(() => ({ online: true }));
+// How many times the controller cleared waits: a passing key test does, through testPassed().
+const clears = vi.hoisted(() => ({ waits: 0 }));
 // The secure-storage key entry, and every settings write in order.
 const secret = vi.hoisted(() => ({ entry: null as { origin: string; key: string } | null }));
 const writes = vi.hoisted(() => ({ steps: [] as string[], failAt: null as string | null }));
@@ -113,6 +115,9 @@ vi.mock('../../../src/data/repos/analysis', () => ({
     countPending: async () => 0,
     countFailed: async () => 0,
     nextDueAt: async () => null,
+    clearWaits: async () => {
+      clears.waits += 1;
+    },
   }),
 }));
 
@@ -152,6 +157,7 @@ beforeEach(() => {
   posts.onSend = null;
   posts.answer = null;
   network.online = true;
+  clears.waits = 0;
   ledgerDb.sqlite?.exec('DELETE FROM usage_ledger');
 });
 
@@ -530,6 +536,8 @@ describe('the JSON mode ladder', () => {
     expect(posts.sent).toHaveLength(3);
     expect(writes.steps).toEqual(['connection:compatible']);
     expect(settings.connection).toEqual({ ...CONNECTION, jsonMode: 'text' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(clears.waits).toBe(1);
   });
 
   it('writes nothing when the connection is removed or replaced while the test runs', async () => {
@@ -544,6 +552,8 @@ describe('the JSON mode ladder', () => {
       await testAnalysisKey();
       expect(writes.steps).toEqual([]);
       expect(settings.connection).toEqual(replacement);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(clears.waits).toBe(0);
     }
   });
 
