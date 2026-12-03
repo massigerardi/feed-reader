@@ -398,7 +398,15 @@ test('the next resume after adding a feed with analysis off tags its rows in pla
   await expect(tag(page, CUP)).toContainText(strings.categoriesShort.sport);
   await expect(tag(page, PARK)).toContainText(strings.categoriesShort.politics);
   await expect(statusSlot(page)).toHaveCount(0);
-  expect(await positions(page)).toEqual(before);
+  // With AI on the header gains the category chip row (LIST-06); at the top of the list the rows
+  // move down with the header by exactly its height, and not against each other (A-8).
+  const chipRow = page.locator('.category-chips-toolbar').filter({ visible: true });
+  await expect(chipRow).toBeVisible();
+  const chipRowHeight = (await chipRow.boundingBox())?.height ?? 0;
+  expect(chipRowHeight).toBe(56);
+  expect(await positions(page)).toEqual(
+    before.map(({ title, top }) => ({ title, top: (top ?? 0) + chipRowHeight })),
+  );
 
   for (const [title, key] of [
     [CUP, 'sport'],
