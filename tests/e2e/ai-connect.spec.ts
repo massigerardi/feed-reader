@@ -78,6 +78,10 @@ const result = (page: Page) => shownPage(page).locator('.ai-connect-result');
 const slowNote = (page: Page) => shownPage(page).locator('.ai-connect-slow');
 const progress = (page: Page) => shownPage(page).locator('ion-header ion-progress-bar');
 const cleartext = (page: Page) => form(page).locator('.ai-connect-cleartext');
+const recommendedLine = (page: Page) => form(page).locator('.ai-connect-recommended');
+const otherModelNote = (page: Page) => form(page).locator('.ai-connect-other-model');
+const recommendedButton = (page: Page) =>
+  form(page).locator('ion-button.ai-connect-use-recommended');
 const toast = (page: Page) => page.locator('ion-toast');
 const slot = (page: Page) => page.locator('.analysis-status').filter({ visible: true });
 const rows = (page: Page) => page.locator('.reading-row').filter({ visible: true });
@@ -164,7 +168,12 @@ test('connecting Anthropic with a key turns analysis on through that connection'
   await expect(form(page).locator('ion-button')).toHaveCount(0);
 
   await providerRadio(page, 'anthropic').click();
-  await expect(form(page).locator('ion-input')).toHaveCount(1);
+  // The key, then the model with its default.
+  const fields = form(page).locator('ion-input');
+  await expect(fields).toHaveCount(2);
+  await expect(fields.nth(0)).toHaveClass(/ai-connect-new-key/);
+  await expect(fields.nth(1)).toHaveClass(/ai-connect-model/);
+  await expect(modelInput(page)).toHaveValue('claude-haiku-5-5');
   await expect(keyField(page)).toContainText(copy.keyLabel);
   await expect(keyInput(page)).toHaveAttribute('type', 'password');
   await expect(keyInput(page)).toHaveAttribute('autocomplete', 'off');
@@ -680,4 +689,132 @@ test('offline, Test key says so and sends nothing', async ({ page, context }) =>
   await expect(page.getByRole('alert')).toHaveText(testCopy.errors.offline);
   expect(await recordedCalls(page)).toEqual([]);
   await context.setOffline(false);
+});
+
+test('Anthropic connects with the model typed over its default', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await expect(modelInput(page)).toHaveValue('claude-haiku-5-5');
+  await modelInput(page).fill('claude-other-model');
+  await keyInput(page).fill(CANARY);
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  expect(JSON.parse((await stored(page, CONNECTION_KEY)) ?? 'null')).toEqual({
+    kind: 'anthropic',
+    model: 'claude-other-model',
+    hasKey: true,
+  });
+});
+
+test('OpenAI pre-fills its default, and a compatible server starts with an empty model', async ({
+  page,
+}) => {
+  await openForm(page);
+  await providerRadio(page, 'openai').click();
+  await expect(modelInput(page)).toHaveValue('gpt-6-luna');
+  await providerRadio(page, 'compatible').click();
+  await expect(modelInput(page)).toHaveValue('');
+  await expect(modelInput(page)).toHaveAttribute('placeholder', copy.modelPlaceholder);
+  await expect(recommendedLine(page)).toHaveCount(0);
+});
+
+test('another model shows the cost note and Use recommended model, which restores the default', async ({
+  page,
+}) => {
+  await openForm(page);
+  for (const [provider, model] of [
+    ['anthropic', 'claude-haiku-5-5'],
+    ['openai', 'gpt-6-luna'],
+  ]) {
+    await providerRadio(page, provider).click();
+    await expect(recommendedLine(page)).toHaveText(`Recommended low-cost model: ${model}`);
+    await expect(recommendedLine(page)).toBeVisible();
+    await expect(otherModelNote(page)).toHaveCount(0);
+    await expect(recommendedButton(page)).toHaveCount(0);
+
+    await modelInput(page).fill('another-model');
+    await expect(otherModelNote(page)).toHaveText(copy.otherModel);
+    await expect(otherModelNote(page)).toHaveCSS('font-size', '14px');
+    await expect(recommendedButton(page)).toHaveText(copy.useRecommended);
+    await expect(recommendedButton(page)).toHaveAttribute('fill', 'clear');
+
+    await recommendedButton(page).click();
+    await expect(modelInput(page)).toHaveValue(model);
+    await expect(otherModelNote(page)).toHaveCount(0);
+    await expect(recommendedButton(page)).toHaveCount(0);
+  }
+});
+
+test('each provider keeps its own typed model while the page is open', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await modelInput(page).fill('claude-typed');
+  await providerRadio(page, 'openai').click();
+  await expect(modelInput(page)).toHaveValue('gpt-6-luna');
+  await providerRadio(page, 'compatible').click();
+  await expect(modelInput(page)).toHaveValue('');
+  await modelInput(page).fill('local');
+  await providerRadio(page, 'anthropic').click();
+  await expect(modelInput(page)).toHaveValue('claude-typed');
+  await providerRadio(page, 'compatible').click();
+  await expect(modelInput(page)).toHaveValue('local');
+  // Kept only in the form, never stored.
+  for (const [name, value] of Object.entries(await allStorage(page))) {
+    expect(`${name}=${value}`).not.toContain('claude-typed');
+  }
+});
+
+test('an empty model blocks Test key and Turn on analysis for a cloud provider', async ({
+  page,
+}) => {
+  await openForm(page);
+  await providerRadio(page, 'openai').click();
+  await expect(modelInput(page)).toHaveValue('gpt-6-luna');
+  await modelInput(page).fill(' ');
+  await modelInput(page).blur();
+  await expect(modelField(page).getByText(copy.errors.modelRequired)).toBeVisible();
+  await expect(otherModelNote(page)).toHaveCount(0);
+  // The key is there: only the model blocks them.
+  await keyInput(page).fill(CANARY);
+  await expect(testKey(page)).toHaveAttribute('disabled', '');
+  await expect(turnOn(page)).toHaveAttribute('disabled', '');
+  await modelInput(page).fill('gpt-6-luna');
+  await expect(turnOn(page)).not.toHaveAttribute('disabled');
+});
+
+test('editing the model or using the recommended one clears a passed test', async ({ page }) => {
+  await openForm(page);
+  await providerRadio(page, 'anthropic').click();
+  await keyInput(page).fill(CANARY);
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await modelInput(page).fill('claude-other-model');
+  await expect(result(page)).toHaveCount(0);
+
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await recommendedButton(page).click();
+  await expect(result(page)).toHaveCount(0);
+
+  // Locked like every other control while a test runs.
+  await modelInput(page).fill('claude-other-model');
+  await setMode(page, 'slow');
+  await testKey(page).click();
+  await expect(result(page)).toHaveText(testCopy.running);
+  expect(
+    await recommendedButton(page).evaluate((element) => (element as HTMLButtonElement).disabled),
+  ).toBe(true);
+  await expect(result(page)).toHaveText(testCopy.ok);
+  await expect(recommendedButton(page)).not.toHaveAttribute('disabled');
+
+  // Turn on analysis tests the edited values again before it saves them.
+  await recommendedButton(page).click();
+  await turnOn(page).click();
+  await expect(toast(page)).toHaveText(copy.turnedOn);
+  expect(await recordedCalls(page)).toHaveLength(4);
+  expect(JSON.parse((await stored(page, CONNECTION_KEY)) ?? 'null')).toEqual({
+    kind: 'anthropic',
+    model: 'claude-haiku-5-5',
+    hasKey: true,
+  });
 });

@@ -7,6 +7,7 @@ import {
   type ConnectInput,
   checkBaseUrl,
   connectAnalysis,
+  DEFAULT_MODELS,
   type TestResult,
   testAnalysisDraft,
 } from '../../services/analysis';
@@ -20,6 +21,7 @@ import { format, strings } from '../strings';
 import { useAppToast } from '../useAppToast';
 import { BaseUrlField } from './BaseUrlField';
 import { KeyTestResult, type TestState, testState } from './KeyTestResult';
+import { ModelField } from './ModelField';
 import { ProviderRadios } from './ProviderRadios';
 
 type ConnectFormProps = {
@@ -29,10 +31,10 @@ type ConnectFormProps = {
   onTestingChange: (testing: boolean) => void;
 };
 
-// The first connection (AI-03): a provider, then for a compatible server its base URL and model, and
-// the key, required for Anthropic and OpenAI and optional for a compatible server. Anthropic and
-// OpenAI connect with their default model. The base URL is checked with the policy the runs use
-// (D-18) on blur and on submit. The typed key lives only in this form's state until it is saved or
+// The first connection (AI-03): a provider, then for a compatible server its base URL, the key,
+// required for Anthropic and OpenAI and optional for a compatible server, and the model (SET-04),
+// pre-filled with Anthropic's and OpenAI's default and remembered per provider while the form is
+// mounted. The base URL is checked with the policy the runs use (D-18) on blur and on submit. The typed key lives only in this form's state until it is saved or
 // the page is left. The keyboard's action key submits. Above the buttons, the daily token limit
 // that will apply, once it is read. Test key tests the typed values and saves nothing (SET-03); Turn
 // on analysis saves only values that passed a test, running one first when they have not.
@@ -43,7 +45,11 @@ export function ConnectForm({ onConnected, onTestingChange }: ConnectFormProps) 
   const [provider, setProvider] = useState<ProviderKind | null>(null);
   const [baseURL, setBaseURL] = useState('');
   const [key, setKey] = useState('');
-  const [model, setModel] = useState('');
+  // Each provider's typed model, kept only here until a connection is saved.
+  const [models, setModels] = useState<Record<ProviderKind, string>>({
+    ...DEFAULT_MODELS,
+    compatible: '',
+  });
   // The last check shown under the base URL, from a blur or a submit; editing hides it.
   const [shownAddress, setShownAddress] = useState<BaseUrlCheck | null>(null);
   const [keyTouched, setKeyTouched] = useState(false);
@@ -57,9 +63,9 @@ export function ConnectForm({ onConnected, onTestingChange }: ConnectFormProps) 
   const copy = strings.ai.connect;
   const compatible = provider === 'compatible';
   const trimmedKey = key.trim();
-  const trimmedModel = model.trim();
+  const trimmedModel = provider === null ? '' : models[provider].trim();
   const keyMissing = !compatible && trimmedKey === '';
-  const modelMissing = compatible && trimmedModel === '';
+  const modelMissing = trimmedModel === '';
   const addressOk = !compatible || checkBaseUrl(baseURL).ok;
   const testing = test.kind === 'running';
   // One test or save at a time: every field and button waits for it.
@@ -95,7 +101,7 @@ export function ConnectForm({ onConnected, onTestingChange }: ConnectFormProps) 
   const typedInput = (kind: ProviderKind): ConnectInput =>
     kind === 'compatible'
       ? { kind, key: trimmedKey, baseURL, model: trimmedModel }
-      : { kind, key: trimmedKey };
+      : { kind, key: trimmedKey, model: trimmedModel };
 
   // Gives the test's result, or null when the page was left before it ended.
   const runTest = async (input: ConnectInput): Promise<TestResult | null> => {
@@ -194,28 +200,17 @@ export function ConnectForm({ onConnected, onTestingChange }: ConnectFormProps) 
           onIonBlur={() => setKeyTouched(true)}
         />
       )}
-      {compatible && (
-        <IonInput
-          className={
-            modelTouched && modelMissing
-              ? 'ai-connect-model ion-invalid ion-touched'
-              : 'ai-connect-model'
-          }
-          label={copy.modelLabel}
-          labelPlacement="stacked"
-          fill="outline"
-          autocomplete="off"
-          autocorrect={false}
-          spellcheck={false}
-          placeholder={copy.modelPlaceholder}
-          errorText={copy.errors.modelRequired}
-          value={model}
+      {provider !== null && (
+        <ModelField
+          provider={provider}
+          value={models[provider]}
+          touched={modelTouched}
           disabled={locked}
-          onIonInput={(event) => {
-            setModel(event.detail.value ?? '');
+          onChange={(next) => {
+            setModels((current) => ({ ...current, [provider]: next }));
             forgetTest();
           }}
-          onIonBlur={() => setModelTouched(true)}
+          onBlur={() => setModelTouched(true)}
         />
       )}
       {provider !== null && dailyCap !== undefined && (
