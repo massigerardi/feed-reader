@@ -903,6 +903,42 @@ headers; `liveConfig.ts` reads only `EVAL_` variables; `categorization.eval.ts` 
 Chinese and Hindi), `boundary`, `open` (Q1 to Q17) and `hard`, all `unverified`; `tests/evals/` covers them. The live
 run and labeling are in `docs/runbooks/ai-evaluation.md`.
 
+Browsing by category exists (LIST-06). `ArticleView` gains `{ kind: 'category'; category: CategoryKey }`;
+`viewPredicate(db, view)` gives it an `EXISTS` on `view_classification` (an alias of `article_classification`)
+matching the article id and the bound key, a primary-key lookup per row with no join, index or migration, so
+`listWhere` (`listVisible`, `neighbor`), `countUnread` and `markAllRead` treat it like All (the `visible` predicate,
+Unread only and `since`) and the list keeps `idx_articles_sort_key` order without a temporary sort. The repository's
+`categoryCounts()` (`countByCategory` in the article service) is one `GROUP BY category_key` query over the visible
+articles joined to `article_classification`, returning per key `{ total, unread }` (aliases `count_category_key`,
+`category_total`, `category_unread`); uncategorized articles and empty categories are absent. `viewKey` keys a
+category list `['readingList', 'category', key, order]` (plus `since` with Unread only on), with
+`refetchOnWindowFocus: false`; `listPath` of a category is `/list`, so its reader is `/list/article/:id`; `isSameView`
+matches two category views only with the same key. The chip row is `CategoryChips`
+(`src/ui/components/CategoryChips.tsx`), a second 56px `IonToolbar` in `ReadingListPage`'s header between the title
+toolbar and the analysis status slot, rendered only when the page gets `categories` (only `Home`, the List tab), a
+feed exists and `useAnalysisStatus().condition` is not `off`, `consent` or `missing-key` (D-22, D-32). It holds a
+`fieldset` (a group named "Categories", `strings.categoryRow.label`) scrolling sideways on one line: All, then one
+native `button type="button" aria-pressed data-chip` per `CATEGORY_KEYS` entry around a non-interactive 32px
+`IonChip`. The selection is `Home`'s state (All on every start, kept across tab switches and the reader); a tap on
+another chip runs the page's `selectCategory`, which scrolls the list to the top and sets a fresh `since`; the selected
+chip is scrolled into view (instantly under reduced motion); when the row goes (AI turned off, key removed, consent
+needed, no feeds) the selection returns to All (A-10). The ⋮ menu (now `ListMenu.tsx`) and Mark all as read with its
+Undo apply to the selected category. `useCategoryCounts` (`CATEGORY_COUNTS_QUERY_KEY`, outside `READING_LIST_QUERY_KEY`)
+reads All's `countUnread` and `categoryCounts`; `chipState` in `src/ui/categoryChipState.ts` gives each chip its
+`aria-hidden` count (none at 0, `999+` above 999) and its accessible name from `strings.categoryRow` (exact number), and
+dims (`--ion-color-medium` text) a category with no articles, or with all read while Unread only is on; All is never
+dimmed, and unknown counts show the name alone. `refreshCategoryCounts` re-reads them after the reader's `openArticle`,
+a row swipe read/unread, Mark all as read, Undo, a `done` refresh (`useRefreshAll`) and each analysis `saved` event
+(`AppShell`), and `CategoryChips` refetches them in `useIonViewWillEnter`; none of these touches a list. On each `saved`
+event `reloadEmptyCategoryLists` invalidates only category lists whose first page is empty, so a non-empty list never
+moves (A-4). `pickListEmptyState` takes `category: { total, pending }` for a category view: with no rows, All caught up
+when Unread only is on and the category has articles, else `categoryPending` ("No {category} articles yet",
+`hourglassOutline`) while analysis has pending articles, else `categoryEmpty` ("No {category} articles",
+`pricetagOutline`), both with an outline Show all articles that selects All; `ListEmptyState`
+(`src/ui/components/ListEmptyState.tsx`) renders every kind. The reader on `/list/article/:id` (route view All)
+uses a stored category context too, so Next and Previous walk the category it was opened from; a reload or deep
+link falls back to All (`tests/e2e/category.spec.ts`).
+
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
 

@@ -24,4 +24,44 @@ describe('pickListEmptyState', () => {
       expect(pickListEmptyState({ feedCount: 2, rowCount: 40, unreadOnly })).toBeNull();
     }
   });
+
+  describe('a category view', () => {
+    const base = { feedCount: 2, rowCount: 0 };
+
+    it('shows All caught up with Unread only on when the category has read articles', () => {
+      expect(
+        pickListEmptyState({ ...base, unreadOnly: true, category: { total: 3, pending: 5 } }),
+      ).toBe('allCaughtUp');
+    });
+
+    it('shows No articles yet while analysis has articles pending', () => {
+      for (const unreadOnly of [false, true]) {
+        expect(
+          pickListEmptyState({ ...base, unreadOnly, category: { total: 0, pending: 1 } }),
+        ).toBe('categoryPending');
+      }
+      // Unread only off: read articles are listed, so 0 rows means none at all.
+      expect(
+        pickListEmptyState({ ...base, unreadOnly: false, category: { total: 3, pending: 1 } }),
+      ).toBe('categoryPending');
+    });
+
+    it('shows No articles with nothing pending', () => {
+      for (const unreadOnly of [false, true]) {
+        expect(
+          pickListEmptyState({ ...base, unreadOnly, category: { total: 0, pending: 0 } }),
+        ).toBe('categoryEmpty');
+      }
+    });
+
+    it('shows the first run without feeds and no empty state with rows', () => {
+      const category = { total: 0, pending: 0 };
+      expect(pickListEmptyState({ feedCount: 0, rowCount: 0, unreadOnly: false, category })).toBe(
+        'firstRun',
+      );
+      expect(
+        pickListEmptyState({ feedCount: 1, rowCount: 2, unreadOnly: true, category }),
+      ).toBeNull();
+    });
+  });
 });

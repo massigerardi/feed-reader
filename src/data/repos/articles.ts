@@ -21,6 +21,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import type { CategoryKey } from '../../core';
 import type { AppDatabase } from '../database';
 import {
   analysisState,
@@ -36,8 +37,13 @@ import { serialized } from '../writeQueue';
 
 export type ReadingOrder = 'newest' | 'oldest';
 
-// The list an action applies to: the whole reading list, one feed's articles, or the saved ones.
-export type ArticleView = { kind: 'all' } | { kind: 'feed'; feedId: number } | { kind: 'saved' };
+// The list an action applies to: the whole reading list, one feed's articles, the saved ones, or
+// the articles analysis put in one category.
+export type ArticleView =
+  | { kind: 'all' }
+  | { kind: 'feed'; feedId: number }
+  | { kind: 'saved' }
+  | { kind: 'category'; category: CategoryKey };
 
 // The last row of a page; the next page starts after it.
 export type ReadingCursor = { sortKey: number; id: number };
@@ -156,9 +162,14 @@ function ofFollowedFeed(db: AppDatabase) {
   );
 }
 
+// The classification a category view checks, under its own name so the subquery never reads the
+// row listVisible left-joins.
+const viewClassification = alias(articleClassification, 'view_classification');
+
 // The condition for an article to belong to the view. All adds none (undefined). Saved writes its
 // 1 as a literal, not a bound parameter, so SQLite can use the partial idx_articles_starred_sort_key.
-function viewPredicate(view: ArticleView) {
+// A category is a primary-key EXISTS per row, not a join, so the list keeps its sort index order.
+function viewPredicate(db: AppDatabase, view: ArticleView) {
   switch (view.kind) {
     case 'all':
       return undefined;
@@ -166,6 +177,18 @@ function viewPredicate(view: ArticleView) {
       return eq(articles.feedId, view.feedId);
     case 'saved':
       return sql`${articles.isStarred} = 1`;
+    case 'category':
+      return exists(
+        db
+          .select({ one: sql`1` })
+          .from(viewClassification)
+          .where(
+            and(
+              eq(viewClassification.articleId, articles.id),
+              eq(viewClassification.categoryKey, view.category),
+            ),
+          ),
+      );
   }
 }
 
@@ -174,6 +197,7 @@ function viewPredicate(view: ArticleView) {
 // before `since`. Saved skips all three. listVisible and neighbor build their WHERE here, so Next/Prev
 // walk exactly the rows the list shows.
 function listWhere(
+  db: AppDatabase,
   visible: SQL | undefined,
   {
     view,
@@ -207,8 +231,8 @@ function listWhere(
     ? or(eq(articles.isRead, false), gte(articles.readAt, since))
     : undefined;
   return view.kind === 'saved'
-    ? and(viewPredicate(view), after)
-    : and(visible, viewPredicate(view), after, unread);
+    ? and(viewPredicate(db, view), after)
+    : and(visible, viewPredicate(db, view), after, unread);
 }
 
 // Ids per UPDATE, so the bound parameters stay under SQLite's historical limit of 999.
@@ -246,7 +270,7 @@ export function createArticleRepo(db: AppDatabase) {
       since: number;
     }): Promise<ReadingListPage> {
       const direction = order === 'newest' ? desc : asc;
-      const where = listWhere(visible, { view, order, cursor, unreadOnly, since });
+      const where = listWhere(db, visible, { view, order, cursor, unreadOnly, since });
       const rows = await db
         .select({
           id: articles.id,
@@ -306,7 +330,7 @@ export function createArticleRepo(db: AppDatabase) {
       const [row] = await db
         .select({ id: articles.id })
         .from(articles)
-        .where(listWhere(visible, { view, order: walk, cursor: from, unreadOnly, since }))
+        .where(listWhere(db, visible, { view, order: walk, cursor: from, unreadOnly, since }))
         .orderBy(by(sortKey), by(articles.id))
         .limit(1);
       return row?.id ?? null;
@@ -395,7 +419,7 @@ export function createArticleRepo(db: AppDatabase) {
       const row = await db
         .select({ n: count() })
         .from(articles)
-        .where(and(visible, viewPredicate(view), eq(articles.isRead, false)))
+        .where(and(visible, viewPredicate(db, view), eq(articles.isRead, false)))
         .get();
       return row?.n ?? 0;
     },
@@ -415,6 +439,27 @@ export function createArticleRepo(db: AppDatabase) {
       return new Map(rows.map((row) => [row.feedId, row.unread]));
     },
 
+    // How many articles each category has that the reading list shows, and how many of them are
+    // unread, in one grouped query. Uncategorized articles and categories with none are absent.
+    async categoryCounts(): Promise<Map<string, { total: number; unread: number }>> {
+      const rows = await db
+        .select({
+          // Aliased, so the plugin's rows keep each column under its own name.
+          categoryKey: sql<string>`${articleClassification.categoryKey}`.as('count_category_key'),
+          total: count().as('category_total'),
+          unread: sql<number>`SUM(CASE WHEN ${articles.isRead} = 0 THEN 1 ELSE 0 END)`
+            .mapWith(Number)
+            .as('category_unread'),
+        })
+        .from(articles)
+        .innerJoin(articleClassification, eq(articleClassification.articleId, articles.id))
+        .where(and(visible, isNotNull(articleClassification.categoryKey)))
+        .groupBy(articleClassification.categoryKey);
+      return new Map(
+        rows.map((row) => [row.categoryKey, { total: row.total, unread: row.unread }]),
+      );
+    },
+
     // Marks every unread article the view shows read, in one transaction, and returns their ids so
     // exactly these can be marked unread again. The set comes from the database, not from the rows
     // a list has loaded.
@@ -425,7 +470,7 @@ export function createArticleRepo(db: AppDatabase) {
             await tx
               .select({ id: articles.id })
               .from(articles)
-              .where(and(visible, viewPredicate(view), eq(articles.isRead, false)))
+              .where(and(visible, viewPredicate(db, view), eq(articles.isRead, false)))
           ).map((row) => row.id);
           for (const chunk of idChunks(ids)) {
             await tx

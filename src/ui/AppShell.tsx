@@ -11,6 +11,7 @@ import { useTheme } from './appearanceQuery';
 import { ARTICLE_QUERY_KEY } from './articleQuery';
 import { MainTabs } from './MainTabs';
 import { patchArticleInLists } from './readingListCache';
+import { refreshCategoryCounts, reloadEmptyCategoryLists } from './readingListQuery';
 import { isTabRoot } from './tabBar';
 import { applyTheme } from './theme/appTheme';
 import { useRefreshAll } from './useRefreshAll';
@@ -91,7 +92,8 @@ export function AppShell() {
   }, []);
 
   // Each saved category is patched into the cached rows, never by refetching a list, so no row
-  // moves while results arrive. An open reader reads its article again, for its category line.
+  // moves while results arrive; only an empty category list loads again. The chip counts are read
+  // again. An open reader reads its article again, for its category line.
   useEffect(
     () =>
       subscribeAnalysis((event) => {
@@ -99,6 +101,8 @@ export function AppShell() {
           for (const { id, categoryKey } of event.rows) {
             patchArticleInLists(queryClient, id, { categoryKey });
           }
+          void refreshCategoryCounts(queryClient);
+          void reloadEmptyCategoryLists(queryClient);
         }
         void queryClient.invalidateQueries({ queryKey: ARTICLE_QUERY_KEY, type: 'active' });
       }),

@@ -20,11 +20,12 @@ export function feedSettingsPath(feedId: number): string {
   return `${feedPath(feedId)}/settings`;
 }
 
-// The page that lists the view: All on the List tab, Saved on the Saved tab, a feed's list on the
-// Feeds tab.
+// The page that lists the view: All and a category on the List tab, Saved on the Saved tab, a
+// feed's list on the Feeds tab.
 export function listPath(view: ArticleView): string {
   switch (view.kind) {
     case 'all':
+    case 'category':
       return TAB_PATHS.list;
     case 'saved':
       return TAB_PATHS.saved;

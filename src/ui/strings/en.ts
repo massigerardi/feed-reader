@@ -98,6 +98,19 @@ export const en = {
     entertainment: 'Entertainment/Gossip',
     other: 'Other',
   },
+  // The List tab's category chips; the names are each chip's accessible name.
+  categoryRow: {
+    label: 'Categories',
+    all: 'All',
+    chipUnread: {
+      one: '{category}, 1 unread',
+      other: '{category}, {count} unread',
+    },
+    chipNoUnread: '{category}',
+    chipAllRead: '{category}, no unread articles',
+    chipEmpty: '{category}, no articles',
+    overflowCount: '999+',
+  },
   // The short names that fit the 112px reading-list row's tag.
   categoriesShort: {
     politics: 'Politics',
@@ -169,6 +182,15 @@ export const en = {
       heading: 'Feed not found',
       body: 'This feed is no longer in your list.',
     },
+    categoryPending: {
+      heading: 'No {category} articles yet',
+      body: 'Analysis is still sorting your articles.',
+    },
+    categoryEmpty: {
+      heading: 'No {category} articles',
+      body: 'Articles in this category will show up here.',
+    },
+    showAll: 'Show all articles',
   },
   addFeed: {
     title: 'Add a feed',

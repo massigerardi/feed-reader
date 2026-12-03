@@ -10,9 +10,16 @@ export type ReaderContext = {
   since: number;
 };
 
-// Whether two views list the same articles: the same kind and, for feeds, the same feed.
+// Whether two views list the same articles: the same kind and, for feeds, the same feed, for
+// categories the same category.
 export function isSameView(a: ArticleView, b: ArticleView): boolean {
-  return a.kind === 'feed' && b.kind === 'feed' ? a.feedId === b.feedId : a.kind === b.kind;
+  if (a.kind === 'feed' && b.kind === 'feed') {
+    return a.feedId === b.feedId;
+  }
+  if (a.kind === 'category' && b.kind === 'category') {
+    return a.category === b.category;
+  }
+  return a.kind === b.kind;
 }
 
 let current: ReaderContext | null = null;
