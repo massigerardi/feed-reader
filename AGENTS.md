@@ -862,6 +862,24 @@ Articles analyzed), a failed one stays failed, a reply in flight is saved, and n
 rewritten. The reader shows no category line for it (above). E2E specs that analyze the January 2026 fixtures pin the page
 clock near them (`page.clock.install({ time: FIXTURE_CLOCK })`); the fixture dates are never changed.
 
+Articles in any language are analyzed as written (AI-02). Nothing is translated or detected on the device, and
+the feed language is never sent; the provider returns each article's `lang`, stored as `detected_lang`.
+`fixtures/feeds/rss2-multiscript.xml` (Arabic with an emoji, a 300+ code-point Chinese title, Hindi, Spanish with a
+decomposed accent, mixed Latin and Arabic) is in the corpus, and the `runAnalysis: any language (AI-02)` test runs it
+with `rss2-shift-jis.xml` and `rss2-windows-1251.xml` through `runAnalysis`: each title arrives as
+`truncate(visibleText(title), 300)`, every request is one `planBatches` batch, and each row stores the answered
+category and language. Per-language quality is measurable in `evals/` (Node only, outside `src/`): `dataset.ts` loads
+and validates `evals/data/*.jsonl` with Zod and hashes the files; `scoring.ts` (pure) gives accuracy per language,
+script and set with counts, parallel consistency, unverified items against their proposal apart, open items,
+invariants, stability, injection hits against the proposed pass mark, cost and latency, and `baselineSummary`;
+`harness.ts` `runEval` sends items through `toPromptInput`, fresh random refs, `planBatches`, `requestEstimate` and
+`provider.analyze` (3 mixed runs, 1 grouped by source country, attack cases in batches of 8, 3 clean and 3 attacked)
+with a token stop; `nodeHttpPost.ts` is an `HttpPostPort` over Node fetch with `recordingPost`, which never records
+headers; `liveConfig.ts` reads only `EVAL_` variables; `categorization.eval.ts` is the live run, skipped unless
+`EVAL_LIVE=1`. The hand-written fixtures are `slice0`, `parallel` (15 scenarios in Italian, English, Spanish, Arabic,
+Chinese and Hindi), `boundary`, `open` (Q1 to Q17) and `hard`, all `unverified`; `tests/evals/` covers them. The live
+run and labeling are in `docs/runbooks/ai-evaluation.md`.
+
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
 
@@ -897,6 +915,7 @@ Run everything from the repo root.
 | Android release bundle  | `npm run build && npx cap sync android && (cd android && ./gradlew bundleRelease) && npm run check:16kb` |
 | 16 KB check             | `npm run check:16kb -- <aab-or-apk>`                                                                     |
 | New migration           | `npm run db:generate` (after changing `src/data/schema.ts`)                                              |
+| Live AI evaluation      | `npm run eval:live` (developer only, with your own keys; never run by factory agents or unattended jobs) |
 
 A change is done when `npm test`, `npm run typecheck`, `npm run build`,
 `npm run check:core` and the lint of the changed files pass. Run the Android
@@ -1113,6 +1132,12 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
   `react-router-dom` stays on `~6.30` (Ionic 9 breaks on 7+).
 - No analytics, trackers or network calls other than feeds, article pages,
   article images (as above) and the AI provider the user chose.
+- Evaluation fixtures in `evals/data/*.jsonl` are hand-written: invented outlets and people (no real private
+  persons, no copied publisher text), links only on hosts ending in `.example`, `labels` `{ A: null, B: null }` and
+  `status: "unverified"` until native readers label them (no model labels anything), `proposal` the key the current
+  `SYSTEM_PROMPT` rules give, `acceptable` every key an open reading allows, and about 25% of each language and set
+  `holdout`. Real feed samples go only in the git-ignored `evals/data/local/`; run output stays in the git-ignored
+  `evals/.runs/`.
 - New logic in `core` and `data` gets Vitest tests. Repositories are tested
   against `better-sqlite3` with the same Drizzle schema.
 
@@ -1162,7 +1187,9 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 
 Background refresh, secure storage, on-device AI (Gemini Nano), the share
 sheet, haptics, the system back gesture, splash screen and status bar, release signing
-and Play Console uploads need a real device or account. When an acceptance
+and Play Console uploads need a real device or account. The live AI evaluation (`npm run eval:live`, the
+developer's own keys) and the native-reader labeling of `evals/data/` are human steps too
+(`docs/runbooks/ai-evaluation.md`). When an acceptance
 criterion depends on one of them, the builder verifies what it can in the
 browser and in tests, and lists the device check under "Needs device check" in
 `build.md`. The release keystore is never in the repo: the release build reads

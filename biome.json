@@ -13,7 +13,9 @@
       "!.planning",
       "!.claude",
       "!factory",
-      "!docs"
+      "!docs",
+      "!evals/.runs",
+      "!evals/data/local"
     ]
   },
   "formatter": {
