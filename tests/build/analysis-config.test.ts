@@ -109,10 +109,16 @@ describe('AI SDK use', () => {
     expect(importers.sort()).toEqual([...SDK_FILES].sort());
   });
 
-  it('index.ts loads classifyBatch only with a dynamic import', () => {
-    const text = read('src/services/analysis/index.ts');
+  it('only providerFactory.ts loads classifyBatch, and only with a dynamic import', () => {
+    const text = read('src/services/analysis/providerFactory.ts');
     expect(text).toMatch(/await import\('\.\/classifyBatch'\)/);
     expect(text).not.toMatch(/\bfrom\s*['"]\.\/classifyBatch['"]/);
     expect(text).not.toMatch(/\bimport\s*['"]\.\/classifyBatch['"]/);
+    const importers = sources()
+      .filter(([, source]) =>
+        imports(source).some((specifier) => /\/classifyBatch$/.test(specifier)),
+      )
+      .map(([path]) => path);
+    expect(importers).toEqual(['src/services/analysis/providerFactory.ts']);
   });
 });

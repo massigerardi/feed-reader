@@ -355,6 +355,7 @@ export const en = {
       turnedOn: 'Analysis is on',
       saveFailed: "Couldn't save the connection. Try again.",
       limitNote: 'Daily limit: {limit} tokens. You can change it in AI analysis.',
+      testHelp: 'Testing sends two sample articles and uses a few tokens.',
       errors: {
         addressInvalid: 'Enter a web address, like https://openrouter.ai/api/v1.',
         addressExtras: 'Remove any username, password, ? or # part from the address.',
@@ -422,6 +423,7 @@ export const en = {
     test: {
       button: 'Test key',
       running: 'Testing the key and model…',
+      slow: 'A local model can take a few minutes.',
       ok: 'The key and model work.',
       errors: {
         auth: 'The provider rejected this key. Check it and try again.',
@@ -430,9 +432,13 @@ export const en = {
         badRequest: "The provider didn't accept the request. Check the model name and address.",
         redirect: 'The address redirected the request. Enter the final API address.',
         network: "Couldn't reach the provider. Check your connection and the address.",
+        offline: "You're offline. Connect to the internet to test the key.",
         timeout: 'The provider took too long to answer. Try again.',
         server: 'The provider had an error. Try again later.',
+        unusable: "The model's reply couldn't be used. Choose another model.",
+        refused: 'The model declined the test. Choose another model.',
         cap: "Today's token limit is reached. Raise the limit or test again tomorrow.",
+        unknown: 'The test failed. Try again.',
       },
     },
   },

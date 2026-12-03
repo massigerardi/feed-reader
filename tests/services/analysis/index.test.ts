@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Connection, requestEstimate } from '../../../src/core';
+import type { HttpPostOptions, HttpPostResult } from '../../../src/platform/httpPort';
 import type { createMigratedDatabase } from '../../data/testDatabase';
 
 const native = vi.hoisted(() => ({ value: false }));
@@ -10,14 +11,18 @@ const settings = vi.hoisted(() => ({
   cap: 200_000,
 }));
 const reads = vi.hoisted(() => ({ consent: 0, connection: 0, pending: 0 }));
+const network = vi.hoisted(() => ({ online: true }));
+// How many times the controller cleared waits: a passing key test does, through testPassed().
+const clears = vi.hoisted(() => ({ waits: 0 }));
 // The secure-storage key entry, and every settings write in order.
 const secret = vi.hoisted(() => ({ entry: null as { origin: string; key: string } | null }));
 const writes = vi.hoisted(() => ({ steps: [] as string[], failAt: null as string | null }));
-// What the native POST port was given, and what it answers.
+// What the native POST port was given, and what it answers: a 401 unless answer is set.
 const posts = vi.hoisted(() => ({
-  sent: [] as { url: string; headers: Record<string, string> }[],
+  sent: [] as HttpPostOptions[],
   // Called as each request is sent.
   onSend: null as (() => void) | null,
+  answer: null as ((options: HttpPostOptions) => HttpPostResult) | null,
 }));
 const step = vi.hoisted(() => async (name: string) => {
   if (writes.failAt === name) {
@@ -30,12 +35,12 @@ vi.mock('../../../src/platform/appLifecycle', () => ({
   isNativeApp: () => native.value,
   isForeground: () => true,
 }));
-vi.mock('../../../src/platform/network', () => ({ isOnline: async () => true }));
+vi.mock('../../../src/platform/network', () => ({ isOnline: async () => network.online }));
 vi.mock('../../../src/platform/http', () => ({
-  httpPost: async (options: { url: string; headers: Record<string, string> }) => {
+  httpPost: async (options: HttpPostOptions) => {
     posts.sent.push(options);
     posts.onSend?.();
-    return { ok: true, status: 401, headers: {}, text: '{}' };
+    return posts.answer?.(options) ?? { ok: true, status: 401, headers: {}, text: '{}' };
   },
 }));
 vi.mock('../../../src/platform/preferences', () => ({
@@ -110,6 +115,9 @@ vi.mock('../../../src/data/repos/analysis', () => ({
     countPending: async () => 0,
     countFailed: async () => 0,
     nextDueAt: async () => null,
+    clearWaits: async () => {
+      clears.waits += 1;
+    },
   }),
 }));
 
@@ -122,9 +130,11 @@ const {
   isValidConnection,
   removeAnalysisKey,
   requestAnalysis,
+  SAMPLE_ARTICLES,
   saveAnalysisKey,
   setDailyTokenCap,
   subscribeAnalysis,
+  testAnalysisDraft,
   testAnalysisKey,
 } = await import('../../../src/services/analysis');
 
@@ -145,12 +155,20 @@ beforeEach(() => {
   Object.assign(writes, { steps: [], failAt: null });
   posts.sent = [];
   posts.onSend = null;
+  posts.answer = null;
+  network.online = true;
+  clears.waits = 0;
   ledgerDb.sqlite?.exec('DELETE FROM usage_ledger');
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
+
+// The dev fake records its calls in localStorage, which Node lacks.
+const stubFakeStorage = () =>
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
 
 describe('createProvider', () => {
   it('gives the dev fake in the browser dev mode', async () => {
@@ -398,6 +416,185 @@ describe('connectAnalysis', () => {
   });
 });
 
+// A compatible server that rejects any request for structured output with a 400 and answers every
+// article of a plain-text request.
+function textOnlyServer(options: HttpPostOptions): HttpPostResult {
+  const body = JSON.parse(options.body);
+  if (body.response_format !== undefined) {
+    return { ok: true, status: 400, headers: {}, text: '{}' };
+  }
+  const user = body.messages.find((message: { role: string }) => message.role === 'user');
+  const text = typeof user.content === 'string' ? user.content : user.content[0].text;
+  const results = JSON.parse(text).articles.map((article: { ref: string }) => ({
+    ref: article.ref,
+    category: 'sport',
+    lang: 'en',
+  }));
+  const reply = {
+    id: 'chat_1',
+    object: 'chat.completion',
+    created: 1_800_000_000,
+    model: 'local-model',
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content: JSON.stringify({ results }) },
+        finish_reason: 'stop',
+      },
+    ],
+    usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+  };
+  return { ok: true, status: 200, headers: {}, text: JSON.stringify(reply) };
+}
+
+const DRAFT = {
+  kind: 'compatible',
+  key: '',
+  baseURL: 'http://localhost:1234/v1',
+  model: 'local-model',
+} as const;
+
+const bookings = () => ledgerDb.sqlite?.prepare('SELECT requests FROM usage_ledger').all();
+
+describe('testAnalysisDraft', () => {
+  it('tests the typed values in the browser through the fake, writing nothing', async () => {
+    stubFakeStorage();
+    settings.connection = null;
+    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({ ok: true });
+    expect(await testAnalysisDraft(DRAFT)).toEqual({ ok: true, jsonMode: 'json_schema' });
+    expect(writes.steps).toEqual([]);
+    expect(secret.entry).toBeNull();
+    expect(settings.connection).toBeNull();
+    // One booking per provider.
+    expect(bookings()).toEqual([{ requests: 1 }, { requests: 1 }]);
+  });
+
+  it('sends nothing and books nothing without consent, offline or for refused input', async () => {
+    native.value = true;
+    settings.consent = null;
+    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({
+      ok: false,
+      kind: null,
+    });
+    settings.consent = 1;
+    network.online = false;
+    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({
+      ok: false,
+      kind: 'offline',
+    });
+    network.online = true;
+    for (const input of [
+      { kind: 'anthropic', key: '' },
+      { ...DRAFT, baseURL: 'http://example.com/v1' },
+      { ...DRAFT, model: '' },
+    ] as const) {
+      expect(await testAnalysisDraft(input)).toEqual({ ok: false, kind: null });
+    }
+    expect(posts.sent).toEqual([]);
+    expect(bookings()).toEqual([]);
+  });
+
+  it('sends the typed key to the provider origin with the default model, saving nothing', async () => {
+    native.value = true;
+    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-typed' })).toEqual({
+      ok: false,
+      kind: 'auth',
+    });
+    expect(posts.sent).toHaveLength(1);
+    expect(posts.sent[0].url).toBe('https://api.anthropic.com/v1/messages');
+    expect(posts.sent[0].headers['x-api-key']).toBe('sk-typed');
+    expect(JSON.parse(posts.sent[0].body).model).toBe('claude-haiku-5-5');
+    expect(secret.entry).toBeNull();
+    expect(writes.steps).toEqual([]);
+  });
+});
+
+describe('the JSON mode ladder', () => {
+  it('finds text mode on a server that accepts only plain text, and connectAnalysis saves it', async () => {
+    native.value = true;
+    settings.connection = null;
+    posts.answer = textOnlyServer;
+    const result = await testAnalysisDraft(DRAFT);
+    expect(result).toEqual({ ok: true, jsonMode: 'text' });
+    expect(posts.sent).toHaveLength(3);
+    expect(bookings()).toEqual([{ requests: 3 }]);
+    const connection = await connectAnalysis(DRAFT, result.ok ? result.jsonMode : undefined);
+    expect(connection).toMatchObject({ jsonMode: 'text' });
+    expect(settings.connection).toEqual({
+      kind: 'compatible',
+      model: 'local-model',
+      baseURL: 'http://localhost:1234/v1',
+      hasKey: false,
+      jsonMode: 'text',
+    });
+  });
+
+  it('saves the mode that worked for a saved compatible connection, then clears the pause', async () => {
+    native.value = true;
+    posts.answer = textOnlyServer;
+    expect(await testAnalysisKey()).toEqual({ ok: true, jsonMode: 'text' });
+    expect(posts.sent).toHaveLength(3);
+    expect(writes.steps).toEqual(['connection:compatible']);
+    expect(settings.connection).toEqual({ ...CONNECTION, jsonMode: 'text' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(clears.waits).toBe(1);
+  });
+
+  it('writes nothing when the connection is removed or replaced while the test runs', async () => {
+    native.value = true;
+    posts.answer = textOnlyServer;
+    const other = { ...CONNECTION, baseURL: 'http://localhost:5678/v1' };
+    for (const replacement of [null, other, { ...CONNECTION, model: 'other-model' }]) {
+      settings.connection = CONNECTION;
+      posts.onSend = () => {
+        settings.connection = replacement;
+      };
+      await testAnalysisKey();
+      expect(writes.steps).toEqual([]);
+      expect(settings.connection).toEqual(replacement);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(clears.waits).toBe(0);
+    }
+  });
+
+  it('writes nothing when the saved mode already worked', async () => {
+    stubFakeStorage();
+    settings.connection = { ...CONNECTION, jsonMode: 'json_schema' };
+    expect(await testAnalysisKey()).toEqual({ ok: true, jsonMode: 'json_schema' });
+    expect(writes.steps).toEqual([]);
+  });
+
+  it('stops after one request when the server rejects the key', async () => {
+    native.value = true;
+    expect(await testAnalysisDraft({ ...DRAFT, key: 'sk-test' })).toEqual({
+      ok: false,
+      kind: 'auth',
+    });
+    expect(posts.sent).toHaveLength(1);
+  });
+
+  it('stores no mode for Anthropic or OpenAI', async () => {
+    settings.connection = null;
+    await connectAnalysis({ kind: 'openai', key: 'sk-test' }, 'text');
+    expect(settings.connection).toEqual({ kind: 'openai', model: 'gpt-6-luna', hasKey: true });
+  });
+});
+
+describe('testAnalysisKey', () => {
+  it('sends nothing and books nothing without consent or offline', async () => {
+    native.value = true;
+    settings.connection = ANTHROPIC;
+    secret.entry = { origin: 'https://api.anthropic.com', key: 'sk-test' };
+    settings.consent = null;
+    expect(await testAnalysisKey()).toEqual({ ok: false, kind: null });
+    settings.consent = 1;
+    network.online = false;
+    expect(await testAnalysisKey()).toEqual({ ok: false, kind: 'offline' });
+    expect(posts.sent).toEqual([]);
+    expect(bookings()).toEqual([]);
+  });
+});
+
 describe('removeAnalysisKey', () => {
   it('deletes the key, then turns analysis off, then forgets the connection', async () => {
     settings.connection = ANTHROPIC;
@@ -457,8 +654,13 @@ describe('usage', () => {
     await testAnalysisKey();
     expect(bookedAtSend).toHaveLength(1);
     const [{ reserved_tokens: reserved }] = bookedAtSend as { reserved_tokens: number }[];
-    // One made-up article with an 8-character hex ref.
-    expect(reserved).toBe(requestEstimate([{ ref: 'abcd1234', title: 'Connection test' }], 0));
+    // The two sample articles, each with an 8-character hex ref.
+    expect(reserved).toBe(
+      requestEstimate(
+        SAMPLE_ARTICLES.map((article) => ({ ...article, ref: 'abcd1234' })),
+        0,
+      ),
+    );
   });
 
   it("gives today's and this month's figures and whether the ledger has rows", async () => {

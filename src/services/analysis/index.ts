@@ -1,11 +1,4 @@
-import {
-  type AnalysisProvider,
-  CONSENT_VERSION,
-  type Connection,
-  type FailureKind,
-  type ProviderKind,
-  requestEstimate,
-} from '../../core';
+import { CONSENT_VERSION, type Connection, type JsonMode } from '../../core';
 import { type AnalysisRepo, createAnalysisRepo } from '../../data/repos/analysis';
 import {
   createUsageRepo,
@@ -13,8 +6,7 @@ import {
   type UsageFigures,
   type UsageRepo,
 } from '../../data/repos/usage';
-import { isForeground, isNativeApp } from '../../platform/appLifecycle';
-import { httpPost } from '../../platform/http';
+import { isForeground } from '../../platform/appLifecycle';
 import { isOnline } from '../../platform/network';
 import {
   type AiBackend,
@@ -30,26 +22,38 @@ import {
 import {
   deleteApiKey,
   hasApiKeyFor,
-  readApiKey,
   readDeviceConsent,
   recordDeviceConsent,
   writeApiKey,
 } from '../../platform/secretStore';
 import { appDatabase } from '../database';
 import { applyFeedSuggestions } from '../feeds';
-import { checkBaseUrl } from './baseUrl';
-import { connectionOrigin, DEFAULT_MODELS, needsKey } from './connection';
+import {
+  type ConnectInput,
+  connectionOrigin,
+  draftConnection,
+  isValidConnection,
+  sameConnection,
+} from './connection';
 import { type AnalysisEvent, createAnalysisController } from './controller';
-import { createFakeProvider } from './fakeProvider';
-import type { ProviderConfig } from './models';
-import { runAnalysis, settlementOf } from './runAnalysis';
+import { createProvider, providerWithKey } from './providerFactory';
+import { runAnalysis } from './runAnalysis';
 import { setCurrentStatus } from './status';
+import { type TestDeps, type TestResult, testConnection } from './testConnection';
 
 export type { UsageFigures } from '../../data/repos/usage';
 export type { AiBackend } from '../../platform/preferences';
 export { type BaseUrlCheck, checkBaseUrl } from './baseUrl';
-export { connectionOrigin, DEFAULT_MODELS, needsKey, PROVIDER_ORIGINS } from './connection';
+export {
+  type ConnectInput,
+  connectionOrigin,
+  DEFAULT_MODELS,
+  isValidConnection,
+  needsKey,
+  PROVIDER_ORIGINS,
+} from './connection';
 export type { AnalysisEvent } from './controller';
+export { createProvider } from './providerFactory';
 export type { SavedCategory } from './runAnalysis';
 export {
   type AnalysisCondition,
@@ -58,10 +62,9 @@ export {
   categoryState,
   currentAnalysisStatus,
 } from './status';
+export { SAMPLE_ARTICLES, type TestFailure, type TestResult } from './testConnection';
 
 const REF_BYTES = 4;
-// The one made-up article a key test sends: no user data.
-const TEST_TITLE = 'Connection test';
 
 let repo: Promise<AnalysisRepo> | null = null;
 
@@ -95,48 +98,9 @@ function emit(event: AnalysisEvent): void {
   }
 }
 
-// The saved connection's own provider, never another one or another model. In the app it reads the
-// key saved for the connection's origin and loads the SDK only then; it gives none when a needed key
-// is missing or a compatible base URL is not allowed. The browser dev mode uses the deterministic
-// fake, and a production build in a browser has none, so nothing is ever sent from there.
-export async function createProvider(connection: Connection): Promise<AnalysisProvider | null> {
-  if (!isNativeApp()) {
-    return import.meta.env.DEV ? createFakeProvider(connection) : null;
-  }
-  const origin = connectionOrigin(connection);
-  const apiKey = origin !== null && needsKey(connection) ? await readApiKey(origin) : null;
-  if (needsKey(connection) && apiKey === null) {
-    return null;
-  }
-  let config: ProviderConfig;
-  if (connection.kind === 'compatible') {
-    const address = checkBaseUrl(connection.baseURL ?? '');
-    if (!address.ok) {
-      return null;
-    }
-    config = {
-      kind: 'compatible',
-      apiKey,
-      model: connection.model,
-      baseURL: address.baseURL,
-      jsonMode: connection.jsonMode,
-    };
-  } else {
-    config = { kind: connection.kind, apiKey: apiKey ?? '', model: connection.model };
-  }
-  const { cloudProvider } = await import('./classifyBatch');
-  return cloudProvider(config, httpPost);
-}
-
 function newRef(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(REF_BYTES));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-// A compatible server's base URL must pass the base URL policy (D-18), also when it was restored or
-// edited by hand.
-export function isValidConnection(connection: Connection): boolean {
-  return connection.kind !== 'compatible' || checkBaseUrl(connection.baseURL ?? '').ok;
 }
 
 // Whether secure storage keeps a key for the connection's origin. A connection whose origin cannot
@@ -217,36 +181,22 @@ export async function saveAnalysisKey(key: string): Promise<void> {
   void analysisConnectionChanged();
 }
 
-// What the connect form gives: the trimmed key ('' for none), and for a compatible server the base
-// URL as typed and the trimmed model.
-export type ConnectInput =
-  | { kind: Exclude<ProviderKind, 'compatible'>; key: string }
-  | { kind: 'compatible'; key: string; baseURL: string; model: string };
-
 // Saves a new connection and turns analysis on: the key for the connection's origin when one was
 // typed, the connection, then the own-key backend, then starts a fresh run like a new connection
-// (D-30) without waiting for it. Gives the saved connection. Input the form should have refused (no
-// key for a cloud provider, a disallowed base URL, no model) or a failed step is thrown and stops
-// the ones after it.
-export async function connectAnalysis(input: ConnectInput): Promise<Connection> {
-  let connection: Connection;
-  if (input.kind === 'compatible') {
-    const address = checkBaseUrl(input.baseURL);
-    if (!address.ok || input.model === '') {
-      throw new Error('invalid-connection');
-    }
-    connection = {
-      kind: 'compatible',
-      model: input.model,
-      baseURL: address.baseURL,
-      hasKey: input.key !== '',
-    };
-  } else {
-    if (input.key === '') {
-      throw new Error('invalid-connection');
-    }
-    connection = { kind: input.kind, model: DEFAULT_MODELS[input.kind], hasKey: true };
+// (D-30) without waiting for it. A compatible server is saved with the JSON mode its passing test
+// found; Anthropic and OpenAI store none. Gives the saved connection. Input the form should have
+// refused (no key for a cloud provider, a disallowed base URL, no model) or a failed step is thrown
+// and stops the ones after it.
+export async function connectAnalysis(
+  input: ConnectInput,
+  jsonMode?: JsonMode,
+): Promise<Connection> {
+  const draft = draftConnection(input);
+  if (draft === null) {
+    throw new Error('invalid-connection');
   }
+  const connection =
+    draft.kind === 'compatible' && jsonMode !== undefined ? { ...draft, jsonMode } : draft;
   if (input.key !== '') {
     const origin = connectionOrigin(connection);
     if (origin === null) {
@@ -281,43 +231,56 @@ export async function agreeToDisclosure(): Promise<void> {
   void controller.settingsChanged();
 }
 
-// Sends one made-up article through the saved connection: no user data. A test that passes clears
-// waits and pauses like a new connection (D-30); one that fails changes nothing and gives its
-// failure, cap when its booking does not fit under the daily cap (nothing is sent then), or null when
-// there is no connection or provider to test.
-export async function testAnalysisKey(): Promise<
-  { ok: true } | { ok: false; kind: FailureKind | 'cap' | null }
-> {
-  // Nothing is sent from a phone without consent, not even the made-up article (D-32).
-  const connection = (await hasCurrentConsent()) ? await getConnection() : null;
-  const provider = connection === null ? null : await createProvider(connection);
-  if (provider === null) {
+// The key test's dependencies for one connection, its provider built per JSON mode by providerFor.
+async function testDeps(providerFor: TestDeps['providerFor']): Promise<TestDeps> {
+  return { providerFor, usage: await usageRepo(), dailyCap: getDailyCap, newRef, now: Date.now };
+}
+
+// Tests the connect form's typed values with the two sample articles, writing no setting or key and
+// leaving the controller alone, since nothing is saved yet. Nothing is sent without consent (D-32)
+// or offline, nor for input the form should have refused. A pass gives the JSON mode that worked for
+// a compatible server.
+export async function testAnalysisDraft(input: ConnectInput): Promise<TestResult> {
+  if (!(await hasCurrentConsent())) {
     return { ok: false, kind: null };
   }
-  const prompts = [{ ref: newRef(), title: TEST_TITLE }];
-  // A real request: it reserves within the cap and settles like any other, with no article stored.
-  const ledger = await usageRepo();
-  const booking = {
-    day: localDay(Date.now()),
-    providerId: provider.id,
-    reserved: requestEstimate(prompts, provider.outputHeadroom),
-  };
-  const reserved = await ledger.reserve({
-    day: booking.day,
-    providerId: booking.providerId,
-    tokens: booking.reserved,
-    dailyCap: await getDailyCap(),
-  });
-  if (!reserved) {
-    return { ok: false, kind: 'cap' };
+  if (!(await isOnline())) {
+    return { ok: false, kind: 'offline' };
   }
-  const outcome = await provider.analyze(prompts);
-  await ledger.settle({ ...booking, articles: 0 }, settlementOf(outcome));
-  if (!outcome.ok) {
-    return { ok: false, kind: outcome.kind };
+  const connection = draftConnection(input);
+  if (connection === null) {
+    return { ok: false, kind: null };
+  }
+  const apiKey = input.key === '' ? null : input.key;
+  const deps = await testDeps((jsonMode) => providerWithKey({ ...connection, jsonMode }, apiKey));
+  return testConnection(connection.kind, deps);
+}
+
+// Tests the saved connection with the two sample articles. A pass stores the JSON mode that worked
+// when it differs from the saved one, then clears waits and pauses like a new connection (D-30); a
+// failure changes nothing and gives its kind (cap when a booking did not fit under the daily cap,
+// offline with no request), or null when there is no consent, connection or provider.
+export async function testAnalysisKey(): Promise<TestResult> {
+  // Nothing is sent from a phone without consent, not even the samples (D-32).
+  const connection = (await hasCurrentConsent()) ? await getConnection() : null;
+  if (connection === null) {
+    return { ok: false, kind: null };
+  }
+  if (!(await isOnline())) {
+    return { ok: false, kind: 'offline' };
+  }
+  const deps = await testDeps((jsonMode) => createProvider({ ...connection, jsonMode }));
+  const result = await testConnection(connection.kind, deps);
+  // A connection removed or replaced while the test ran gets nothing from it.
+  const current = result.ok ? await getConnection() : null;
+  if (!result.ok || current === null || !sameConnection(current, connection)) {
+    return result;
+  }
+  if (result.jsonMode !== undefined && result.jsonMode !== current.jsonMode) {
+    await setConnection({ ...current, jsonMode: result.jsonMode });
   }
   void controller.testPassed();
-  return { ok: true };
+  return result;
 }
 
 export type AnalysisUsage = { today: UsageFigures; month: UsageFigures; hasRows: boolean };
