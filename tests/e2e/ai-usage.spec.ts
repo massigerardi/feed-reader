@@ -248,7 +248,7 @@ test('ok mode shows no estimated line', async ({ page }) => {
   await expect(usage(page).locator('.ai-usage-estimated')).toHaveCount(0);
 });
 
-test('the sections are in order: backend picker, Usage, Daily token limit, Remove API key; Usage stays after the removal', async ({
+test('the sections are in order: backend picker, Usage, Daily token limit, What is sent, Remove API key; Usage stays after the removal', async ({
   page,
 }) => {
   await page.clock.install({ time: FIXTURE_CLOCK });
@@ -266,6 +266,7 @@ test('the sections are in order: backend picker, Usage, Daily token limit, Remov
     'ai-analysis-list',
     'ai-analysis-list',
     'ai-limit',
+    'ai-analysis-list',
     'ai-analysis-remove',
   ]);
   expect(order[1]).toContain('ai-usage');
@@ -432,7 +433,7 @@ test('the Daily token limit shows 200000 by default, refuses anything below 20,0
     '0 of 200,000 tokens today',
   );
 
-  // The sections are in order: backend picker, Usage, Daily token limit, Remove.
+  // The sections are in order: backend picker, Usage, Daily token limit, What is sent, Remove.
   const order: string[] = await shownPage(page)
     .locator('ion-content > *')
     .evaluateAll((sections) => sections.map((section) => section.className));
@@ -440,6 +441,7 @@ test('the Daily token limit shows 200000 by default, refuses anything below 20,0
     'ai-analysis-list',
     'ai-analysis-list',
     'ai-limit',
+    'ai-analysis-list',
     'ai-analysis-remove',
   ]);
 });

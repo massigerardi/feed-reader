@@ -44,6 +44,7 @@ import {
   useEffectiveBackend,
   useSetAiBackend,
 } from '../aiQuery';
+import { DisclosureSection } from '../components/Disclosure';
 import { parseDailyLimit } from '../dailyLimit';
 import { format, formatNumber, strings } from '../strings';
 import { AI_CONNECT_PATH, AI_FOCUS_LIMIT, AI_FOCUS_PARAM, SETTINGS_PATH } from '../tabBar';
@@ -218,8 +219,8 @@ function LimitSection({ focus }: { focus: boolean }) {
 // connection, the key and every stored category. Then Usage, with a saved connection or once
 // anything was spent. Then the Daily token limit, with a saved connection: entered with the limit
 // focus marker (AI_LIMIT_PATH, the cap message's Change limit), the page brings it into view and
-// focuses its input. Remove API key, last and only with a saved connection, deletes the key and the
-// connection and turns analysis off.
+// focuses its input. Then What is sent, always shown. Remove API key, last and only with a saved
+// connection, deletes the key and the connection and turns analysis off.
 export function AiAnalysis() {
   const router = useIonRouter();
   const queryClient = useQueryClient();
@@ -322,6 +323,7 @@ export function AiAnalysis() {
         </IonList>
         <UsageSection hasConnection={connection === undefined ? undefined : connection !== null} />
         {connection && <LimitSection focus={focusLimit} />}
+        <DisclosureSection />
         {connection && (
           <div className="ai-analysis-remove">
             <IonButton expand="block" fill="outline" color="danger" onClick={confirmRemove}>

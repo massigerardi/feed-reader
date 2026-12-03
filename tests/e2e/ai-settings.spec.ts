@@ -163,7 +163,10 @@ test('Settings opens with AI analysis first, and its page lists No AI then Own A
 
   await openAiAnalysis(page);
   await expect(page.locator('ion-tab-bar')).toBeHidden();
-  await expect(shownPage(page).locator('ion-list-header')).toHaveText([strings.ai.backend.header]);
+  await expect(shownPage(page).locator('ion-list-header')).toHaveText([
+    strings.ai.backend.header,
+    strings.ai.disclosure.sectionTitle,
+  ]);
   await expect(
     shownPage(page).getByRole('radiogroup', { name: strings.ai.backend.header }),
   ).toBeVisible();
