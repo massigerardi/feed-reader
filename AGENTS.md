@@ -656,7 +656,7 @@ Choosing the AI backend exists (SET-01). Settings starts with an AI analysis sec
 Settings), with an end `IonNote` (`.settings-ai-note`, 14px): nothing until the backend and the connection are read, "Off" when the effective
 backend is No AI, else "Paused" while `useAnalysisStatus().condition` is `consent`, `missing-key`, `auth`, `quota`,
 `bad-request`, `redirect`, `bad-address`, `unusable`, `cap` or `offline`, else the saved connection's provider name
-(`strings.ai.providers`: Anthropic, OpenAI, OpenAI-compatible). `src/ui/pages/AiAnalysis.tsx` has one section, "Analyze
+(`strings.ai.providers`: Anthropic, OpenAI, OpenAI-compatible). `src/ui/pages/AiAnalysis.tsx` starts with "Analyze
 articles with", an `IonRadioGroup` (`name="ai-backend"`) holding its own `IonListHeader`, so Ionic names the group
 after the header on every render (an `aria-labelledby` from React is dropped at the next render), with No AI first (the default) and Own API key, each a 16px
 name over 14px medium helper text inside the radio's label, which wraps in full (`.ai-backend-option::part(label)`
@@ -671,7 +671,15 @@ once both ways with no confirmation: `useSetAiBackend` shows it, then calls `set
 `src/services/analysis/index.ts`, which awaits `setAiBackend` and then calls `analysisSettingsChanged()` without
 awaiting it (so a switch to No AI publishes `off` and a switch back starts a run). It never touches the consent
 record, the connection, the key or a stored category. A failed write puts the previous choice back and shows "Couldn't
-save. Try again." (`tests/e2e/ai-settings.spec.ts`).
+save. Try again." (`tests/e2e/ai-settings.spec.ts`). After the daily limit and before Remove API key, the page always shows
+"What is sent" (SET-07, `strings.ai.disclosure.sectionTitle`), with No AI, with no connection and with one, paused or
+not, and waits for no query: `DisclosureSection` in `src/ui/components/Disclosure.tsx`, an `IonList
+className="ai-analysis-list"` whose block (`.disclosure-block`: the `--ion-background-color-step-50` surface, radius
+8px, 16px padding, 16px side margins) wraps in full. Its text is the `Disclosure` component from the same file
+(`intro`, `listHeader`, the four items, `notSent`, `linkNote`, `when`, `cost`, `terms`), which the connect page's
+consent step also renders under its heading; neither page has its own copy (`tests/e2e/disclosure.spec.ts`). These
+strings describe what `toPromptInput` sends: a change to the payload changes them and raises `CONSENT_VERSION` in
+the same change.
 
 The API key is stored securely, masked and bound to its origin (SET-02). `src/platform/secretStore.ts` keeps it in one
 secure-storage entry, `ai.apiKey`, holding `{ origin, key }`: `writeApiKey(origin, key)` replaces it, `readApiKey(origin)`
