@@ -9,7 +9,7 @@ export const PROVIDER_ORIGINS = {
   openai: 'https://api.openai.com',
 } as const;
 
-// The model a cloud provider connects with (SET-04 adds choosing another).
+// The recommended low-cost model of each cloud provider, pre-filled in the connect form (SET-04).
 export const DEFAULT_MODELS = {
   anthropic: 'claude-haiku-5-5',
   openai: 'gpt-6-luna',
@@ -40,19 +40,22 @@ export function needsKey(connection: Connection): boolean {
   return connection.hasKey || connection.kind !== 'compatible';
 }
 
-// What the connect form gives: the trimmed key ('' for none), and for a compatible server the base
-// URL as typed and the trimmed model.
+// What the connect form gives: the trimmed key ('' for none), the trimmed model, and for a compatible
+// server the base URL as typed.
 export type ConnectInput =
-  | { kind: Exclude<ProviderKind, 'compatible'>; key: string }
+  | { kind: Exclude<ProviderKind, 'compatible'>; key: string; model: string }
   | { kind: 'compatible'; key: string; baseURL: string; model: string };
 
-// The connection the form's values describe: the default model for Anthropic and OpenAI, the checked
-// base URL and the typed model for a compatible server. Null for input the form should have refused:
-// no key for a cloud provider, a disallowed base URL or no model.
+// The connection the form's values describe: the typed model for every provider, and the checked base
+// URL for a compatible server. Null for input the form should have refused: no model, no key for a
+// cloud provider or a disallowed base URL.
 export function draftConnection(input: ConnectInput): Connection | null {
+  if (input.model === '') {
+    return null;
+  }
   if (input.kind === 'compatible') {
     const address = checkBaseUrl(input.baseURL);
-    if (!address.ok || input.model === '') {
+    if (!address.ok) {
       return null;
     }
     return {
@@ -65,7 +68,7 @@ export function draftConnection(input: ConnectInput): Connection | null {
   if (input.key === '') {
     return null;
   }
-  return { kind: input.kind, model: DEFAULT_MODELS[input.kind], hasKey: true };
+  return { kind: input.kind, model: input.model, hasKey: true };
 }
 
 // Whether two connections send to the same server and model with the same key need; the JSON mode

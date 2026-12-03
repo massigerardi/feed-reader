@@ -183,10 +183,10 @@ export async function saveAnalysisKey(key: string): Promise<void> {
 
 // Saves a new connection and turns analysis on: the key for the connection's origin when one was
 // typed, the connection, then the own-key backend, then starts a fresh run like a new connection
-// (D-30) without waiting for it. A compatible server is saved with the JSON mode its passing test
-// found; Anthropic and OpenAI store none. Gives the saved connection. Input the form should have
-// refused (no key for a cloud provider, a disallowed base URL, no model) or a failed step is thrown
-// and stops the ones after it.
+// (D-30) without waiting for it. Every provider is saved with the typed model; a compatible server
+// also with the JSON mode its passing test found, Anthropic and OpenAI with none. Gives the saved
+// connection. Input the form should have refused (no model, no key for a cloud provider, a disallowed
+// base URL) or a failed step is thrown and stops the ones after it.
 export async function connectAnalysis(
   input: ConnectInput,
   jsonMode?: JsonMode,

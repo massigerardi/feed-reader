@@ -346,7 +346,9 @@ describe('connectAnalysis', () => {
   it('saves the key for the provider origin, then the connection, then turns analysis on', async () => {
     settings.connection = null;
     settings.backend = 'none';
-    expect(await connectAnalysis({ kind: 'anthropic', key: 'sk-test' })).toEqual(ANTHROPIC);
+    expect(
+      await connectAnalysis({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).toEqual(ANTHROPIC);
     expect(writes.steps).toEqual([
       'write:https://api.anthropic.com',
       'connection:anthropic',
@@ -358,7 +360,7 @@ describe('connectAnalysis', () => {
 
   it('connects OpenAI with its default model', async () => {
     settings.connection = null;
-    await connectAnalysis({ kind: 'openai', key: 'sk-test' });
+    await connectAnalysis({ kind: 'openai', key: 'sk-test', model: 'gpt-6-luna' });
     expect(settings.connection).toEqual({ kind: 'openai', model: 'gpt-6-luna', hasKey: true });
     expect(secret.entry?.origin).toBe('https://api.openai.com');
   });
@@ -396,7 +398,8 @@ describe('connectAnalysis', () => {
   it('writes nothing for input the form refuses', async () => {
     settings.connection = null;
     for (const input of [
-      { kind: 'anthropic', key: '' },
+      { kind: 'anthropic', key: '', model: 'claude-haiku-5-5' },
+      { kind: 'anthropic', key: 'sk-test', model: '' },
       { kind: 'compatible', key: '', baseURL: 'http://example.com/v1', model: 'm' },
       { kind: 'compatible', key: 'k', baseURL: 'https://example.com/v1?x=1', model: 'm' },
       { kind: 'compatible', key: '', baseURL: 'https://example.com/v1', model: '' },
@@ -410,7 +413,9 @@ describe('connectAnalysis', () => {
     settings.connection = null;
     settings.backend = 'none';
     writes.failAt = 'connection:anthropic';
-    await expect(connectAnalysis({ kind: 'anthropic', key: 'sk-test' })).rejects.toThrow();
+    await expect(
+      connectAnalysis({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).rejects.toThrow();
     expect(writes.steps).toEqual(['write:https://api.anthropic.com']);
     expect(settings).toMatchObject({ backend: 'none', connection: null });
   });
@@ -460,7 +465,9 @@ describe('testAnalysisDraft', () => {
   it('tests the typed values in the browser through the fake, writing nothing', async () => {
     stubFakeStorage();
     settings.connection = null;
-    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({ ok: true });
+    expect(
+      await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).toEqual({ ok: true });
     expect(await testAnalysisDraft(DRAFT)).toEqual({ ok: true, jsonMode: 'json_schema' });
     expect(writes.steps).toEqual([]);
     expect(secret.entry).toBeNull();
@@ -472,19 +479,24 @@ describe('testAnalysisDraft', () => {
   it('sends nothing and books nothing without consent, offline or for refused input', async () => {
     native.value = true;
     settings.consent = null;
-    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({
+    expect(
+      await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).toEqual({
       ok: false,
       kind: null,
     });
     settings.consent = 1;
     network.online = false;
-    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test' })).toEqual({
+    expect(
+      await testAnalysisDraft({ kind: 'anthropic', key: 'sk-test', model: 'claude-haiku-5-5' }),
+    ).toEqual({
       ok: false,
       kind: 'offline',
     });
     network.online = true;
     for (const input of [
-      { kind: 'anthropic', key: '' },
+      { kind: 'anthropic', key: '', model: 'claude-haiku-5-5' },
+      { kind: 'anthropic', key: 'sk-test', model: '' },
       { ...DRAFT, baseURL: 'http://example.com/v1' },
       { ...DRAFT, model: '' },
     ] as const) {
@@ -496,7 +508,9 @@ describe('testAnalysisDraft', () => {
 
   it('sends the typed key to the provider origin with the default model, saving nothing', async () => {
     native.value = true;
-    expect(await testAnalysisDraft({ kind: 'anthropic', key: 'sk-typed' })).toEqual({
+    expect(
+      await testAnalysisDraft({ kind: 'anthropic', key: 'sk-typed', model: 'claude-haiku-5-5' }),
+    ).toEqual({
       ok: false,
       kind: 'auth',
     });
@@ -575,7 +589,7 @@ describe('the JSON mode ladder', () => {
 
   it('stores no mode for Anthropic or OpenAI', async () => {
     settings.connection = null;
-    await connectAnalysis({ kind: 'openai', key: 'sk-test' }, 'text');
+    await connectAnalysis({ kind: 'openai', key: 'sk-test', model: 'gpt-6-luna' }, 'text');
     expect(settings.connection).toEqual({ kind: 'openai', model: 'gpt-6-luna', hasKey: true });
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Connection } from '../../../src/core';
 import {
   connectionOrigin,
+  DEFAULT_MODELS,
+  draftConnection,
   needsKey,
   PROVIDER_ORIGINS,
 } from '../../../src/services/analysis/connection';
@@ -47,5 +49,41 @@ describe('needsKey', () => {
     expect(needsKey({ kind: 'anthropic', model: 'm', hasKey: false })).toBe(true);
     expect(needsKey(compatible('http://localhost:1234/v1'))).toBe(true);
     expect(needsKey({ ...compatible('http://localhost:1234/v1'), hasKey: false })).toBe(false);
+  });
+});
+
+describe('draftConnection', () => {
+  it("keeps a cloud provider's typed model", () => {
+    expect(draftConnection({ kind: 'openai', key: 'k', model: 'gpt-x' })).toEqual({
+      kind: 'openai',
+      model: 'gpt-x',
+      hasKey: true,
+    });
+    expect(draftConnection({ kind: 'anthropic', key: 'k', model: 'claude-other-model' })).toEqual({
+      kind: 'anthropic',
+      model: 'claude-other-model',
+      hasKey: true,
+    });
+  });
+
+  it('gives the default model when the default is typed', () => {
+    for (const kind of ['anthropic', 'openai'] as const) {
+      expect(draftConnection({ kind, key: 'k', model: DEFAULT_MODELS[kind] })?.model).toBe(
+        DEFAULT_MODELS[kind],
+      );
+    }
+  });
+
+  it('gives null for an empty model, whatever the provider', () => {
+    expect(draftConnection({ kind: 'openai', key: 'k', model: '' })).toBeNull();
+    expect(draftConnection({ kind: 'anthropic', key: 'k', model: '' })).toBeNull();
+    expect(
+      draftConnection({
+        kind: 'compatible',
+        key: '',
+        baseURL: 'https://example.com/v1',
+        model: '',
+      }),
+    ).toBeNull();
   });
 });
