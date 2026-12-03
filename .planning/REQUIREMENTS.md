@@ -100,7 +100,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 - [x] **DIST-02**: The app has native-feel basics: system back gesture, themed status bar, splash screen, edge-to-edge layout
 - [ ] **DIST-03**: A hosted privacy policy, an accurate Data Safety form, content rating and the News app declaration are in place
 - [ ] **DIST-04**: The app completes Play closed testing (12 testers, 14 days) and is published to production
-- [ ] **DIST-05**: With no AI backend configured, the app works as a plain feed reader (unanalyzed articles shown) and guides the user to AI setup
+- [x] **DIST-05**: With no AI backend configured, the app works as a plain feed reader (unanalyzed articles shown) and guides the user to AI setup
 
 ## v2 Requirements
 
@@ -224,7 +224,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DIST-02 | Phase 1 | Complete |
 | DIST-03 | Phase 6 | Pending |
 | DIST-04 | Phase 6 | Pending |
-| DIST-05 | Phase 3 | Pending |
+| DIST-05 | Phase 3 | Complete |
 
 **Coverage:**
 - v1 requirements: 68 total
