@@ -341,6 +341,13 @@ export const en = {
     offline: "Analysis paused: you're offline. It resumes when you're back online.",
     retryLater: "The provider isn't responding. Analysis will retry later.",
   },
+  // The List tab's one card while no AI backend is set up (D-22).
+  setupCard: {
+    heading: 'Sort your news by category',
+    body: 'Connect your own AI provider key and each article gets a category. Your provider bills you for use.',
+    setUp: 'Set up AI',
+    dismiss: "Don't show again",
+  },
   ai: {
     title: 'AI analysis',
     saveFailed: "Couldn't save. Try again.",

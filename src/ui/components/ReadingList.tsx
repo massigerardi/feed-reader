@@ -62,6 +62,8 @@ type Props = {
   onOpenArticle: () => void;
   // IonContent's scroll element, which the virtualizer listens to.
   scrollElement: HTMLElement | null;
+  // How far below the scroll element's top the list starts: the height of what sits above it.
+  scrollMargin: number;
   // What to show instead of the rows, given how many rows the list loaded, or null for the rows.
   // Asked only once the query's own first page has loaded: never while the list loads, nor while
   // the previous cutoff's rows stand in for it.
@@ -125,6 +127,7 @@ export function ReadingList({
   since,
   onOpenArticle,
   scrollElement,
+  scrollMargin,
   emptyState,
 }: Props) {
   const router = useIonRouter();
@@ -138,6 +141,7 @@ export function ReadingList({
     estimateSize: () => ROW_HEIGHT,
     getItemKey: (index) => rows[index].id,
     overscan: 5,
+    scrollMargin,
   });
   const items = virtualizer.getVirtualItems();
   // Off while the setting is read: no thumbnail loads before it is known to be on.
@@ -146,15 +150,16 @@ export function ReadingList({
   const previousRows = useRef(rows);
 
   // Before paint, moves the scroll position by the rows inserted above the first visible row, found
-  // by id in the new rows. At the top, new rows just appear there. Appended pages and patched rows
-  // leave its index, and so the scroll position, unchanged.
+  // by id in the new rows. At the top, or with the setup card above the list still on screen, new
+  // rows just appear there. Appended pages and patched rows leave its index, and so the scroll
+  // position, unchanged.
   useLayoutEffect(() => {
     const previous = previousRows.current;
     previousRows.current = rows;
     if (scrollElement === null || scrollElement.scrollTop <= 0) {
       return;
     }
-    const oldIndex = Math.floor(scrollElement.scrollTop / ROW_HEIGHT);
+    const oldIndex = Math.floor((scrollElement.scrollTop - scrollMargin) / ROW_HEIGHT);
     const anchor = previous[oldIndex];
     if (anchor === undefined) {
       return;
@@ -163,7 +168,7 @@ export function ReadingList({
     if (newIndex !== -1 && newIndex !== oldIndex) {
       scrollElement.scrollTop += (newIndex - oldIndex) * ROW_HEIGHT;
     }
-  }, [rows, scrollElement]);
+  }, [rows, scrollElement, scrollMargin]);
 
   // Not from the previous cutoff's rows shown while the list loads again: their pages are not the
   // query's own.
@@ -224,7 +229,7 @@ export function ReadingList({
           <li
             key={item.key}
             className={row.isRead ? 'reading-row reading-row--read' : 'reading-row'}
-            style={{ transform: `translateY(${item.start}px)` }}
+            style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           >
             <IonItemSliding className="reading-row-sliding">
               <IonItemOptions

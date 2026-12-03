@@ -11,6 +11,7 @@ import {
   readAnalysisBackend,
   readDailyTokenCap,
   readSavedConnection,
+  readSetupDismissed,
   setAnalysisBackend,
   subscribeAnalysis,
 } from '../services/analysis';
@@ -22,6 +23,7 @@ export const AI_CONNECTION_QUERY_KEY = ['ai', 'connection'];
 export const AI_KEY_SAVED_QUERY_KEY = ['ai', 'keySaved'];
 export const AI_USAGE_QUERY_KEY = ['ai', 'usage'];
 export const AI_DAILY_CAP_QUERY_KEY = ['ai', 'dailyCap'];
+export const AI_SETUP_DISMISSED_QUERY_KEY = ['ai', 'setupDismissed'];
 
 // Read once per session, like the appearance settings: the query data is the session's value. A
 // local read, so it runs offline too.
@@ -43,6 +45,16 @@ export function useSavedConnection() {
   return useQuery({
     queryKey: AI_CONNECTION_QUERY_KEY,
     queryFn: readSavedConnection,
+    ...SESSION_VALUE,
+  });
+}
+
+// Whether the List tab's setup card is dismissed for good. Don't show again and a connect set the
+// query data.
+export function useSetupDismissed() {
+  return useQuery({
+    queryKey: AI_SETUP_DISMISSED_QUERY_KEY,
+    queryFn: readSetupDismissed,
     ...SESSION_VALUE,
   });
 }
