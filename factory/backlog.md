@@ -35,17 +35,17 @@ are ticked in `.planning/REQUIREMENTS.md`, and checks it off with its job id.
 - [x] BG-03: When opened, the app refreshes automatically if data is older than 15 minutes [phase 2] (after LIST-08) → 013-auto-refresh-on-open
 - [x] Fix the flaky e2e test "Unread only is shared with the List tab, and a read feed is All caught up" (`tests/e2e/feeds.spec.ts:542`): the popover can stay open after Escape, failing about 8 runs in 15 on development → 032-fix-flaky-popover-test
 - [x] AI-01: Each article is assigned exactly one category from the preset taxonomy — Politics, World, Country (domestic/national news for the source's country), Society, Economy, Tech, Science, Health, Sport, Culture/Cinema, Entertainment/Gossip, Other — with invalid model output mapped to Other [phase 3] → 033-article-categorization
-- [ ] AI-02: Categorization and filtering work for articles in any language [phase 3] (after AI-03, AI-07)
-- [ ] AI-03: User can connect their own API key for Anthropic, OpenAI, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …). Google Gemini is deferred pending a terms review (DIST-03) [phase 3] (after SET-02)
-- [ ] AI-05: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI [phase 3] (after AI-01)
-- [ ] AI-06: Each article is analyzed at most once per criteria/prompt/taxonomy version — results are cached and articles are sent to the model in batches [phase 3] (after AI-05)
-- [ ] AI-07: Article text cannot alter analysis instructions (prompt-injection safe); model output is validated against a strict schema before use [phase 3] (after AI-01)
-- [ ] SET-01: User can choose the AI backend (on-device / own API key), with privacy and cost implications explained inline for each [phase 3] (after AI-01)
-- [ ] SET-02: The API key is stored encrypted (Keystore-backed), masked in the UI, never logged, and excluded from Android backup and from exports [phase 3] (after SET-01)
-- [ ] SET-03: User can test the API key and model with one tap [phase 3] (after AI-03)
-- [ ] SET-04: User can choose the model per provider, with a cheap recommended default pre-filled [phase 3] (after AI-03)
-- [ ] SET-05: User sees articles analyzed and tokens used today and this month [phase 3] (after AI-01)
-- [ ] SET-06: User can set a daily token cap; analysis pauses when reached and the app says so [phase 3] (after SET-05, AI-05)
-- [ ] SET-07: The app discloses that article titles, links and feed country codes are sent to the chosen provider, during setup and in Settings [phase 3] (after SET-01)
-- [ ] LIST-06: User can browse articles by category, with unread counts per category [phase 3] (after AI-01)
-- [ ] DIST-05: With no AI backend configured, the app works as a plain feed reader (unanalyzed articles shown) and guides the user to AI setup [phase 3] (after SET-01)
+- [x] AI-02: Categorization and filtering work for articles in any language [phase 3] (after AI-03, AI-07) → 042-any-language-categorization
+- [x] AI-03: User can connect their own API key for Anthropic, OpenAI, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …). Google Gemini is deferred pending a terms review (DIST-03) [phase 3] (after SET-02) → 039-connect-own-api-key
+- [x] AI-05: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI [phase 3] (after AI-01) → 034-analysis-status-retry
+- [x] AI-06: Each article is analyzed at most once per criteria/prompt/taxonomy version — results are cached and articles are sent to the model in batches [phase 3] (after AI-05) → 035-analyze-once-batches
+- [x] AI-07: Article text cannot alter analysis instructions (prompt-injection safe); model output is validated against a strict schema before use [phase 3] (after AI-01) → 036-prompt-injection-safety
+- [x] SET-01: User can choose the AI backend (on-device / own API key), with privacy and cost implications explained inline for each [phase 3] (after AI-01) → 037-choose-ai-backend
+- [x] SET-02: The API key is stored encrypted (Keystore-backed), masked in the UI, never logged, and excluded from Android backup and from exports [phase 3] (after SET-01) → 038-secure-api-key
+- [x] SET-03: User can test the API key and model with one tap [phase 3] (after AI-03) → 043-test-api-key
+- [x] SET-04: User can choose the model per provider, with a cheap recommended default pre-filled [phase 3] (after AI-03) → 044-model-per-provider
+- [x] SET-05: User sees articles analyzed and tokens used today and this month [phase 3] (after AI-01) → 040-ai-usage-figures
+- [x] SET-06: User can set a daily token cap; analysis pauses when reached and the app says so [phase 3] (after SET-05, AI-05) → 041-daily-token-cap
+- [x] SET-07: The app discloses that article titles, links and feed country codes are sent to the chosen provider, during setup and in Settings [phase 3] (after SET-01) → 045-provider-disclosure
+- [x] LIST-06: User can browse articles by category, with unread counts per category [phase 3] (after AI-01) → 046-browse-by-category
+- [x] DIST-05: With no AI backend configured, the app works as a plain feed reader (unanalyzed articles shown) and guides the user to AI setup [phase 3] (after SET-01) → 047-plain-reader-no-ai
