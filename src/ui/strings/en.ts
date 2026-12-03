@@ -408,6 +408,7 @@ export const en = {
     },
     disclosure: {
       consentTitle: 'Before you turn on analysis',
+      sectionTitle: 'What is sent',
       intro:
         'To sort articles into categories, feed-reader sends data from your phone straight to the AI provider you choose.',
       listHeader: 'Sent for each article:',

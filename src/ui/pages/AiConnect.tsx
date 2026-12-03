@@ -21,6 +21,7 @@ import {
 } from '../../services/analysis';
 import { AI_CONNECTION_QUERY_KEY, useSavedConnection } from '../aiQuery';
 import { ConnectForm } from '../components/ConnectForm';
+import { Disclosure } from '../components/Disclosure';
 import { KeyTestResult, type TestState, testState } from '../components/KeyTestResult';
 import { SavedKeyField } from '../components/SavedKeyField';
 import { strings } from '../strings';
@@ -109,19 +110,7 @@ export function AiConnect() {
         {consent.data === false && (
           <div className="ai-connect">
             <h2 className="ai-connect-heading">{copy.consentTitle}</h2>
-            <p>{copy.intro}</p>
-            <p>{copy.listHeader}</p>
-            <ul>
-              <li>{copy.itemTitle}</li>
-              <li>{copy.itemLink}</li>
-              <li>{copy.itemCountry}</li>
-              <li>{copy.itemRef}</li>
-            </ul>
-            <p>{copy.notSent}</p>
-            <p>{copy.linkNote}</p>
-            <p>{copy.when}</p>
-            <p>{copy.cost}</p>
-            <p>{copy.terms}</p>
+            <Disclosure />
             <div className="ai-connect-actions">
               <IonButton expand="block" disabled={saving} onClick={() => void agree()}>
                 {copy.agree}
