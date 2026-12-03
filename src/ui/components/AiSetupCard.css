@@ -1,0 +1,57 @@
+/* A flow root, so its height, which the list below takes as its scroll margin, includes the card's
+   margins. */
+.ai-setup-card-slot {
+  display: flow-root;
+}
+
+/* The secondary surface, 16px from the page's sides and from the first row. */
+.ai-setup-card {
+  --background: var(--ion-background-color-step-50, #f2f2f2);
+  --color: var(--ion-text-color);
+  margin: 16px;
+  padding: 16px;
+  box-shadow: none;
+}
+
+.ai-setup-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-setup-card-icon {
+  flex-shrink: 0;
+  font-size: 24px;
+  color: var(--ion-color-medium);
+}
+
+/* Heading and body wrap, even inside a long word, and are never truncated. */
+.ai-setup-card-heading {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.ai-setup-card-body {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Right-aligned, 8px apart; they wrap on a narrow screen with a large font. */
+.ai-setup-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.ai-setup-card-actions ion-button {
+  min-height: 48px;
+  margin: 0;
+}

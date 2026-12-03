@@ -80,6 +80,7 @@ export function Saved() {
               keepOnEnter.current = true;
             }}
             scrollElement={scrollElement}
+            scrollMargin={0}
             emptyState={(rowCount) =>
               rowCount === 0 ? (
                 <EmptyState

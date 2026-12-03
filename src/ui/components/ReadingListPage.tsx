@@ -36,6 +36,7 @@ import { useAutoRefreshing, useRefreshesDone } from '../refreshStatus';
 import { strings } from '../strings';
 import { useRefreshAll } from '../useRefreshAll';
 import { AddFeedSheet } from './AddFeedSheet';
+import { AiSetupCard } from './AiSetupCard';
 import { AnalysisStatusSlot } from './AnalysisStatusSlot';
 import { CategoryChips } from './CategoryChips';
 import { ListEmptyState } from './ListEmptyState';
@@ -77,6 +78,8 @@ export function ReadingListPage({
   const queryClient = useQueryClient();
   const contentRef = useRef<HTMLIonContentElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  // The setup card's height above the list, 0 without it.
+  const [setupCardHeight, setSetupCardHeight] = useState(0);
   const hasFeeds = feeds !== undefined && feeds.length > 0;
   const refresh = useRefreshAll();
   const importFromFile = useOpmlImport();
@@ -262,6 +265,9 @@ export function ReadingListPage({
           feeds?.length === 0 &&
           unreadOnly !== undefined &&
           emptyState(0, 0, unreadOnly)}
+        {categories !== undefined && view?.kind === 'all' && (
+          <AiSetupCard onHeightChange={setSetupCardHeight} />
+        )}
         {listed && (
           <ReadingList
             view={view}
@@ -272,6 +278,7 @@ export function ReadingListPage({
               keepOnEnter.current = true;
             }}
             scrollElement={scrollElement}
+            scrollMargin={setupCardHeight}
             emptyState={(rowCount) => emptyState(feeds.length, rowCount, unreadOnly)}
           />
         )}

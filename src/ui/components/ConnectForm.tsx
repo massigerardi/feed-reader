@@ -15,6 +15,7 @@ import {
   AI_BACKEND_QUERY_KEY,
   AI_CONNECTION_QUERY_KEY,
   AI_KEY_SAVED_QUERY_KEY,
+  AI_SETUP_DISMISSED_QUERY_KEY,
   useDailyCap,
 } from '../aiQuery';
 import { format, strings } from '../strings';
@@ -149,6 +150,7 @@ export function ConnectForm({ onConnected, onTestingChange }: ConnectFormProps) 
       const connection = await connectAnalysis(input, jsonMode);
       queryClient.setQueryData(AI_BACKEND_QUERY_KEY, 'own-key');
       queryClient.setQueryData(AI_CONNECTION_QUERY_KEY, connection);
+      queryClient.setQueryData(AI_SETUP_DISMISSED_QUERY_KEY, true);
       void queryClient.invalidateQueries({ queryKey: AI_KEY_SAVED_QUERY_KEY });
       setKey('');
       void toast({ message: copy.turnedOn });

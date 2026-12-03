@@ -103,6 +103,18 @@ export async function setAiBackend(backend: AiBackend): Promise<void> {
   await Preferences.set({ key: AI_BACKEND_KEY, value: backend });
 }
 
+const AI_SETUP_DISMISSED_KEY = 'ai.setupDismissed';
+
+// The setup card is dismissed for good (D-22): false unless the stored value is exactly 'true'.
+export async function getSetupDismissed(): Promise<boolean> {
+  const { value } = await Preferences.get({ key: AI_SETUP_DISMISSED_KEY });
+  return value === 'true';
+}
+
+export async function setSetupDismissed(): Promise<void> {
+  await Preferences.set({ key: AI_SETUP_DISMISSED_KEY, value: 'true' });
+}
+
 const AI_CONNECTION_KEY = 'ai.connection';
 
 const PROVIDER_KINDS: readonly unknown[] = [
