@@ -939,6 +939,21 @@ when Unread only is on and the category has articles, else `categoryPending` ("N
 uses a stored category context too, so Next and Previous walk the category it was opened from; a reload or deep
 link falls back to All (`tests/e2e/category.spec.ts`).
 
+Without an AI backend the app is a plain reader (DIST-05): every article is listed, unanalyzed ones included, with no
+chip row and no status slot, and nothing is sent to a provider (the controller stops at its backend gate). Removing
+the key returns to this and keeps the stored category tags. The one pointer to AI setup is `AiSetupCard`
+(`src/ui/components/AiSetupCard.tsx`, D-22): an `IonCard` inside `ReadingListPage`'s `IonContent`, above the first row
+or the list's empty state, scrolling away with the list. It shows only on the List tab's All view, when
+`useEffectiveBackend().backend` is `none`, the dismissal (`useSetupDismissed`, `AI_SETUP_DISMISSED_QUERY_KEY`, Preferences
+key `ai.setupDismissed`, true only for the stored `'true'`) is false and a feed exists; never while one of these loads,
+and never over the first-run state. Set up AI pushes `AI_CONNECT_PATH`; Don't show again sets the query data, then
+stores the dismissal (`dismissSetupCard`; a failed write hides it for the session only). `connectAnalysis` stores the
+dismissal too, after the connection and backend (a failed write there is ignored), and `ConnectForm` sets the query
+data, so a key that was ever connected hides the card for good. The card reports its height with its margins;
+`ReadingList` takes it as `scrollMargin` (0 on Saved and feed pages): the virtualizer gets it, row transforms subtract
+it, and the insert anchor subtracts it from `scrollTop`, so with the card still on screen new rows just appear under it
+(`tests/e2e/ai-setup.spec.ts`).
+
 Native-feel basics are in place (DIST-02): system back gesture, themed status
 bar, splash screen, edge-to-edge layout, the app theme and a placeholder icon.
 
@@ -1049,6 +1064,9 @@ not on a device, so `npm run dev` must give a working app in a plain browser:
   feed. The fake ignores `jsonMode`, so a compatible key test passes at `json_schema` unless `fake.ai.mode` makes it
   fail; mode `unusable` walks all three ladder steps (three recorded batches). Offline, secure storage's web code cannot load on first use, so a run started offline in a fresh page reads
   no consent record and shows the consent banner; on a device it reads normally.
+- `CapacitorStorage.ai.setupDismissed` = `true` hides the List tab's AI setup card for good. `playwright.config.ts`
+  sets `use.storageState` to an inline state that stores it for `http://localhost:<port>`, so no other spec sees the
+  card; `tests/e2e/ai-setup.spec.ts` clears it with an empty storage state (`{ cookies: [], origins: [] }`).
 
 View pages at 412×915 (a common Android phone size), in light and dark mode:
 `agent-browser --session <name> set viewport 412 915` and
@@ -1112,6 +1130,8 @@ View pages at 412×915 (a common Android phone size), in light and dark mode:
 - The reading list hides only positively filtered articles (a `force_hide`
   override, or a `matched = 1` verdict for an enabled, non-deleted criterion
   without a `force_show` override). Pending and failed articles stay visible.
+- Without an AI backend there is one dismissible setup card (`AiSetupCard`) and no other prompt, toast, badge or
+  notification about AI, and no plain-reader feature is withheld.
 - Give every selected column a unique name (alias with `.as()`): the SQLite plugin
   returns rows keyed by column name, so duplicates such as two `title` columns
   collapse on a device and in the browser, though not in the better-sqlite3 tests.
