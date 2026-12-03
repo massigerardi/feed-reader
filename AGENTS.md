@@ -592,8 +592,8 @@ position last seen while it was visible. `src/ui/pages/AiConnect.tsx` is the con
 continue (`agreeToDisclosure`: `recordDeviceConsent()`, then a run) and Not now, and, once agreed, Test key
 (`testAnalysisKey()`: the two sample articles through the saved connection, SET-03 below; a pass calls `testPassed()`,
 a failure shows a catalog message and changes nothing). With no saved connection the agreed page shows the connect form
-(AI-03, below) with its own Test key on the typed values. The key field is SET-02 (below); choosing the model is
-SET-04. `getArticle` returns `categoryKey`,
+(AI-03, below) with its own Test key on the typed values. The key field is SET-02 and the model field SET-04 (both
+below). `getArticle` returns `categoryKey`,
 `analysisAttempts` and `analysisError` (aliased), and the reader shows a 20px category line 8px under the byline, above
 its status slot (`ReaderCategoryLine`, plain text, no retry): the full category name with `pricetagOutline`, "Waiting for a
 category" with `hourglassOutline` while pending and AI is on, "Not categorized" with `alertCircleOutline` after 3 attempts
@@ -748,10 +748,10 @@ fields appear once one is chosen), for compatible the Base URL (`type="url"`, ch
 `addressInvalid`, `addressExtras` or `addressHttp` under it, editing hiding the last check; the cleartext warning block
 shows, in the text colour, as soon as the typed address is a local http one), the API key (masked like SET-02's; required for Anthropic and OpenAI, optional as
 `keyOptionalLabel` for compatible; emptied whenever the provider changes, so a key typed for one is never saved for
-another), for compatible the required Model, and Turn on analysis, disabled until the required
+another), the required Model (SET-04, below), and Turn on analysis, disabled until the required
 fields are filled and valid and while a save runs; the keyboard's action key submits. `connectAnalysis(input, jsonMode)` in
-`src/services/analysis/index.ts` runs `writeApiKey(origin, key)` when a key was typed, `setConnection` (the default
-model for Anthropic and OpenAI, with no `jsonMode`; for compatible the checked base URL and the `jsonMode` its passing
+`src/services/analysis/index.ts` runs `writeApiKey(origin, key)` when a key was typed, `setConnection` (the typed
+model; no `jsonMode` for Anthropic and OpenAI; for compatible the checked base URL and the `jsonMode` its passing
 test found, SET-03 below; `hasKey` when a key was typed; `draftConnection(input)` in `connection.ts` builds it),
 `setAiBackend('own-key')`, then `analysisConnectionChanged()` without awaiting it, and throws on refused input or a
 failed step. The page then sets `AI_BACKEND_QUERY_KEY` and `AI_CONNECTION_QUERY_KEY`, invalidates
@@ -760,6 +760,21 @@ the form on screen during the transition; a failure shows "Couldn't save the con
 kept. A saved connection keeps the key field and Test key. The typed key lives only in the form's state, emptied after a
 save and in `useIonViewWillLeave`. `tests/e2e/ai-connect.spec.ts` covers the browser flow and
 `tests/services/analysis/providers.test.ts` the three providers over a fake native POST.
+
+Choosing the model per provider exists (SET-04). The connect form shows the Model field (`ion-input.ai-connect-model`)
+for every provider, after the API key, in `src/ui/components/ModelField.tsx`. It is pre-filled with the provider's
+`DEFAULT_MODELS` entry (`connection.ts`, re-exported from `index.ts`) for Anthropic and OpenAI, and starts empty with
+the placeholder for compatible, which has no default. For Anthropic and OpenAI a 14px medium line
+(`.ai-connect-recommended`) reads "Recommended low-cost model: {model}"; while the trimmed value is non-empty and not
+the default, "Other models may cost more." (`.ai-connect-other-model`) and a clear Use recommended model button
+(`.ai-connect-use-recommended`, locked with the rest of the form) show under it, and the button puts the default back.
+`ConnectForm` keeps each provider's typed model in its own state (`models`, a record per provider) while it is mounted,
+so switching provider and back shows the value left there; nothing is stored until a connection is saved. The model
+is required for every provider (`errors.modelRequired` once touched or on submit, Test key and Turn on analysis
+disabled). `ConnectInput` carries the trimmed `model` for every provider, and `draftConnection` uses it, giving null
+when it is empty, so the key test, the saved connection and the runs use the typed model; the default typed exactly
+still gets `buildModel`'s low-cost options. Editing the model or Use recommended model clears the last test result
+and its pass. The model of a saved connection is not editable: remove the key and connect again.
 
 Usage figures exist (SET-05). The `usage_ledger` table (migration `0015_usage_ledger`: `day` as the device-local
 `YYYY-MM-DD`, `provider_id`, and `input_tokens`, `output_tokens`, `reserved_tokens`, `requests`, `articles`, primary key
