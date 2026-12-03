@@ -80,7 +80,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 
 - [x] **SET-01**: User can choose the AI backend (on-device / own API key), with privacy and cost implications explained inline for each
 - [x] **SET-02**: The API key is stored encrypted (Keystore-backed), masked in the UI, never logged, and excluded from Android backup and from exports
-- [ ] **SET-03**: User can test the API key and model with one tap
+- [x] **SET-03**: User can test the API key and model with one tap
 - [ ] **SET-04**: User can choose the model per provider, with a cheap recommended default pre-filled
 - [x] **SET-05**: User sees articles analyzed and tokens used today and this month
 - [x] **SET-06**: User can set a daily token cap; analysis pauses when reached and the app says so
@@ -210,7 +210,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | BG-05 | Phase 4 | Pending |
 | SET-01 | Phase 3 | Complete |
 | SET-02 | Phase 3 | Complete |
-| SET-03 | Phase 3 | Pending |
+| SET-03 | Phase 3 | Complete |
 | SET-04 | Phase 3 | Pending |
 | SET-05 | Phase 3 | Complete |
 | SET-06 | Phase 3 | Complete |
