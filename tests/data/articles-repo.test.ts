@@ -1640,4 +1640,198 @@ describe('article repository', () => {
       expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
     },
   );
+
+  describe('category view', () => {
+    const SPORT: ArticleView = { kind: 'category', category: 'sport' };
+    const SPORT_FILTER = { view: SPORT, unreadOnly: false, since: 0 };
+
+    function classify(sqlite: TestDatabase['sqlite'], title: string, categoryKey: string | null) {
+      sqlite
+        .prepare(
+          'INSERT INTO article_classification (article_id, category_key, provider_id, model_id, prompt_version, taxonomy_version, analyzed_at) VALUES (?, ?, ?, ?, 1, 1, 0)',
+        )
+        .run(idOf(sqlite, title), categoryKey, 'p', 'm');
+    }
+
+    // Feed A: A0..A5 at even sort keys; feed B: B0..B5 at odd ones. Every third article is
+    // politics, the rest sport, except A5 and B5, which have no category.
+    async function withCategories() {
+      const test = await withTwoFeeds(
+        Array.from({ length: 6 }, (_, i) => article(`A${i}`, i * 2)),
+        Array.from({ length: 6 }, (_, i) => article(`B${i}`, i * 2 + 1)),
+      );
+      for (const prefix of ['A', 'B']) {
+        for (let i = 0; i < 5; i++) {
+          classify(test.sqlite, `${prefix}${i}`, i % 3 === 0 ? 'politics' : 'sport');
+        }
+      }
+      return test;
+    }
+    const SPORT_TITLES = ['A1', 'B1', 'A2', 'B2', 'A4', 'B4'];
+
+    it.each(['newest', 'oldest'] as const)(
+      "lists only the category's articles %s first, keyset-paged across pages",
+      async (order) => {
+        const { repo } = await withCategories();
+        const rows = await allPages(repo, order, 2, SPORT_FILTER);
+        expect(rows.map((row) => row.title)).toEqual(
+          order === 'oldest' ? SPORT_TITLES : SPORT_TITLES.toReversed(),
+        );
+        expect(new Set(rows.map((row) => row.categoryKey))).toEqual(new Set(['sport']));
+      },
+    );
+
+    it('binds the category key as a parameter', async () => {
+      const { repo, queries } = await withCategories();
+      queries.length = 0;
+      await repo.listVisible({ order: 'newest', cursor: null, limit: 10, ...SPORT_FILTER });
+      expect(queries[0].query).not.toContain("'sport'");
+      expect(queries[0].params).toContain('sport');
+      expect(queries[0].query).toMatch(/exists/i);
+    });
+
+    it('applies Unread only and since like All', async () => {
+      const { repo, sqlite } = await withCategories();
+      await repo.setRead(idOf(sqlite, 'A1'), true, 100);
+      await repo.setRead(idOf(sqlite, 'B1'), true, 3000);
+      const rows = await allPages(repo, 'oldest', 10, {
+        view: SPORT,
+        unreadOnly: true,
+        since: 2000,
+      });
+      expect(rows.map((row) => row.title)).toEqual(['B1', 'A2', 'B2', 'A4', 'B4']);
+    });
+
+    it('leaves out filtered articles and articles of removed feeds', async () => {
+      const { db, repo, sqlite, feedB } = await withCategories();
+      setOverride(sqlite, 'A2', 'force_hide');
+      await createFeedRepo(db).removeFeed(feedB.id, 6000);
+      const rows = await allPages(repo, 'oldest', 10, SPORT_FILTER);
+      expect(rows.map((row) => row.title)).toEqual(['A1', 'A4']);
+      expect(await repo.countUnread(SPORT)).toBe(2);
+    });
+
+    it.each(['newest', 'oldest'] as const)(
+      'walks the %s-first category with next and back with prev',
+      async (order) => {
+        const { repo, sqlite } = await withCategories();
+        const expected = order === 'oldest' ? SPORT_TITLES : SPORT_TITLES.toReversed();
+        const titleOf = async (id: number | null) =>
+          id === null ? null : ((await repo.getArticle(id))?.title ?? null);
+        const step = async (title: string, direction: 'next' | 'prev') => {
+          const from = await repo.getArticle(idOf(sqlite, title));
+          if (from === undefined) {
+            throw new Error(`No article "${title}"`);
+          }
+          return titleOf(
+            await repo.neighbor({
+              ...SPORT_FILTER,
+              order,
+              from: { sortKey: from.sortKey, id: from.id },
+              direction,
+            }),
+          );
+        };
+        const forward = [expected[0]];
+        for (let next = await step(expected[0], 'next'); next !== null; ) {
+          forward.push(next);
+          next = await step(next, 'next');
+        }
+        expect(forward).toEqual(expected);
+        expect(await step(expected[0], 'prev')).toBeNull();
+        expect(await step(expected[2], 'prev')).toBe(expected[1]);
+      },
+    );
+
+    it('marks and undoes only the category with Mark all as read', async () => {
+      const { repo, sqlite } = await withCategories();
+      expect(await repo.countUnread(SPORT)).toBe(6);
+      const ids = await repo.markAllRead(SPORT, 5000);
+      expect(ids.toSorted(byNumber)).toEqual(
+        SPORT_TITLES.map((title) => idOf(sqlite, title)).toSorted(byNumber),
+      );
+      expect(await repo.countUnread(SPORT)).toBe(0);
+      // Politics and the uncategorized articles stay unread.
+      expect(await repo.countUnread(ALL_VIEW)).toBe(6);
+      await repo.markUnreadMany(ids);
+      expect(await repo.countUnread(SPORT)).toBe(6);
+      expect(await repo.countUnread(ALL_VIEW)).toBe(12);
+    });
+
+    describe('categoryCounts', () => {
+      it('counts every article and the unread ones per category, without uncategorized ones', async () => {
+        const { repo, sqlite } = await withCategories();
+        classify(sqlite, 'A5', null);
+        await repo.setRead(idOf(sqlite, 'A1'), true, 100);
+        await repo.setRead(idOf(sqlite, 'A0'), true, 100);
+        const counts = await repo.categoryCounts();
+        expect(counts).toEqual(
+          new Map([
+            ['politics', { total: 4, unread: 3 }],
+            ['sport', { total: 6, unread: 5 }],
+          ]),
+        );
+      });
+
+      it('leaves out filtered articles and articles of removed feeds', async () => {
+        const { db, repo, sqlite, feedB } = await withCategories();
+        setOverride(sqlite, 'A2', 'force_hide');
+        addCriterion(sqlite, 1);
+        addVerdict(sqlite, 'A0', 1, 1);
+        await createFeedRepo(db).removeFeed(feedB.id, 6000);
+        expect(await repo.categoryCounts()).toEqual(
+          new Map([
+            ['politics', { total: 1, unread: 1 }],
+            ['sport', { total: 2, unread: 2 }],
+          ]),
+        );
+      });
+
+      it('is empty without classified articles', async () => {
+        const { repo } = await withFeed([article('A', 1)]);
+        expect(await repo.categoryCounts()).toEqual(new Map());
+      });
+
+      it('selects every column under its own name in one grouped query', async () => {
+        const { repo, queries } = await withCategories();
+        queries.length = 0;
+        await repo.categoryCounts();
+        expect(queries).toHaveLength(1);
+        expect(queries[0].query).toMatch(/"count_category_key"/);
+        expect(queries[0].query).toMatch(/"category_total"/);
+        expect(queries[0].query).toMatch(/"category_unread"/);
+        expect(queries[0].query).toMatch(/group by/i);
+      });
+    });
+
+    it.each([
+      ['newest', false],
+      ['oldest', false],
+      ['newest', true],
+      ['oldest', true],
+    ] as const)(
+      'reads the category view %s first (unread only: %s) without a temporary sort',
+      async (order, unreadOnly) => {
+        const { repo, sqlite, queries } = await withCategories();
+        const filter = { view: SPORT, unreadOnly, since: 1000 };
+        const first = await repo.listVisible({ order, cursor: null, limit: 2, ...filter });
+        expect(first.next).not.toBeNull();
+        await repo.listVisible({ order, cursor: first.next, limit: 2, ...filter });
+        const plan = ({ query, params }: LoggedQuery) =>
+          (sqlite.prepare(`EXPLAIN QUERY PLAN ${query}`).all(...params) as { detail: string }[])
+            .map((row) => row.detail)
+            .join('\n');
+        const [firstPage, nextPage] = queries.slice(-2).map(plan);
+        expect(firstPage).toMatch(/SCAN articles USING INDEX idx_articles_sort_key\b/);
+        expect(nextPage).toMatch(
+          /SEARCH articles USING INDEX idx_articles_sort_key \(<expr>[<>]\?\)/,
+        );
+        for (const text of [firstPage, nextPage]) {
+          // The category check is a primary-key lookup per row.
+          expect(text).toMatch(/SEARCH view_classification (?:EXISTS )?USING INTEGER PRIMARY KEY/);
+          expect(text).not.toMatch(/USE TEMP B-TREE FOR ORDER BY/);
+        }
+      },
+    );
+  });
 });

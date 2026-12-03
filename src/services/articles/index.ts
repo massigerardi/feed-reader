@@ -102,6 +102,11 @@ export async function countUnreadInView(view: ArticleView): Promise<number> {
   return (await articleRepo()).countUnread(view);
 }
 
+// How many articles each category lists, read or not, and how many of them are unread, by key.
+export async function countByCategory(): Promise<Map<string, { total: number; unread: number }>> {
+  return (await articleRepo()).categoryCounts();
+}
+
 // Marks every unread article in the view read. Returns their ids, for undoMarkAllRead.
 export async function markAllReadInView(view: ArticleView): Promise<number[]> {
   return (await articleRepo()).markAllRead(view, Date.now());
