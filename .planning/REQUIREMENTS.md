@@ -45,7 +45,7 @@ Requirements for initial release. Each maps to roadmap phases. Each is sized to 
 ### AI Analysis
 
 - [x] **AI-01**: Each article is assigned exactly one category from the preset taxonomy — Politics, World, Country (domestic/national news for the source's country), Society, Economy, Tech, Science, Health, Sport, Culture/Cinema, Entertainment/Gossip, Other — with invalid model output mapped to Other
-- [ ] **AI-02**: Categorization and filtering work for articles in any language
+- [x] **AI-02**: Categorization and filtering work for articles in any language
 - [x] **AI-03**: User can connect their own API key for Anthropic, OpenAI, or any OpenAI-compatible base URL (OpenRouter, Groq, LAN Ollama, …). Google Gemini is deferred pending a terms review (DIST-03)
 - [ ] **AI-04**: On supported devices user can select on-device AI (Gemini Nano); the app probes device capability, explains when it is unavailable, and analyzes while the app is open with visible progress
 - [x] **AI-05**: Each article has an analysis status (pending / analyzed / failed); failures retry automatically with backoff and analysis never blocks the UI
@@ -184,7 +184,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | READ-07 | Phase 2 | Complete |
 | READ-08 | Phase 2 | Complete |
 | AI-01 | Phase 3 | Complete |
-| AI-02 | Phase 3 | Pending |
+| AI-02 | Phase 3 | Complete |
 | AI-03 | Phase 3 | Complete |
 | AI-04 | Phase 5 | Pending |
 | AI-05 | Phase 3 | Complete |
