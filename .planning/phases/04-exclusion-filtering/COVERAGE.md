@@ -1,0 +1,1 @@
+No external API integration: Phase 4 sends criteria and verdicts through the same providers and the same calls Phase 3 already uses (Anthropic, OpenAI and OpenAI-compatible over native HTTP), adding one verdict field to the single analysis call and one criterion-only request on the same path. It adds no new service, endpoint or SDK, and no package.

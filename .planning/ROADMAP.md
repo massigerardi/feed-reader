@@ -262,14 +262,78 @@ Plans:
   2. Articles that match an enabled criterion leave the reading list and move to a Filtered section, whose badge shows how many were filtered today. Each filtered article shows the criterion it matched and a short reason. The reason also appears in the reader header, which shows the title, source, author, date and category. Filtered articles stay reviewable for 7 days and read, unsaved articles for 30 days. Saved articles are never removed.
   3. The user can restore a filtered article ("not a match"), hide a visible article by hand, or change an article's category. These overrides survive re-analysis and a round trip through the JSON export/import. That export/import is versioned and covers settings, criteria, keyword rules and overrides; API keys are never exported.
   4. Changing criteria re-evaluates recent articles. When the user's own API key is in use, the app first shows how many articles that affects and asks for confirmation. When a backend is configured, unanalyzed articles never slip into the reading list. They wait in a Pending state behind an "N awaiting analysis" banner, unless a setting shows them in the list instead.
-  5. A multilingual labeled test set that includes prompt-injection fixtures measures categorization and filter accuracy, and the agreed release threshold is met.
-**Plans**: TBD
+  5. A multilingual labeled test set that includes prompt-injection fixtures measures categorization and filter accuracy. The set, the scoring, the accuracy gate and the live evaluation suite are built and proven offline in this phase. Meeting the agreed release threshold on a live run blocks the Play launch (Phase 6), not the completion of this phase.
+**Plans**: 39 plans
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Validate source country codes at every write and send boundary (DATA-03)
+- [ ] 04-02-PLAN.md — Move the list predicates and the shared test helpers out of their crowded files (FILT-05)
+- [ ] 04-35-PLAN.md — Move the reading row and three reader parts into their own files (FILT-05)
+- [ ] 04-36-PLAN.md — Split the existing UI strings by feature (FILT-05)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-03-PLAN.md — Migration 0016 and the criteria repository (FILT-01)
+- [ ] 04-04-PLAN.md — Consent version 2 and the new disclosure (FILT-01)
+- [ ] 04-37-PLAN.md — Empty Phase 4 string catalogs so parallel jobs never edit one file (FILT-05)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-05-PLAN.md — Criteria in the single analysis call, core half: request shape, verdict validation and output budget (FILT-02)
+- [ ] 04-07-PLAN.md — Hide an article by hand, with Undo (FILT-05)
+- [ ] 04-08-PLAN.md — Filters page: add, edit and delete criteria (FILT-01)
+- [ ] 04-26-PLAN.md — Filter evaluation fixtures: schemas, loader, validator and the first-pass data (AI-08)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-09-PLAN.md — The single hidden predicate, the Filtered view, its chip and menu (FILT-02)
+- [ ] 04-27-PLAN.md — Scoring and the accuracy gate (AI-08)
+- [ ] 04-29-PLAN.md — Full fixtures for Italian, English and Spanish (AI-08)
+- [ ] 04-38-PLAN.md — Criteria through the provider seam: callModel, analyze with criteria and fake verdicts (FILT-02)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-06-PLAN.md — Main call end to end: verdicts stored with the category (FILT-02)
+- [ ] 04-10-PLAN.md — Change an article's category and keep it (FILT-06)
+- [ ] 04-11-PLAN.md — Filtered badge with today's count (FILT-10)
+- [ ] 04-30-PLAN.md — Full fixtures for Arabic and Hindi (AI-08)
+- [ ] 04-33-PLAN.md — Criterion-only pass request, estimate and validation (FILT-09)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-13-PLAN.md — Not a match: restore a filtered article (FILT-04)
+- [ ] 04-15-PLAN.md — Keyword rule matcher, repository and ingest hook (FILT-12)
+- [ ] 04-17-PLAN.md — Pending predicate, list scope and hold policy (FILT-11)
+- [ ] 04-28-PLAN.md — Evaluation harness, live suite and runbook (AI-08)
+- [ ] 04-31-PLAN.md — Full fixtures for Chinese and Japanese (AI-08)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-18-PLAN.md — Awaiting banner, awaiting list and the hold-back setting (FILT-11)
+- [ ] 04-19-PLAN.md — Preview a criterion on stored articles at a stated cost (FILT-09)
+- [ ] 04-22-PLAN.md — Daily cleanup of old articles with a tombstone (BG-05)
+- [ ] 04-24-PLAN.md — Backup file: strict reading, confirmed layout and secret-free export (DATA-03)
+- [ ] 04-32-PLAN.md — Prompt-injection set and the evaluation exit (AI-08)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 04-12-PLAN.md — Reason line on every hidden article (FILT-03)
+- [ ] 04-14-PLAN.md — Switch a criterion on and off (FILT-07)
+- [ ] 04-16-PLAN.md — Keyword rules on the Filters page (FILT-12)
+- [ ] 04-34-PLAN.md — Merge an imported backup, all or nothing (DATA-03)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 04-20-PLAN.md — Backfill pass over stored articles within the daily cap (FILT-08)
+- [ ] 04-23-PLAN.md — Reader notice for a hidden article and correction there (READ-06)
+- [ ] 04-25-PLAN.md — Backup screens: export, import, review and summary (DATA-03)
+- [ ] 04-39-PLAN.md — Filtered with AI off, its empty states and the count parity test (FILT-02)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 04-21-PLAN.md — Re-evaluation confirmation, Check now and status lines (FILT-08)
 **UI hint**: yes
 **Research**: Needed. Run the AI-SPEC flow (`/gsd-ai-integration-phase`). It should cover:
   - Criteria prompt design inside the single analysis call.
   - Verdict storage per article and criterion, so that adding a criterion evaluates only that criterion.
   - The eval methodology.
   - Agreeing the AI-08 accuracy threshold.
+- **Notes** (status 2026-12-04):
+  - Planned as 39 plans in 10 waves for the software factory, one requirement per job. Plans 04-35 to 04-37 were split out of 04-02 so that no job touches 15 or more files for the behaviour-neutral split; all four carry the FILT-05 tag as precursors. Plan 04-38 (the services half of the criteria path) was split out of 04-05 and plan 04-39 (the AI-off chip row, the Filtered empty states and the count parity) out of 04-09 for the same reason; 04-05, 04-38 and 04-09 are FILT-02 precursors and 04-39 is its final plan. A plan is ticked once every requirement it names is merged. Foundation plans carry a requirement tag so that job-level dependencies stay acyclic, and plans that edit the same file declare an edge between them. The requirements complete in this order, by the wave of each one's final plan: FILT-05 and FILT-01, FILT-06 and FILT-10, FILT-04, AI-08, FILT-09, FILT-11 and BG-05, FILT-03, FILT-07 and FILT-12, FILT-02, DATA-03 and READ-06, then FILT-08.
+  - Plan 04-24 pauses at a `checkpoint:decision` (D-19): the owner confirms the exact backup file layout before the export writes anything, because a shipped backup format cannot be changed.
+  - AI-02 is not in this phase's requirement list and no Phase 4 plan names it, so the Phase 3 plans that name it stay unticked. Phase 4 delivers the filtering half of its text; ticking it is a separate decision.
+  - Per D-22 no plan requires a passing live run. The live accuracy and injection runs, the reader labeling session (F2) and the four device checks are owed to Phase 6 and are listed in `docs/runbooks/ai-evaluation.md` by plan 04-32.
 
 ### Phase 5: Background Refresh & On-Device AI
 **Goal**: Where the platform allows, the list is ready when the user opens the app. Feeds refresh in the background, articles are also analyzed there for own-key users who opt in, and capable phones can analyze for free on-device.
@@ -319,6 +383,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 | 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
 | 2. Complete Feed Reader | 21/21 | Complete    | 2026-11-26 |
 | 3. Cloud AI Categorization | 22/25 | In verification | - |
-| 4. Exclusion Filtering | 0/TBD | Not started | - |
+| 4. Exclusion Filtering | 0/39 | Planned | - |
 | 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |
 | 6. Play Store Launch | 0/TBD | Not started | - |
