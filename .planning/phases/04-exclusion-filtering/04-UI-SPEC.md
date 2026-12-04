@@ -322,7 +322,7 @@ When analysis is paused by the provider (key missing, rejected, out of credit, c
 | `backup.review.skipped` (plural) | 1 item already on this phone is skipped. / {count} items already on this phone are skipped. |
 | `backup.review.replaced` | Will replace your current settings |
 | `backup.review.change` | {from} → {to} |
-| `backup.review.overLimit` (plural) | 1 criterion will be added turned off, because 10 can be on at once. / {count} criteria will be added turned off, because 10 can be on at once. |
+| `backup.review.criteriaOff` (plural) | 1 criterion will be added turned off. Turn it on from the Filters page. / {count} criteria will be added turned off. Turn them on from the Filters page. (D-28: imported criteria always arrive off.) |
 | `backup.review.cost` | Imported criteria aren't checked against your articles until you confirm the cost on the Filters page. |
 | `backup.review.import` / `cancel` | **Import** / Don't import |
 | `backup.errors.close` (button of the rejected-import alert) | Close |
@@ -549,7 +549,7 @@ Used by Save, enabling a criterion, **Check now** and the status line's gap. `us
 | F-12 | **Status announcements.** Banners are `role="status"` and announce when their message changes, not per count; preview running and result are `role="status"`; inline errors are `role="alert"`; the keyword match count announces after a pause. | accessibility |
 | F-13 | **Unsaved changes.** Android back or the back button on an editor with unsaved changes opens an alert "Discard changes?" with **Keep editing** (cancel) and **Discard changes**; with no changes it leaves at once. | [default] |
 | F-14 | **Preview is not saved by itself.** Its results live in memory, are kept and reused when the same text is saved, and are dropped when the text changes or the page closes. | D-04 |
-| F-15 | **Limits are enforced twice.** 10 enabled criteria, 200 characters, 50 keyword rules and 50 characters are blocked in the UI and checked again on save and on import. Over-limit imported criteria are added turned off. | D-24, D-19 |
+| F-15 | **Limits are enforced twice.** 10 enabled criteria, 200 characters, 50 keyword rules and 50 characters are blocked in the UI and checked again on save and on import. Imported criteria are always added turned off (D-28), so the 10-enabled limit cannot be exceeded by an import. | D-24, D-19 |
 | F-16 | **Waiting is stated, never silent.** A criterion waiting on the key, the cap, the connection or a pause says so on its row and in the Filters banner; it resumes by itself the next day or when the cause ends, without a new confirmation. | D-05, D-25 |
 
 ---
@@ -679,7 +679,7 @@ Each has a default chosen to match the existing app. All are overridable before 
 7. **Save first, confirm after.** Saving a criterion never needs a confirmation because it spends nothing; the cost confirmation for checking recent articles follows. Dismissing it spends nothing and leaves a Check now line.
 8. **Keyword rule limits and shape.** At most 50 rules of at most 50 characters, phrases allowed, no on/off toggle (delete and re-add instead), and rules scoped to a removed feed are deleted with it. These limits are mine, needed for the strict import check (D-19); change them freely.
 9. **Live match count in the keyword editor.** A free, offline "Would hide N stored articles" line stands in for a preview. Drop it if you prefer a simpler editor.
-10. **Imported criteria over the limit.** They are imported turned off and the review says so, rather than rejecting the file.
+10. **Imported criteria arrive turned off (D-28, decided 2026-12-04).** Every imported criterion is added disabled and the review says so; the user enables each one on the Filters page, which opens the usual cost confirmation.
 11. **Hold-back setting location.** "Show unanalyzed articles in the list" sits on the Filters page. The awaiting banner shows on the List tab (All and categories) only, not on per-feed lists or the Filtered view, and its count is global.
 12. **No way back to "automatic" category.** Choosing a category is permanent against re-analysis; the sheet has no "reset to automatic" item.
 13. **Reader Hide for every article.** The header Hide button shows whatever view opened the reader, including Saved; hiding a saved article removes it from the reading list only, not from Saved.

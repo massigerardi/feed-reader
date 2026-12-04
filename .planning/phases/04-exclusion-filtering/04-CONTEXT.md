@@ -39,7 +39,7 @@ Not in this phase: background refresh and on-device analysis (Phase 5), the priv
 - **D-13:** The "N awaiting analysis" banner **opens a list of the held articles** (FILT-11). A setting, "Show unanalyzed articles in the list", turns the hold-back off.
 - **D-14:** The release rules from Phase 3 stand: held articles are shown while analysis is paused (cap, key, offline) and after 3 failed attempts. The banner states the pause reason. No time-limit release.
 - **D-15:** Cleanup runs **daily when the app opens** (BG-05): filtered articles older than 7 days and read, unsaved articles older than 30 days are deleted. Saved articles are never removed. It needs no background work in this phase.
-- **D-16:** Cleanup **deletes everything** about the article: classification, verdicts and override go with it (cascade). If the feed returns the article later it is treated as new.
+- **D-16:** Cleanup **deletes everything** about the article: classification, verdicts and override go with it (cascade). *Amended by D-26:* the article's identity key is kept in a tombstone so it is not re-ingested.
 
 ### Export and import
 - **D-17:** Import **merges** into what is on the device: it adds criteria, keyword rules and overrides, skipping exact duplicates. Settings in the file replace the current ones after a confirmation that lists them (DATA-03).
@@ -55,6 +55,12 @@ Not in this phase: background refresh and on-device analysis (Phase 5), the priv
 - **D-23:** Criteria and keyword rules are managed on a **new Filters page in Settings**, with two sections, Criteria and Keyword rules, also reachable from the Filtered view. It reuses the Settings page patterns from Phase 3.
 - **D-24:** At most **10 enabled criteria**, **200 characters** each, with placeholder examples such as "celebrity gossip" and a note that short topic phrases work best.
 - **D-25:** Each criterion shows a **status line**: "hid N in the last 7 days" or "no matches yet", plus a plain message when its evaluation is waiting on the cap or the key.
+
+### Decided after research (2026-12-04)
+- **D-26:** Cleanup keeps a **tombstone of the article's identity key only** (a small `purged_articles` table, no content, override or verdicts), so a cleaned-up article is not re-ingested as new on the next refresh. This amends D-16. The research found that without it an AI-hidden article returns unfiltered (articles older than 72 hours are never analyzed) and a read one returns unread. — **Reversibility:** costly — ingest, cleanup and export all consult it.
+- **D-27:** D-15 reads as in REQUIREMENTS BG-05 and the ROADMAP: filtered articles older than **7 days** are removed whether read or not; **read, unsaved** articles older than **30 days** are removed. The clock for both windows is the **article date** (the same clock as D-03). A manual or keyword hide of an article already older than 7 days is therefore deleted at the next cleanup; the UI-SPEC and the plans must say so.
+- **D-28:** **Imported criteria always arrive turned off** (not only those over the limit). The review shows counts only, as the UI-SPEC says; the user enables each criterion on the Filters page, which opens the cost confirmation. This settles the disagreement between AI-SPEC Section 4b (criteria text shown) and UI-SPEC F-10 (never shown) in favour of counts only plus disabled criteria; `04-UI-SPEC.md` is updated to match.
+- **D-29:** The criterion-only pass covers **only articles that already have a classification** (that is, analyzed ones). Articles older than 72 hours that were never analyzed fail open (shown) and the Filters page states this limit. This is the research's recommendation, taken as the default; say if you want the pass widened.
 
 ### Claude's Discretion
 - Exact wording of the confirmation, banner and status messages, within the tone of the existing Phase 3 copy.
