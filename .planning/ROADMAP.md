@@ -167,71 +167,71 @@ Plans:
 **Plans**: 25 plans
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — Tracer: stored articles are sent once through the whole pipeline and results saved, with a dev fake provider and this phone's consent record (AI-01, AI-05)
+- [x] 03-01-PLAN.md — Tracer: stored articles are sent once through the whole pipeline and results saved, with a dev fake provider and this phone's consent record (AI-01, AI-05) *(factory jobs 033, 034)*
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-02-PLAN.md — The category tag on reading-list rows (AI-01, AI-05)
+- [x] 03-02-PLAN.md — The category tag on reading-list rows (AI-01, AI-05) *(factory jobs 033, 034)*
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-03-PLAN.md — Validated replies, wire schema, payload and queue tests (AI-01)
+- [x] 03-03-PLAN.md — Validated replies, wire schema, payload and queue tests (AI-01) *(factory job 033)*
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-04-PLAN.md — Connect your key, consent first: disclosure, Keystore storage, test, restored connections ask again (SET-07, SET-02, SET-01, SET-03, SET-04)
+- [x] 03-04-PLAN.md — Connect your key, consent first: disclosure, Keystore storage, test, restored connections ask again (SET-07, SET-02, SET-01, SET-03, SET-04) *(factory jobs 037, 038, 043, 044, 045)*
 - [ ] 03-05-PLAN.md — Safe payload, aligned category prompt, bounded and judged batches (AI-07, AI-02, AI-01, AI-06)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 03-06-PLAN.md — AI analysis page: backend picker, connection, What is sent, remove key (SET-01, SET-02, SET-07)
+- [x] 03-06-PLAN.md — AI analysis page: backend picker, connection, What is sent, remove key (SET-01, SET-02, SET-07) *(factory jobs 037, 038, 045)*
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 03-07-PLAN.md — Secrecy guards: backup, logging and dependency tests (SET-02, SET-07)
+- [x] 03-07-PLAN.md — Secrecy guards: backup, logging and dependency tests (SET-02, SET-07) *(factory jobs 038, 045)*
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 03-08-PLAN.md — Usage ledger and daily token cap, migration 0013 (SET-06, SET-05)
+- [x] 03-08-PLAN.md — Usage ledger and daily token cap, migration 0013 (SET-06, SET-05) *(factory jobs 040, 041)*
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 03-09-PLAN.md — Budgeted key test and country stamp on results (SET-06, AI-06)
+- [x] 03-09-PLAN.md — Budgeted key test and country stamp on results (SET-06, AI-06) *(factory jobs 035, 041)*
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 03-10-PLAN.md — Attempts, refunds, backoff, rejected-article isolation and one send per link (AI-05, AI-06)
+- [x] 03-10-PLAN.md — Attempts, refunds, backoff, rejected-article isolation and one send per link (AI-05, AI-06) *(factory jobs 034, 035)*
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 03-11-PLAN.md — Run controller: gates, persisted pauses and settings changes (AI-05, SET-06)
+- [x] 03-11-PLAN.md — Run controller: gates, persisted pauses and settings changes (AI-05, SET-06) *(factory jobs 034, 041)*
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 03-12-PLAN.md — Triggers, retry timers and status derivation (AI-05, SET-06)
+- [x] 03-12-PLAN.md — Triggers, retry timers and status derivation (AI-05, SET-06) *(factory jobs 034, 041)*
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 03-13-PLAN.md — Gated AI SDK install and the pinned native POST transport (AI-03, SET-02)
+- [x] 03-13-PLAN.md — Gated AI SDK install and the pinned native POST transport (AI-03, SET-02) *(factory jobs 038, 039)*
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 03-14-PLAN.md — Anthropic and OpenAI providers over native HTTP, key leak tests (AI-03, AI-07, SET-02, SET-03)
+- [x] 03-14-PLAN.md — Anthropic and OpenAI providers over native HTTP, key leak tests (AI-03, AI-07, SET-02, SET-03) *(factory jobs 036, 038, 039, 043)*
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 03-15-PLAN.md — OpenAI-compatible connection, base URL policy and JSON mode test (AI-03, SET-03, SET-04)
+- [x] 03-15-PLAN.md — OpenAI-compatible connection, base URL policy and JSON mode test (AI-03, SET-03, SET-04) *(factory jobs 039, 043, 044)*
 
 **Wave 15** *(blocked on Wave 14 completion)*
-- [ ] 03-16-PLAN.md — Analysis status: list message and AI page status (AI-05, SET-06)
+- [x] 03-16-PLAN.md — Analysis status: list message and AI page status (AI-05, SET-06) *(factory jobs 034, 041)*
 
 **Wave 16** *(blocked on Wave 15 completion)*
-- [ ] 03-17-PLAN.md — Reader category line, updated in place (AI-05)
+- [x] 03-17-PLAN.md — Reader category line, updated in place (AI-05) *(factory job 034)*
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 03-18-PLAN.md — Usage figures and the daily limit setting (SET-05, SET-06)
+- [x] 03-18-PLAN.md — Usage figures and the daily limit setting (SET-05, SET-06) *(factory jobs 040, 041)*
 
 **Wave 18** *(blocked on Wave 17 completion)*
-- [ ] 03-19-PLAN.md — Source country per feed: suggestion, storage and backfill (AI-01, AI-06)
+- [x] 03-19-PLAN.md — Source country per feed: suggestion, storage and backfill (AI-01, AI-06) *(factory jobs 033, 035)*
 
 **Wave 19** *(blocked on Wave 18 completion)*
-- [ ] 03-20-PLAN.md — Source country in Feed settings with the picker, and the other feed writers (AI-01)
+- [x] 03-20-PLAN.md — Source country in Feed settings with the picker, and the other feed writers (AI-01) *(factory job 033)*
 
 **Wave 20** *(blocked on Wave 19 completion)*
-- [ ] 03-21-PLAN.md — Browse by category: chip row, category view and reader (LIST-06)
+- [x] 03-21-PLAN.md — Browse by category: chip row, category view and reader (LIST-06) *(factory job 046)*
 
 **Wave 21** *(blocked on Wave 20 completion)*
-- [ ] 03-22-PLAN.md — Category chip unread counts and empty states (LIST-06)
+- [x] 03-22-PLAN.md — Category chip unread counts and empty states (LIST-06) *(factory job 046)*
 
 **Wave 22** *(blocked on Wave 21 completion)*
-- [ ] 03-23-PLAN.md — Plain reader without a key: setup card and no AI traffic (DIST-05)
+- [x] 03-23-PLAN.md — Plain reader without a key: setup card and no AI traffic (DIST-05) *(factory job 047)*
 
 **Wave 23** *(blocked on Wave 22 completion)*
 - [ ] 03-24-PLAN.md — Evaluation harness and repository guards (AI-02, AI-07)
@@ -245,6 +245,12 @@ Plans:
   - Batching.
   - AI SDK provider adapters that run over native fetch.
   - The usage ledger.
+- **Notes** (status 2026-12-04):
+  - Built by the software factory, one requirement per job (033–047), reusing these plans. A plan is ticked once every requirement it names is merged. 14 of 15 requirements are merged and ticked.
+  - AI-02 stays unticked on purpose: its text says "categorization and filtering", and filtering arrives in Phase 4. Its categorization half is merged (job 042: offline proof plus the gated live evaluation harness). Plans 03-05, 03-24 and 03-25 stay unticked because they name AI-02.
+  - UAT (`03-UAT.md`): 12 passed, 1 skipped (test 6, local OpenAI-compatible server). Security (`03-SECURITY.md`): 62/62 threats closed. Validation (`03-VALIDATION.md`): partial. Verification (`03-VERIFICATION.md`): `human_needed`.
+  - Still open: the live per-language accuracy run (needs the labeled `evals/data/`), the live prompt-injection measurement, and the device-only checks.
+  - The code has 13 category keys: `music` was added in job 033's rework. The success criterion above and AI-01 in REQUIREMENTS.md still list 12.
 
 ### Phase 4: Exclusion Filtering
 **Goal**: The user describes in plain words what they never want to see, and the reading list reliably excludes it. Every hidden article stays reviewable, explained and correctable, and filter accuracy is proven on a multilingual test set before release.
@@ -312,7 +318,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6. Phases 5 and 6
 |-------|----------------|--------|-----------|
 | 1. Android Shell & First Feed | 0/0 | Complete    | 2026-11-24 |
 | 2. Complete Feed Reader | 21/21 | Complete    | 2026-11-26 |
-| 3. Cloud AI Categorization | 0/25 | Planned | - |
+| 3. Cloud AI Categorization | 22/25 | In verification | - |
 | 4. Exclusion Filtering | 0/TBD | Not started | - |
 | 5. Background Refresh & On-Device AI | 0/TBD | Not started | - |
 | 6. Play Store Launch | 0/TBD | Not started | - |

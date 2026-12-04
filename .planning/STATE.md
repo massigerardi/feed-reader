@@ -2,17 +2,16 @@
 gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Cloud AI Categorization
-status: ready_to_execute
-stopped_at: Phase 3 planned (25 plans), ready to execute
-last_updated: "2026-11-27T08:14:46.426Z"
-last_activity: 2026-11-27
-last_activity_desc: Phase 3 planned (25 plans in 24 waves, plan check passed)
-state_head: 0feec5307192c8e54bb6ecf6830d95c968e5d265
+status: verification_pending
+stopped_at: Phase 3 built (14/15 requirements merged), UAT 12/13, security and verification reports written; waiting on live evaluation and device checks
+last_updated: "2026-12-04T09:00:00.000Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 3 UAT, security audit, validation and verification run; STATE and ROADMAP refreshed
 progress:
   total_phases: 6
   completed_phases: 2
   total_plans: 46
-  completed_plans: 21
+  completed_plans: 43
   percent: 33
 ---
 
@@ -27,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-11-24)
 
 ## Current Position
 
-Phase: 03 (Cloud AI Categorization) — READY TO EXECUTE
-Plans: 0/25 done, 24 waves; plan check passed (decisions D-01 to D-35)
+Phase: 03 (Cloud AI Categorization) — BUILT, VERIFICATION PENDING
+Plans: 22/25 ticked (3 name AI-02); 14/15 requirements merged and ticked (jobs 033–047)
 Previous phase: 02 (Complete Feed Reader) complete, 23/23 requirements merged (factory jobs 009–031)
-Next: build Phase 3 (software factory or `/gsd-execute-phase 3`)
-Last activity: 2026-11-27 — Phase 3 plans verified
+Next: run the live evaluation and device checks, then `/gsd-verify-work 3`; otherwise build Phase 4 (`/gsd-discuss-phase 4`)
+Last activity: 2026-12-04 — Phase 3 UAT, security, validation and verification reports written
 
 Progress: [███░░░░░░░] 33% (2/6 phases)
 
@@ -68,6 +67,9 @@ Recent decisions affecting current work:
 - [Roadmap]: When a backend is configured, unanalyzed articles are held back (FILT-11). With no backend, the app is a plain reader (DIST-05).
 - [Phase 1]: Built by the software factory (jobs 001–008), no GSD PLAN/SUMMARY files; UAT 13/14 pass (release/Play deferred to Phase 6), verification 12/12, security 28/28 closed.
 - [Phase 2]: Built by the software factory, one requirement per job (009 onward), reusing the GSD plans as specs. The factory ticks REQUIREMENTS.md only; ROADMAP.md and STATE.md are refreshed by hand.
+- [Phase 3]: Built the same way (jobs 033–047). AI-02 is left unticked until Phase 4 filtering is proven in several languages (its text says "categorization and filtering"). Merges go into `development`, not `main`.
+- [Phase 3]: Google Gemini is dropped from BYOK pending a terms review (D-26). The code has 13 category keys (`music` added in job 033's rework).
+- [Phase 3]: Nyquist validation is switched on in `.planning/config.json`.
 - [Phase 2]: OPML export strips usernames and passwords from every exported URL; stored URLs are unchanged (job 031, 01-SECURITY.md R-1-03).
 - [Phase 1]: Strict production-only CSP (job 008): `script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'`.
 
@@ -77,7 +79,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 2]: No GSD verification, UAT or security audit has been run for the phase; it was reviewed job by job in the factory. Jobs 030 and 031 were approved by hand after device-check escalations.
+- [Phase 3]: `03-VERIFICATION.md` is `human_needed` and UAT test 6 (local OpenAI-compatible server) is skipped, so the phase is not complete. The live per-language accuracy run needs two native readers to label `evals/data/` and the product owner to adjudicate. The live prompt-injection run (`EVAL_LIVE=1 npm run eval:live`) has never been done, and device-only checks are open (secure-storage exclusion after a restore, no key in logcat, CapacitorHttp redirect and cookie behaviour, Autofill). See 03-SECURITY.md W7 and 03-VALIDATION.md.
+- [Phase 3]: Country codes are not validated at the service or send boundary (03-SECURITY.md W1). Add a check before any settings or JSON import is built.
+- [Phase 3]: `tests/e2e/analysis-status.spec.ts:372` is flaky on `development`; it needs a backlog entry.
+- [Phase 3]: `npm run lint` over the whole repo fails only because Biome wants to reformat `AGENTS.md` paragraphs.
+- [Phase 2]: No GSD verification, UAT or security audit has been run for the phase; it was reviewed job by job in the factory.
 - [Phase 6]: One release only, at the end (D-05, revised 2026-11-23). Closed testing (12 testers, 14 continuous days) plus Google's production-access review run after the upload, so the launch takes at least two weeks. Line up the 12 testers before uploading.
 - [Phase 4]: The AI-08 accuracy threshold is not agreed yet. The AI-SPEC proposals for default models, evaluation languages, labelers and quality pass marks stand until revisited (03-CONTEXT.md).
 - [Phase 5]: Needs a physical Gemini Nano-capable device plus Samsung and Xiaomi phones. The background mechanism (Background Runner or WorkManager) stays open until the spike.
@@ -92,6 +98,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-27
-Stopped at: Phase 3 planned, ready to execute
-Resume file: .planning/phases/03-cloud-ai-categorization/03-01-PLAN.md
+Last session: 2026-12-04
+Stopped at: Phase 3 built and reported; waiting on live evaluation and device checks
+Resume file: .planning/phases/03-cloud-ai-categorization/03-VERIFICATION.md
